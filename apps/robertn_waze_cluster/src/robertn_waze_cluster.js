@@ -7,10 +7,12 @@
  *
  * The main page, one LT_State_Wide list in four sections, each under a
  * header row: General, HUD, CarPlay, Android Auto, then the restart's two
- * rows. General: Show on (a drop-down of Cluster, HUD, both and Off), the
- * Cluster fullscreen checkbox (the map over the whole cluster, covering the
- * gauges; greyed while the map is off the cluster or the render is an older
- * one, and ticked only once the render says the map covers it), the Own
+ * rows. General: Show on (a drop-down of Cluster, HUD, both and Off), Cluster
+ * map layout (a drop-down of Native, the map slot as upstream; Fullscreen
+ * with dials, the map over the whole cluster under the dial faces; Centred
+ * small map, over the whole cluster centred between the dials; greyed while
+ * the map is off the cluster or the render is an older one, and showing the
+ * layout the render says the map is in), the Own
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
@@ -71,7 +73,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLSCREEN_MODES } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { qrPng } = require('./qr.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -256,13 +258,6 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleHudKeep();
             this._render();
         });
-        this._bind(FULLSCREEN_NAME, () => {
-            /* as for the turn box: the render's answer decides the tick,
-             * which comes only once the map covers the whole cluster */
-            delete this._written[`selected:${FULLSCREEN_NAME}`];
-            this._control.toggleFullscreen();
-            this._render();
-        });
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${PROFILE_NAME}`];
@@ -275,6 +270,13 @@ class WazeClusterApp extends OnlineApp {
         this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {
             delete this._written[`cell:${SHOW_ON_NAME}:SelectedItem`];
             this._control.showOn(SHOWN_ON[ev && ev.row]);
+            this._render();
+        }));
+        /* as for Show on: the render's answer decides the layout shown,
+         * 1 or 2 only once the map covers the whole cluster */
+        this._components[FULLSCREEN_NAME].on('action', (ev) => this._press(FULLSCREEN_NAME, () => {
+            delete this._written[`cell:${FULLSCREEN_NAME}:SelectedItem`];
+            this._control.setFullscreen(FULLSCREEN_MODES[ev && ev.row]);
             this._render();
         }));
         /* the SDK writes the slider's new step after telling it: the step it
@@ -586,9 +588,13 @@ class WazeClusterApp extends OnlineApp {
             this._writeCell(SHOW_ON_NAME, 'ItemText', row === 0 && shownOn < 0 ? '—' : text, 'Text', row));
         this._writeCell(SHOW_ON_NAME, 'SelectedItem', Math.max(shownOn, 0), 'UInt');
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
-        /* the whole cluster: ticked only once the render says the map covers it */
-        this._write(FULLSCREEN_NAME, t('Cluster fullscreen'));
-        this._setSelected(FULLSCREEN_NAME, c.fullscreenOn() === true);
+        /* the map's layout: the one the render says, '—' in place of the
+         * first until it has */
+        const layout = c.fullscreenMode();
+        this._writeCell(FULLSCREEN_NAME, 'HeaderText', t('Cluster map layout'), 'Text');
+        [t('Native'), t('Fullscreen with dials'), t('Centred small map')].forEach((text, row) =>
+            this._writeCell(FULLSCREEN_NAME, 'ItemText', row === 0 && layout === null ? '—' : text, 'Text', row));
+        this._writeCell(FULLSCREEN_NAME, 'SelectedItem', layout === null ? 0 : layout, 'UInt');
         this._setEnabled(FULLSCREEN_NAME, c.canChooseFullscreen());
         const profiles = this._profiles;
         this._write(PROFILE_NAME, t('Own settings for this driver'));

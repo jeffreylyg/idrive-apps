@@ -500,33 +500,45 @@ test('the HUD map over BMW\'s pop-ups: gives way by default; a flip goes to the 
     c.close();
 });
 
-test('cluster fullscreen: off by default; a flip goes to the render and patchd, the tick follows the render\'s achieved status; ' +
-    'greyed while the map is off the cluster and for a render without it', async (render, patch) => {
+test('cluster map layout: the map slot by default; each layout goes to the render and patchd, the choice follows the render\'s ' +
+    'achieved status; the one shown, or another value, sends nothing; greyed while the map is off the cluster and for a render without it',
+async (render, patch) => {
     const c = control();
     c.open();
     await until('connected', () => c.connectedRender() && c.connectedPatch());
     render.stream(true);
     await until('the render has said', () => c.renderStatus && c.clusterOn() === true);
-    assert.deepStrictEqual([c.fullscreenOn(), c.canChooseFullscreen()], [false, true], 'in the map slot, offered');
+    assert.deepStrictEqual([c.fullscreenMode(), c.canChooseFullscreen()], [0, true], 'in the map slot, offered');
     render.cluster = 0; patch.map.cluster = 0;
     render.announce(render.state, render.reason);
     await until('the map off the cluster', () => c.clusterOn() === false);
     assert.strictEqual(c.canChooseFullscreen(), false, 'greyed while the map is off the cluster');
-    c.toggleFullscreen();
+    c.setFullscreen(1);
     assert.strictEqual(render.received.filter((m) => m.cmd === 'fullscreen').length, 0, 'nothing sent while greyed');
     render.cluster = 1; patch.map.cluster = 1;
     render.announce(render.state, render.reason);
     await until('on the cluster again', () => c.canChooseFullscreen());
-    c.toggleFullscreen();
-    await until('over the whole cluster', () => c.fullscreenOn() === true && render.fullscreen === 1);
+    c.setFullscreen(0);
+    c.setFullscreen(3);
+    c.setFullscreen('1');
+    c.setFullscreen(undefined);
+    await sleep(100);
+    assert.strictEqual(render.received.filter((m) => m.cmd === 'fullscreen').length, 0, 'the layout shown, or not a layout: nothing sent');
+    c.setFullscreen(1);
+    await until('under the dial faces', () => c.fullscreenMode() === 1 && render.fullscreen === 1);
     await until('saved', () => patch.map.fullscreen === 1);
-    c.toggleFullscreen();
-    await until('in its slot again', () => c.fullscreenOn() === false && patch.map.fullscreen === 0);
-    assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'fullscreen'), [{ cmd: 'fullscreen', on: '1' }, { cmd: 'fullscreen', on: '0' }]);
-    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'fullscreen'), [{ cmd: 'fullscreen', on: 1 }, { cmd: 'fullscreen', on: 0 }]);
+    c.setFullscreen(2);
+    await until('centred between the dials', () => c.fullscreenMode() === 2 && render.fullscreen === 2);
+    await until('saved', () => patch.map.fullscreen === 2);
+    c.setFullscreen(0);
+    await until('in its slot again', () => c.fullscreenMode() === 0 && patch.map.fullscreen === 0);
+    assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'fullscreen'),
+        [{ cmd: 'fullscreen', on: '1' }, { cmd: 'fullscreen', on: '2' }, { cmd: 'fullscreen', on: '0' }]);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'fullscreen'),
+        [{ cmd: 'fullscreen', on: 1 }, { cmd: 'fullscreen', on: 2 }, { cmd: 'fullscreen', on: 0 }]);
     render.fullscreen = null;
     render.announce(render.state, render.reason);
-    await until('a render without it', () => c.fullscreenOn() === null && !c.canChooseFullscreen());
+    await until('a render without it', () => c.fullscreenMode() === null && !c.canChooseFullscreen());
     c.close();
 });
 

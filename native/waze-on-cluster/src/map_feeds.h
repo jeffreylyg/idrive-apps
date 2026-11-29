@@ -33,12 +33,18 @@
  * cluster-render reports it, or its feed's state.
  *
  * Fullscreen: the cluster's feed on the renderer's whole-cluster `panel`
- * target (1920x720, opaque: the gauges are covered) instead of `map`. A
- * switch makes the new feed first, started from the newest picture, then
- * drops the old one, so the map never goes blank beyond the panel scene's
- * one-time load. The status's fullscreen is achieved, 1 only while the
- * cluster's feed is on the panel: a renderer whose hello has no panel
- * keeps the map in its slot (one warning, the saved setting untouched).
+ * target (1920x720, over the gauges) instead of `map`, in one of two
+ * looks: 1 the map under the dial faces, the KOMBI's own gauges seen
+ * through the holes of fullscreen_holes; 2 the map centred between the
+ * dials, through those of fullscreen_center_holes (FeedConfig::holes and
+ * center_holes). A switch between the slot and the panel makes the new
+ * feed first, started from the newest picture, then drops the old one, so
+ * the map never goes blank beyond the panel scene's one-time load; one
+ * between the two looks changes the holes only (MapFeed::set_holes), the
+ * map's layer and the phone's pictures as they are. The status's
+ * fullscreen is achieved, the look only while the cluster's feed is on the
+ * panel, else 0: a renderer whose hello has no panel keeps the map in its
+ * slot (one warning, the saved setting untouched).
  * While fullscreen, a theme hosting the `map` target is ignored (host
  * events name the target), and BMW's turn box does not follow the panel
  * (cluster-render holds the map slot only).
@@ -62,16 +68,18 @@ namespace woc {
 class MapFeeds {
 public:
     /* base: the cluster's feed; cluster, hud: each on from the start, the
-     * HUD at hud_fps frames a second at most; fullscreen: the cluster's
-     * feed on `panel` from the start (the header's "Fullscreen"). */
-    MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps, bool fullscreen = false);
+     * HUD at hud_fps frames a second at most; fullscreen 1 or 2: the
+     * cluster's feed on `panel` from the start, in that look (the header's
+     * "Fullscreen"). */
+    MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps, unsigned fullscreen = 0);
 
     /* The cluster and the HUD on or off, each at once. */
     void set_cluster(bool on);
     void set_hud(bool on);
-    /* The cluster map over the whole cluster or in its map slot, at once
-     * (the header's "Fullscreen"); kept for a cluster feed made later. */
-    void set_fullscreen(bool on);
+    /* The cluster map in its map slot (0) or over the whole cluster, with
+     * the dials (1) or centred (2), at once (the header's "Fullscreen");
+     * kept for a cluster feed made later. Another value is ignored. */
+    void set_fullscreen(unsigned mode);
     /* A feed takes frames: the cluster's, or the HUD's with its layer made
      * and not disabled. */
     bool wants_frames() const;
@@ -135,13 +143,17 @@ private:
     /* The HUD's copy of the newest picture, when it is due. */
     void feed_hud(int64_t now_ms);
     /* The cluster feed's config: base_, on `panel` while fullscreen
-     * (map_rect is the map slot's). */
+     * (map_rect is the map slot's), with that look's holes. */
     FeedConfig cluster_config() const;
+    /* The holes of the look fullscreen_ asks for. */
+    const std::vector<Hole> &holes() const { return fullscreen_ == 2 ? base_.center_holes : base_.holes; }
+    /* Where the cluster map is, for the log. */
+    const char *look() const;
 
     FeedConfig base_;
     unsigned hud_fps_;
     bool cluster_on_, hud_on_;
-    bool fullscreen_;
+    unsigned fullscreen_;
     std::unique_ptr<MapFeed> cluster_, hud_;
     uint32_t src_w_, src_h_;   /* the pictures' size (set_source) */
     /* A feed of fc, told the pictures' size and the stream's state. */

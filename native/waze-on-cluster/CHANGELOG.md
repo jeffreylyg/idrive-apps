@@ -14,6 +14,15 @@ numbers, outer readouts, bottom bar and gear window show through, and the
 gear window, which the cluster blacks out when a scene covers it, stays
 clear. An earlier mid-panel plan is planned again on the next change.
 
+`fullscreen` takes a third value, as Cockpit+'s map modes do: 2 shows the
+same whole-cluster picture through `fullscreen_center_holes` (`center` by
+default, a new shape after Cockpit+'s center_panel outline: a map centred
+between the dials, y 120-600, with a pocket over the cluster's own speed
+readout left of it). Between 1 and 2 only the holes change, at once: the
+map's layer stays, the phone keeps its geometry and CarPlay is not
+restarted. To or from 0 (the map slot) CarPlay restarts as before. The
+render's command, its status and patchd take 0, 1 or 2.
+
 ## 0.14.21.1
 
 Cluster fullscreen, off by default: a new map setting (`fullscreen`,

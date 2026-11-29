@@ -145,7 +145,8 @@ class FakeRender extends LineServer {
         this.hudState = null;
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
-        /* the cluster map over the whole cluster, achieved (null: a tool without it) */
+        /* the cluster map's layout, achieved: 0 its slot, 1 under the dial
+         * faces, 2 centred (null: a tool without it) */
         this.fullscreen = 0;
         this._showTimer = null;
     }
@@ -172,7 +173,7 @@ class FakeRender extends LineServer {
             Object.assign(s, { cluster: this.cluster, hud: this.hud, hud_state: this.hud ? this.hudState || this.state : 'off',
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
-            if (this.fullscreen !== null) s.fullscreen = this.cluster && this.fullscreen ? 1 : 0;
+            if (this.fullscreen !== null) s.fullscreen = this.cluster ? this.fullscreen : 0;
         }
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
@@ -210,7 +211,7 @@ class FakeRender extends LineServer {
             this.cluster = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
-        if (msg.cmd === 'fullscreen' && this.fullscreen !== null && msg.on !== undefined) {
+        if (msg.cmd === 'fullscreen' && this.fullscreen !== null && ['0', '1', '2'].includes(msg.on)) {
             this.fullscreen = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }

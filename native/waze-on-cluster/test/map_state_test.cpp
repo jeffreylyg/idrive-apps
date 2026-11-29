@@ -61,7 +61,7 @@ int main()
     load_map_state(&c, path);
     ok("the state file's, over the configuration's", settings(c) == "0 1 85 -40 800 1 1");
     std::ofstream(path) << "cluster = 2\nhud = 1\nhud_width_pct = 10\n\nhud_offset_x = 900\nhud_offset_y = -20\n"
-                           "hud_fps = 30\ntarget = panel\ngarbage\nhud = yes\nhud_keep_shown = 2\nfullscreen = 2\n";
+                           "hud_fps = 30\ntarget = panel\ngarbage\nhud = yes\nhud_keep_shown = 2\nfullscreen = 3\n";
     c = conf();
     c.define("hud_fps", "10");
     c.define("target", "map");
@@ -72,6 +72,10 @@ int main()
     c = conf();
     load_map_state(&c, path);
     ok("Standard (0) taken; a number with more after it, or none, left out", settings(c) == "1 0 0 0 0 0 0");
+    std::ofstream(path) << "fullscreen = 2\n";
+    c = conf();
+    load_map_state(&c, path);
+    ok("fullscreen 2 (the map centred between the dials) taken", settings(c) == "1 0 60 0 0 0 2");
     std::ofstream(path) << "hud = 1\n";
     chmod(path.c_str(), 0);
     if (access(path.c_str(), R_OK) != 0) {   /* root reads it anyway */

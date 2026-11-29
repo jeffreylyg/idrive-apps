@@ -55,13 +55,15 @@
  *                  {"cmd":"hud-size","hud_width_pct":0|20..100}   (over 85 saved as 85)
  *                  {"cmd":"hud-pos","hud_x":-800..800,"hud_y":-800..800}
  *                  {"cmd":"hud-keep-shown","on":0|1}
- *                  {"cmd":"fullscreen","on":0|1}
+ *                  {"cmd":"fullscreen","on":0|1|2}
  *                                   the map on the cluster on or off, on the HUD on
  *                                   or off, the HUD's size
  *                                   (0: the default box), where it is moved from
  *                                   the centre (HUD pixels), whether it stays
  *                                   shown over BMW's pop-ups and whether the
- *                                   cluster map covers the whole cluster, saved
+ *                                   cluster map covers the whole cluster (0 in
+ *                                   its slot, 1 under the dial faces, 2 centred
+ *                                   between the dials), saved
  *                                   for the render's
  *                                   next start as "cluster", "hud", "hud_width_pct",
  *                                   "hud_offset_x", "hud_offset_y",
@@ -77,8 +79,10 @@
  *                                   enabled plan made for another geometry is
  *                                   planned again for the one it wants
  *                                   (followPanel: the high panel at 1632x720,
- *                                   safe area 840x570+396+40, while fullscreen;
- *                                   the high panel's default otherwise),
+ *                                   safe area 840x570+396+40, while fullscreen,
+ *                                   1 or 2 alike, so a change between them
+ *                                   restarts nothing; the high panel's default
+ *                                   otherwise),
  *                                   carplay restarted where it can be; a
  *                                   driver profile that changes it does the
  *                                   same.
@@ -326,7 +330,7 @@ function rewriteConf(file, set, drop) {
 function mapValueOk(k, v) {
     var n = Number(v);
     return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= 100)
-        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : n === 0 || n === 1);
+        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : k === 'fullscreen' ? n >= 0 && n <= 2 : n === 0 || n === 1);
 }
 
 /* Moves any of MAP_KEYS found in LOCAL_CONF into MAP_STATE, a value already
@@ -501,14 +505,19 @@ function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] =
 /* The geometry CarPlay's patch advertises for the map settings in effect:
  * the high panel's, as upstream (the central map area's 1088x480 and its
  * default safe area: res and safe null), unless the cluster map is
- * fullscreen, then the high panel at FULL_RES with the safe area FULL_SAFE,
- * the whole width the fullscreen map shows, which Cockpit+
+ * fullscreen (under the dial faces or centred alike), then the high panel at
+ * FULL_RES with the safe area FULL_SAFE, the whole width the fullscreen map
+ * shows, which Cockpit+
  * (github.com/Hyperionism/idrive7-cockpit-plus) runs on a G20's KOMBI4: the
  * phone lays its map out for the whole cluster. The phone takes its
  * geometry at connection: a change takes a CarPlay restart. */
 var FULL_RES = '1632x720', FULL_SAFE = '840x570+396+40';
 function wantedGeometry() {
-    return mapSettingsNow().fullscreen === 1 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE } : { panel: 'high', res: null, safe: null };
+    return mapSettingsNow().fullscreen > 0 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE } : { panel: 'high', res: null, safe: null };
+}
+/* The fullscreen setting, for the log. */
+function fullscreenText(n) {
+    return n === 2 ? 'centred between the dials' : n ? 'under the dial faces' : 'off';
 }
 
 /* The arguments of an enabled plan of CarPlay's (null without one) as
@@ -655,7 +664,7 @@ function profileCmd(msg, sock) {
     }
     reply(sock, { ev: ev, ok: true, id: id, own: !!target, changed: changed || restored, settings: want, own_settings: ownSettings() });
     restored = false;
-    if (changed && want.fullscreen !== now.fullscreen) followPanel('driver profile ' + profileTag(id) + ': the cluster map fullscreen ' + (want.fullscreen ? 'on' : 'off'));
+    if (changed && want.fullscreen !== now.fullscreen) followPanel('driver profile ' + profileTag(id) + ': the cluster map fullscreen ' + fullscreenText(want.fullscreen));
     else if (profilesInUse(p) !== inUse) status();
 }
 
@@ -2632,9 +2641,9 @@ function handle(line, sock) {
         return;
     }
     if (msg.cmd === 'fullscreen') {
-        if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'fullscreen-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
+        if (msg.on !== 0 && msg.on !== 1 && msg.on !== 2) { reply(sock, { ev: 'fullscreen-reply', ok: false, reason: 'on must be 0, 1 or 2' }); return; }
         saveMapSettings(sock, 'fullscreen-reply', { fullscreen: msg.on }, 'the cluster map fullscreen');
-        followPanel('the cluster map fullscreen ' + (msg.on ? 'on' : 'off'));
+        followPanel('the cluster map fullscreen ' + fullscreenText(msg.on));
         return;
     }
     /* The driver profile and its own settings: not operations on carplay either. */

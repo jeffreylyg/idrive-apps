@@ -421,6 +421,24 @@ void MapFeed::make_holes(uint32_t tw, uint32_t th)
         client_.bind(holes_layer_, "u_mask", holes_asset_);
 }
 
+void MapFeed::set_holes(const std::vector<Hole> &holes)
+{
+    if (holes == cfg_.holes)
+        return;
+    cfg_.holes = holes;
+    /* the old mask's layer and asset go once the new ones are there (an
+     * asset a layer samples stays: the layer first) */
+    const uint32_t old_layer = holes_layer_, old_asset = holes_asset_;
+    holes_layer_ = holes_asset_ = 0;
+    uint32_t tw = 0, th = 0;
+    if (layer_ && client_.connected() && target_size(client_.targets, cfg_.target, &tw, &th))
+        make_holes(tw, th);
+    if (old_layer)
+        client_.drop(old_layer);
+    if (old_asset)
+        client_.drop(old_asset);
+}
+
 void MapFeed::drop_holes()
 {
     if (holes_layer_)

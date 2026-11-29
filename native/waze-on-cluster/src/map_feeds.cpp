@@ -8,8 +8,8 @@
 
 namespace woc {
 
-MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps, bool fullscreen)
-    : base_(base), hud_fps_(hud_fps), cluster_on_(cluster), hud_on_(hud), fullscreen_(fullscreen),
+MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps, unsigned fullscreen)
+    : base_(base), hud_fps_(hud_fps), cluster_on_(cluster), hud_on_(hud), fullscreen_(fullscreen <= 2 ? fullscreen : 0),
       src_w_(base.video.w), src_h_(base.video.h)
 {
     base_.target = "map";
@@ -24,6 +24,7 @@ FeedConfig MapFeeds::cluster_config() const
     if (fullscreen_) {
         fc.target = "panel";
         fc.rect = MapRect();   /* map_rect is the map slot's */
+        fc.holes = holes();
     }
     return fc;
 }
@@ -90,7 +91,11 @@ void MapFeeds::follow()
         if (cluster_->latest(&copy_) || (hud_ && hud_->latest(&copy_)))
             next->hold(&copy_, id_);
         cluster_ = std::move(next);
-        log_info("cluster: the map %s", fullscreen_ ? "over the whole cluster (panel)" : "in its map slot");
+        log_info("cluster: the map %s", look());
+    } else if (cluster_ && fullscreen_ && cluster_->holes() != holes()) {
+        /* from one fullscreen look to the other: the holes only */
+        cluster_->set_holes(holes());
+        log_info("cluster: the map %s", look());
     }
     if (!hud_on_ && hud_) {
         /* its connection closes: the renderer drops its layer and lets the
@@ -113,10 +118,21 @@ void MapFeeds::set_hud(bool on)
     follow();
 }
 
-void MapFeeds::set_fullscreen(bool on)
+void MapFeeds::set_fullscreen(unsigned mode)
 {
-    fullscreen_ = on;
+    if (mode > 2) {
+        log_warn("fullscreen: %u is not 0, 1 or 2; left as it is", mode);
+        return;
+    }
+    fullscreen_ = mode;
     follow();
+}
+
+const char *MapFeeds::look() const
+{
+    return fullscreen_ == 2 ? "over the whole cluster (panel), centred between the dials"
+           : fullscreen_    ? "over the whole cluster (panel), under the dial faces"
+                            : "in its map slot";
 }
 
 bool MapFeeds::wants_frames() const
@@ -202,7 +218,7 @@ void MapFeeds::poll(int64_t now_ms)
      * the next start. */
     if (fullscreen_ && cluster_ && cluster_->target() == "panel" && cluster_->target_absent()) {
         log_warn("fullscreen: the cluster renderer has no panel target; the map stays in its map slot");
-        fullscreen_ = false;
+        fullscreen_ = 0;
         follow();
     }
     feed_hud(now_ms);
@@ -291,8 +307,8 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.hud_width_pct = base_.hud_width_pct;
     s.hud_keep_shown = base_.hud_keep_shown;
-    /* achieved: 1 only while the cluster's feed is on the panel */
-    s.fullscreen = cluster_ && cluster_->target() == "panel";
+    /* achieved: the look only while the cluster's feed is on the panel */
+    s.fullscreen = cluster_ && cluster_->target() == "panel" ? fullscreen_ : 0;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

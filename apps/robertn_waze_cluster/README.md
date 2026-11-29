@@ -59,21 +59,28 @@ The app is in the head unit's display language.
 - **Show on:** where the map shows: **Cluster** (the default), **HUD
   (experimental)**, **Cluster and HUD (experimental)** or **Off**. The
   change is immediate. **Off** shows BMW's own content on both.
-- **Cluster fullscreen:** ticked, the map fills the cluster inside the
-  gauges' outline instead of the central map area. **The dial faces are
-  covered while it is on**; the speed scale, the outer readouts, the bottom
-  bar with the gear indicator and the warning lights stay visible. While it
-  is ticked, CarPlay's patch gives the phone the whole cluster's layout
-  (1632x720, as Cockpit+ does on this cluster), so the map, the turn card
-  and the arrival-time card spread across it; unticked, the patch is the
-  central map area's, as before. Each change restarts CarPlay (the
-  phone reconnects), or waits for a head-unit restart where CarPlay cannot
-  be restarted. The tick appears once the map actually covers the
-  cluster; the checkbox is greyed while the map is off the cluster or the
-  installed tool is an older one. While it is on, a theme hosting the map
-  is ignored.
+- **Cluster map layout:** where the map sits on the cluster, as in
+  Cockpit+:
+  - **Native** (the default): the central map area, as upstream.
+  - **Fullscreen with dials:** the map fills the cluster inside the
+    gauges' outline. **The dial faces are covered**; the speed scale, the
+    outer readouts, the bottom bar with the gear indicator and the warning
+    lights stay visible.
+  - **Centred small map:** the map centred between the two dials, the
+    dials and the speed readout left of the map visible.
+
+  In both whole-cluster layouts CarPlay's patch gives the phone the whole
+  cluster's layout (1632x720, as Cockpit+ does on this cluster), so the
+  map, the turn card and the arrival-time card are laid out for it; in
+  Native the patch is the central map area's, as before. Switching between
+  the two whole-cluster layouts is immediate; switching to or from Native
+  restarts CarPlay (the phone reconnects), or waits for a head-unit restart
+  where CarPlay cannot be restarted. The layout shown is the one the map is
+  actually in; the drop-down is greyed while the map is off the cluster or
+  the installed tool is an older one. In a whole-cluster layout a theme
+  hosting the map is ignored.
 - **Own settings for this driver:** ticked, the current driver profile
-  keeps its own Show on, Cluster fullscreen, HUD size and HUD position.
+  keeps its own Show on, Cluster map layout, HUD size and HUD position.
   Show on and the HUD settings are greyed for a moment while the page loads
   the current driver's settings. Once any driver has own settings, they are
   also greyed for a moment after a driver change and while this checkbox's

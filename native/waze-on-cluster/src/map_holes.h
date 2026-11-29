@@ -16,6 +16,13 @@
  *                             (the map shown inside its outline only), the
  *                             outline fading inwards over about F pixels
  *                             (28-160, 96 by default), wider at the sides
+ *   center[:F]                everything outside a map centred between the
+ *                             dials (x about 492-1428 at mid-height,
+ *                             narrower above and below, y 120-600) and the
+ *                             cluster's own speed readout left of it (a
+ *                             pocket about 244x108 round 538,378), the
+ *                             outline fading inwards over 0.65 F (22-110
+ *                             pixels; F 28-160, 96 by default)
  * separated by ";". The others' edges fade over `feather` pixels, centred on
  * the shape's edge.
  *
@@ -24,7 +31,8 @@
  * fullview_dials mode: the map runs under the dial faces, while the scale
  * numbers, the outer readouts, the bottom bar and the gear window (x
  * 1380-1460 from y 656, which the cluster blacks out when a scene covers it)
- * stay clear.
+ * stay clear. center is its center_panel mode's outline, as it is while
+ * driving: the dials, the outer readouts and the speed readout clear.
  *
  * The mask is made on the head unit once (hole_mask), at half the panel's
  * size, one byte a pixel: 255 where the map is not drawn, 0 where it is. An
@@ -41,9 +49,9 @@
 namespace woc {
 
 struct Hole {
-    enum Kind { Rect, Ellipse, Ring, Kombi4 } kind = Rect;
+    enum Kind { Rect, Ellipse, Ring, Kombi4, Center } kind = Rect;
     float x = 0, y = 0, w = 0, h = 0;
-    float r = 0;               /* rect: corner radius; ring: the band's width; kombi4: its fade */
+    float r = 0;               /* rect: corner radius; ring: the band's width; kombi4, center: its fade */
     float a0 = 0, a1 = 360;    /* ring: from, to, degrees clockwise from the top */
     bool operator==(const Hole &o) const
     {

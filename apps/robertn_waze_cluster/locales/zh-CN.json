@@ -105,6 +105,9 @@
     "Own settings for this driver": "此驾驶员的专属设置",
     "Driver profile can't be read": "无法读取驾驶员档案",
     "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
-    "Cluster fullscreen": "仪表盘全屏"
+    "Cluster map layout": "仪表盘地图样式",
+    "Native": "原生",
+    "Fullscreen with dials": "全屏保留双表盘",
+    "Centred small map": "居中小地图"
   }
 }

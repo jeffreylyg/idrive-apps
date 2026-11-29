@@ -195,7 +195,10 @@ equal it. While the cluster map is fullscreen, patchd advertises 1632x720
 instead, with the safe area 840x570+396+40 (Cockpit+'s, on the same
 cluster): the phone lays its map out for that width, and those pictures are
 decoded at their own size (`wide_size`) and shown 1:1, centred, inside the
-KOMBI4 bezel's outline (`fullscreen_holes = kombi4`), so a fullscreen frame
+KOMBI4 bezel's outline (`fullscreen_holes = kombi4`, `fullscreen = 1`) or
+centred between the dials (`fullscreen_center_holes = center`,
+`fullscreen = 2`; a change between the two swaps the holes only), so a
+fullscreen frame
 costs up to about 2.25 times the upload of the slot's. Until CarPlay
 restarts after fullscreen goes off, the map slot shows their `wide_crop`
 (the central map area's place, 1:1).

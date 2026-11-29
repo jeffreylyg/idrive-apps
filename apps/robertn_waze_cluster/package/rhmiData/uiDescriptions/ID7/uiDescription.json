@@ -96,7 +96,7 @@
           ]
         },
         "31": {
-          "type": "checkBox",
+          "type": "dropDownMenu",
           "name": "wocFullscreen",
           "properties": {
             "Visible": {
@@ -108,15 +108,33 @@
               "type": "UInt"
             }
           },
+          "cells": {
+            "HeaderText": {
+              "value": "Cluster map layout",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
           "rows": [
             {
-              "Text": {
-                "value": "Cluster fullscreen",
+              "ItemText": {
+                "value": "Native",
                 "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": false,
-                "type": "Bool"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Fullscreen with dials",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Centred small map",
+                "type": "Text"
               }
             }
           ]

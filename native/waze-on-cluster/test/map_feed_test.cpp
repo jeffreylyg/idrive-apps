@@ -75,7 +75,9 @@
  *   that much of the map's colour and alpha away, shown and hidden with the
  *   map, gone with it in the map slot; a 1632x720 picture (the geometry
  *   patchd asks for while fullscreen) 1:1 at 144,0 under the kombi4
- *   outline's mask;
+ *   outline's mask; the centred look (fullscreen 2) and back: the same map
+ *   layer, only the mask another, the old one gone; 3 ignored; the map slot
+ *   again from it; 2 from the start with the centred look's holes;
  * - hosted by another app's scene (hosting): the map in its scene at the
  *   host's rect with the host's part of the picture, its own slot released;
  *   hidden by the host, no layer and nothing sent; shown again; the host
@@ -1854,6 +1856,68 @@ static void wide_map()
     ok("1632x720 fullscreen: the picture 1:1 at 144,0, under the kombi4 outline's mask",
        nv && nvp && nv->params.rect.x == 144 && nv->params.rect.y == 0 && nv->params.rect.w == 1632 && nv->params.rect.h == 720 &&
            nvp->w == 1632 && nvp->h == 720 && ne && ne->params.visible && kmask && n.drawing("panel", n1, &with) && with);
+
+    /* The centred look (fullscreen 2) and back: the same map layer and the
+     * phone's pictures as they are, only the mask is another; the old
+     * mask's effect and asset go. */
+    parse_holes("center", &nf.center_holes, &why);
+    Rig q;
+    q.feed.reset();
+    q.start();
+    FeedConfig qf = nf;
+    qf.socket = q.path;
+    MapFeeds both(qf, true, false, 10, 1);
+    both.set_stream(true, false, Picture::Shown);
+    pump(q, both, 2000, &n1, 1632, 720);
+    const auto panel_layers = [&q](const char *kind) {
+        std::vector<const crs::Layer *> out;
+        for (const crs::Layer *l : q.svc->compositor().layers())
+            if (l->target() == 1 && std::string(l->kind()) == kind)
+                out.push_back(l);
+        return out;
+    };
+    const auto masks = [&q]() {
+        std::vector<std::vector<uint8_t>> out;
+        if (crs::FakeGraph *pg = q.gpu.graph("panel"))
+            for (const auto &kv : pg->shown.buffers)
+                if (kv.second.f == crs::TexFormat::R8 && kv.second.w == 960 && kv.second.h == 360)
+                    out.push_back(kv.second.px);
+        return out;
+    };
+    const std::vector<uint8_t> kombi = hole_mask(qf.holes, 12, 1920, 720), centred = hole_mask(qf.center_holes, 12, 1920, 720);
+    const auto v1 = panel_layers("video");
+    const uint32_t vid = v1.size() == 1 ? v1[0]->id() : 0;
+    ok("fullscreen 1: under the kombi4 mask, the status 1",
+       vid && panel_layers("effect").size() == 1 && masks() == std::vector<std::vector<uint8_t>>{kombi} &&
+           both.status("decode").fullscreen == 1);
+    both.set_fullscreen(2);
+    pump(q, both, 1000, &n1, 1632, 720);
+    auto v2 = panel_layers("video");
+    auto e2 = panel_layers("effect");
+    ok("fullscreen 2: the same map layer, under the center mask only, the old mask gone, the status 2",
+       v2.size() == 1 && v2[0]->id() == vid && e2.size() == 1 && e2[0]->params.visible &&
+           masks() == std::vector<std::vector<uint8_t>>{centred} && both.status("decode").fullscreen == 2 &&
+           both.status("decode").state == "showing" && q.drawing("panel", n1, &with) && with);
+    both.set_fullscreen(1);
+    pump(q, both, 1000, &n1, 1632, 720);
+    v2 = panel_layers("video");
+    ok("fullscreen 1 again: the same map layer, the kombi4 mask again",
+       v2.size() == 1 && v2[0]->id() == vid && panel_layers("effect").size() == 1 &&
+           masks() == std::vector<std::vector<uint8_t>>{kombi} && both.status("decode").fullscreen == 1);
+    both.set_fullscreen(3);
+    pump(q, both, 300, &n1, 1632, 720);
+    ok("fullscreen 3: ignored", both.status("decode").fullscreen == 1 && panel_layers("video").size() == 1);
+    both.set_fullscreen(2);
+    both.set_fullscreen(0);
+    pump(q, both, 2000, &n1, 1632, 720);
+    bool slot = panel_layers("video").empty() && panel_layers("effect").empty();
+    for (const crs::Layer *l : q.svc->compositor().layers())
+        slot = slot && l->target() == 0;
+    ok("fullscreen 0 from 2: in the map slot, nothing on the panel, the status 0",
+       slot && both.status("decode").fullscreen == 0);
+    MapFeeds centre_from_start(nf, true, false, 10, 2);
+    ok("fullscreen 2 from the start: the centred look's holes", centre_from_start.cluster() &&
+       centre_from_start.cluster()->holes() == nf.center_holes && centre_from_start.cluster()->target() == "panel");
 
     char tmpl[] = "/tmp/woc-wide-XXXXXX";
     const std::string root = mkdtemp(tmpl) ? tmpl : "/nonexistent";

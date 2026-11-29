@@ -81,7 +81,7 @@ std::string status_line(const FeedStatus &s)
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
-           ",\"fullscreen\":" + (s.fullscreen ? "1" : "0") +
+           ",\"fullscreen\":" + std::to_string(s.fullscreen) +
            /* only while hosted: otherwise the line is as it always was */
            (s.hosted ? ",\"hosted\":1" : "") + "}";
 }
@@ -93,8 +93,9 @@ public:
 
     /* cluster and hud turn the map on each off or on ("on"), hud also sizes
      * and places the HUD's; the map itself comes and goes with the stream.
-     * fullscreen moves the cluster map between its slot and the whole
-     * cluster (map_feeds.h "Fullscreen"). guide is the app's switch for
+     * fullscreen moves the cluster map between its slot (0) and the whole
+     * cluster, with the dials (1) or centred (2) (map_feeds.h
+     * "Fullscreen"). guide is the app's switch for
      * BMW's turn box (guide_setting.h). */
     void on_command(const std::map<std::string, std::string> &msg) override
     {
@@ -108,8 +109,9 @@ public:
             feeds_->set_guide_hold(guide_->hide());
         } else if (cmd == "cluster" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             feeds_->set_cluster(on->second == "1");
-        } else if (cmd == "fullscreen" && on != msg.end() && (on->second == "0" || on->second == "1")) {
-            feeds_->set_fullscreen(on->second == "1");
+        } else if (cmd == "fullscreen" && on != msg.end() &&
+                   (on->second == "0" || on->second == "1" || on->second == "2")) {
+            feeds_->set_fullscreen((unsigned)(on->second[0] - '0'));
         } else if (cmd == "hud" && (on != msg.end() || pct != msg.end() || hx != msg.end() || hy != msg.end() ||
                                     keep != msg.end())) {
             if (on != msg.end()) {
@@ -227,7 +229,7 @@ int serve(Config cfg)
         {"target_fps", 0, 60},      {"picture_fps", 0, 60},          {"pan_blocks", 0, 1},
         {"stall_ms", 1000, 600000},
         {"cluster", 0, 1},          {"hud", 0, 1},                   {"hud_fps", 1, 30},
-        {"fullscreen", 0, 1},       {"fullscreen_stretch", 0, 1},    {"fullscreen_full_res", 0, 1},
+        {"fullscreen", 0, 2},       {"fullscreen_stretch", 0, 1},    {"fullscreen_full_res", 0, 1},
         {"fullscreen_hole_feather", 0, 64},
         {"hud_width_pct", 0, 100},  {"hud_offset_x", -800, 800},     {"hud_offset_y", -800, 800},
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
@@ -295,6 +297,9 @@ int serve(Config cfg)
         std::string why;
         if (parse_holes(cfg.str("fullscreen_holes"), &fc.holes, &why))
             log_warn("fullscreen_holes is ignored: %s; the fullscreen map covers the gauges whole", why.c_str());
+        if (parse_holes(cfg.str("fullscreen_center_holes"), &fc.center_holes, &why))
+            log_warn("fullscreen_center_holes is ignored: %s; the centred fullscreen map covers the gauges whole",
+                     why.c_str());
         fc.hole_feather = (unsigned)cfg.num("fullscreen_hole_feather");
     }
     if (vc.wide_width) {
@@ -344,7 +349,7 @@ int serve(Config cfg)
     std::string err;
     VideoProducer producer(vc);
     MapFeeds feed(fc, cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"),
-                  cfg.num("fullscreen") == 1);
+                  (unsigned)cfg.num("fullscreen"));
     Server server(&feed, &guide);
     Control control(&server);
     server.set_control(&control);
@@ -597,6 +602,7 @@ void define_keys(Config *cfg)
     cfg->define("fullscreen_stretch", "0");
     cfg->define("fullscreen_full_res", "1");
     cfg->define("fullscreen_holes", "kombi4");
+    cfg->define("fullscreen_center_holes", "center");
     cfg->define("fullscreen_hole_feather", "12");
     cfg->define("wide_size", "1632x720");
     cfg->define("wide_crop", "278,134,1088,480");

@@ -3,7 +3,7 @@
 /* Where the map shows and the HUD map's size, place and whether it stays
  * shown over BMW's pop-ups, as the app chose them: cluster, hud,
  * hud_width_pct, hud_offset_x, hud_offset_y, hud_keep_shown and
- * fullscreen, which patchd saves in map_state_file (key = value lines).
+ * fullscreen (0, 1 or 2), which patchd saves in map_state_file (key = value lines).
  * Each valid value replaces the configuration's; one out of range, another
  * key or a line that does not read is left out with a warning, as is a
  * file that cannot be read. */

@@ -96,7 +96,9 @@
  * (one asset, made once and kept, half the panel's size) and takes that much
  * of the map's colour and alpha away; it is shown and hidden with the map's
  * layer and goes with it. A renderer whose hello has no render_state gets
- * no holes (its effect would draw them black), with one warning. */
+ * no holes (its effect would draw them black), with one warning. Other
+ * shapes (set_holes) take the old ones' place at once, the map's layer
+ * untouched: the new mask's layer is made before the old one goes. */
 #ifndef WOC_MAP_FEED_H
 #define WOC_MAP_FEED_H
 
@@ -141,8 +143,9 @@ struct FeedConfig {
      * and every other feed's, wait for the next frame, as before. */
     bool show_held_at_once = false;
     /* On `panel`: see-through shapes (map_holes.h) and how far their edges
-     * fade, in panel pixels. */
-    std::vector<Hole> holes;
+     * fade, in panel pixels; center_holes, the shapes MapFeeds gives the
+     * map centred between the dials (fullscreen 2) in their place. */
+    std::vector<Hole> holes, center_holes;
     unsigned hole_feather = 12;
     /* On the HUD: the map's width in percent of the HUD's (its height follows
      * the picture's shape, at most the HUD's), centred. 0: the kit's fitted
@@ -195,7 +198,9 @@ struct FeedStatus {
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
-    bool fullscreen = false;   /* the cluster map over the whole cluster, achieved (MapFeeds) */
+    /* the cluster map over the whole cluster, achieved (MapFeeds): 0 in its
+     * slot, 1 with the dials (fullscreen_holes), 2 centred (fullscreen_center_holes) */
+    unsigned fullscreen = 0;
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -244,6 +249,10 @@ public:
     void set_source(uint32_t w, uint32_t h);
     uint32_t source_w() const { return src_w_; }
     uint32_t source_h() const { return src_h_; }
+    /* The see-through shapes on `panel` (the header's "Holes") from now on,
+     * at once; the map's layer stays as it is. */
+    void set_holes(const std::vector<Hole> &holes);
+    const std::vector<Hole> &holes() const { return cfg_.holes; }
     /* The renderer's hello has no cfg_.target (make_layer refused on it). */
     bool target_absent() const { return target_absent_; }
     /* The HUD map's size (FeedConfig::hud_width_pct), applied at once to a

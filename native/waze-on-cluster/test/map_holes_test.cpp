@@ -9,7 +9,10 @@
  * shapes the larger cover; the mask half the panel's size, sampled at each
  * 2x2's centre; kombi4, the KOMBI4 bezel outline: the map under the middle
  * and the dial faces, the corners, outer scale, bottom bar and gear window
- * clear, its outline fading inwards over its fade, symmetric. */
+ * clear, its outline fading inwards over its fade, symmetric; center, the
+ * map centred between the dials: the middle covered by the map, the dials,
+ * top, bottom, gear window and the speed readout's pocket left of it clear,
+ * its outline fading inwards, the pocket on the left only. */
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -154,6 +157,33 @@ int main()
     ok("kombi4: the outline fades inwards, a narrower fade keeping more map near it", soft > 0 && soft < 1 && tight < soft);
     ok("kombi4: symmetric about the centre line",
        std::fabs(hole_cover(k, 0, 300, 200) - hole_cover(k, 0, 1620, 200)) < 1e-4f);
+
+    /* center: the map centred between the dials (Cockpit+'s center_panel). */
+    std::vector<Hole> c = parsed("center");
+    ok("center: read, its fade 96 by default", c.size() == 1 && c[0].kind == Hole::Center && c[0].r == 96);
+    ok("center:60: its fade", parsed("center:60").size() == 1 && parsed("center:60")[0].r == 60);
+    ok("center with a fade out of 28-160, or more numbers, refused",
+       refused("center:20") && refused("center:161") && refused("center:96,1") && refused("center:x") &&
+           std::string(refused("center:20")).find("center:20: ") == 0);
+    ok("center: the map in the middle, above and below it and towards its right edge",
+       hole_cover(c, 0, 960, 360) == 0 && hole_cover(c, 0, 960, 200) == 0 && hole_cover(c, 0, 960, 520) == 0 &&
+           hole_cover(c, 0, 1300, 360) == 0);
+    ok("center: the dials, the top and the bottom clear",
+       hole_cover(c, 0, 300, 360) == 1 && hole_cover(c, 0, 1620, 360) == 1 && hole_cover(c, 0, 960, 100) == 1 &&
+           hole_cover(c, 0, 960, 620) == 1 && hole_cover(c, 0, 10, 10) == 1);
+    bool cgear = true;
+    for (float gx = 1380; gx <= 1460; gx += 10)
+        for (float gy = 656; gy < 720; gy += 8)
+            cgear = cgear && hole_cover(c, 0, gx, gy) == 1;
+    ok("center: the gear window wholly clear", cgear);
+    ok("center: narrower above and below than at mid-height",
+       hole_cover(c, 0, 1400, 360) < 1 && hole_cover(c, 0, 1400, 140) == 1 && hole_cover(c, 0, 1400, 590) == 1);
+    ok("center: the speed readout's pocket left of the map clear, the same place on the right the map's",
+       hole_cover(c, 0, 538, 378) == 1 && hole_cover(c, 0, 620, 400) == 1 && hole_cover(c, 0, 1382, 378) < 0.5f);
+    const float csoft = hole_cover(c, 0, 960, 590), ctight = hole_cover(parsed("center:28"), 0, 960, 590);
+    ok("center: the outline fades inwards, a narrower fade keeping more map near it",
+       csoft > 0 && csoft < 1 && ctight < csoft);
+    ok("center beside other shapes", parsed("center;kombi4;rect:0,0,10,10").size() == 3);
 
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;

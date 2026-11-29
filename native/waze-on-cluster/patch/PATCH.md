@@ -184,7 +184,8 @@ value to one shared OTHER table value, with slot 7 holding that OTHER value
 read from the table itself.
 
 In this fork the app applies IC_HIGH, as upstream. While the cluster map is
-fullscreen, `patchd` gives it `--res 1632x720 --safe 840x570+396+40`, the
+fullscreen (1 under the dial faces or 2 centred between them alike, so a
+change between the two restarts nothing), `patchd` gives it `--res 1632x720 --safe 840x570+396+40`, the
 geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on a
 G20's KOMBI4, so the phone lays its map out for the whole width the
 fullscreen map shows (waze-on-cluster.conf `wide_size`). A change of the

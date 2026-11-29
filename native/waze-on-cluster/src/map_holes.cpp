@@ -37,7 +37,8 @@ float hole_dist(const Hole &h, float x, float y)
     }
     case Hole::Ellipse:
         return ellipse_dist(px, py, h.w / 2, h.h / 2);
-    case Hole::Kombi4:   /* its own cover (kombi4_cover) */
+    case Hole::Kombi4:   /* their own covers (kombi4_cover, center_cover) */
+    case Hole::Center:
         return 1e9f;
     case Hole::Ring: {
         const float rx = h.w / 2, ry = h.h / 2;
@@ -108,6 +109,30 @@ float kombi4_cover(float f, float x, float y)
     return smoothstep(-fe, 0, sd);
 }
 
+/* How much of the panel pixel at x, y is outside the centred map's outline
+ * (map_holes.h center, after Cockpit+'s center_panel mode while driving): 0
+ * well inside, rising to 1 at the outline over 0.65 f (22-110 pixels). The
+ * outline: its half width about the centre line 468 at mid-height (360),
+ * 132 less at 240 above and below, cut at y 120 and 600, corners joined
+ * smoothly; and a rounded box about the cluster's speed readout left of the
+ * map (102x34 either side of 538,378, rounded by 20), clear, its edge fading
+ * outwards. */
+float center_cover(float f, float x, float y)
+{
+    const float ax = std::fabs(x - 960), dy = (y - 360) / 240;
+    const float half = 468 - 132 * dy * dy, dhalf = -264 * dy / 240;
+    const float side = (ax - half) / std::sqrt(1 + dhalf * dhalf);
+    float sd = -smin(-side, -(120 - y), 30);
+    sd = -smin(-sd, -(y - 600), 30);
+    const float fc = std::min(110.0f, std::max(22.0f, f * 0.65f));
+    const float cover = smoothstep(-fc, 0, sd);
+    const float qx = std::fabs(x - 538) - 102, qy = std::fabs(y - 378) - 34;
+    const float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
+    const float speed = std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - 20;
+    const float clear = 1 - smoothstep(0, std::min(56.0f, std::max(22.0f, fc * 0.65f)), speed);
+    return std::max(cover, clear);
+}
+
 bool numbers(const std::string &s, std::vector<float> *out)
 {
     out->clear();
@@ -140,13 +165,13 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
         const std::string kind = item.substr(0, colon);
         Hole h;
         const char *err = nullptr;
-        if (kind == "kombi4") {
-            h.kind = Hole::Kombi4;
+        if (kind == "kombi4" || kind == "center") {
+            h.kind = kind == "kombi4" ? Hole::Kombi4 : Hole::Center;
             h.r = 96;
             if (colon != std::string::npos && (!numbers(item.substr(colon + 1), &v) || v.size() != 1))
-                err = "must be kombi4 or kombi4:F";
+                err = kind == "kombi4" ? "must be kombi4 or kombi4:F" : "must be center or center:F";
             else if (colon != std::string::npos && (v[0] < 28 || v[0] > 160))
-                err = "kombi4's fade must be 28 to 160 pixels";
+                err = kind == "kombi4" ? "kombi4's fade must be 28 to 160 pixels" : "center's fade must be 28 to 160 pixels";
             else if (colon != std::string::npos)
                 h.r = v[0];
             if (!err && out->size() == kMaxHoles)
@@ -160,7 +185,7 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
             continue;
         }
         if (colon == std::string::npos || !numbers(item.substr(colon + 1), &v)) {
-            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H, ring:X,Y,W,H,T[,A0,A1] or kombi4[:F]";
+            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H, ring:X,Y,W,H,T[,A0,A1], kombi4[:F] or center[:F]";
         } else if (kind == "rect" && (v.size() == 4 || v.size() == 5)) {
             h.kind = Hole::Rect;
             h.r = v.size() == 5 ? v[4] : 0;
@@ -178,7 +203,7 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
             else if (h.a1 <= h.a0 || h.a1 - h.a0 > 360)
                 err = "a ring's angles must go up, by at most 360";
         } else {
-            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H, ring:X,Y,W,H,T[,A0,A1] or kombi4[:F]";
+            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H, ring:X,Y,W,H,T[,A0,A1], kombi4[:F] or center[:F]";
         }
         if (!err) {
             h.x = v[0];
@@ -206,8 +231,8 @@ float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y
 {
     float cover = 0;
     for (const Hole &h : holes) {
-        if (h.kind == Hole::Kombi4) {
-            cover = std::max(cover, kombi4_cover(h.r, x, y));
+        if (h.kind == Hole::Kombi4 || h.kind == Hole::Center) {
+            cover = std::max(cover, h.kind == Hole::Kombi4 ? kombi4_cover(h.r, x, y) : center_cover(h.r, x, y));
             if (cover >= 1)
                 break;
             continue;

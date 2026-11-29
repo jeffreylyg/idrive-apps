@@ -6,8 +6,16 @@ Cluster fullscreen gives the phone the whole cluster's layout at 1632x720,
 the size and safe area Cockpit+ uses on the same cluster, and shows the map
 inside the gauges' outline, so the speed scale, the outer readouts, the
 bottom bar and the gear indicator stay visible. CarPlay's Patch button is
-upstream's again; while fullscreen, patchd gives it that size. Requires the
-next waze-on-cluster.
+upstream's again; while fullscreen, patchd gives it that size.
+
+The Cluster fullscreen checkbox is now Cluster map layout, a drop-down of
+three, as in Cockpit+: Native (the central map area, as upstream),
+Fullscreen with dials (the map over the cluster under the dial faces) and
+Centred small map (the map centred between the dials, the speed readout
+left clear). Switching between the two whole-cluster layouts is instant;
+to or from Native, CarPlay restarts once. The layout shown is the one the
+map is in. In English and Simplified Chinese. Requires the next
+waze-on-cluster.
 
 ## 0.6.19.1
 

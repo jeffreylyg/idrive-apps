@@ -18,7 +18,9 @@
  * of fullscreen plans an enabled plan made for another geometry (the high
  * panel's default, the whole cluster's, an earlier release's mid panel)
  * again, its capture mode kept, and nothing without a plan, with one turned
- * off, or with one of the wanted geometry already. */
+ * off, or with one of the wanted geometry already; the centred look (2)
+ * wants the same geometry as the one under the dial faces (1), so a change
+ * between them plans nothing. */
 'use strict';
 require('./head_unit_env.js');   /* a HIGH head unit: CarPlay's patch is not refused */
 var assert = require('assert');
@@ -181,9 +183,13 @@ function ok(name, cond) {
         /fullscreen = 1\n$/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'fullscreen', on: 0 });
     ok('the map slot again replaces it', r.ok && r.fullscreen === 0 && /fullscreen = 0\n$/.test(fs.readFileSync(STATE, 'utf8')));
-    state = fs.readFileSync(STATE, 'utf8');
     r = await ask({ cmd: 'fullscreen', on: 2 });
-    ok('a fullscreen that is not 0 or 1 is refused, nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
+    ok('the map centred between the dials is saved as 2', r.ok && r.fullscreen === 2 && /fullscreen = 2\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    await ask({ cmd: 'fullscreen', on: 0 });
+    state = fs.readFileSync(STATE, 'utf8');
+    r = await ask({ cmd: 'fullscreen', on: 3 });
+    var r2 = await ask({ cmd: 'fullscreen', on: '1' });
+    ok('a fullscreen that is not 0, 1 or 2 is refused, nothing written', !r.ok && !r2.ok && fs.readFileSync(STATE, 'utf8') === state);
     /* CarPlay's patch follows fullscreen. */
     var st = await statusOf();
     ok('status: the map slot: no geometry asked beyond the high panel\'s default', st.res_wanted === undefined && st.safe_wanted === undefined);
@@ -202,6 +208,11 @@ function ok(name, cond) {
         '--safe', '840x570+396+40', '--sink', 'udp://x'] }));
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('an enabled plan with the wanted geometry already: nothing planned', follows() === f0);
+    await ask({ cmd: 'fullscreen', on: 2 });
+    st = await statusOf();
+    await ask({ cmd: 'fullscreen', on: 1 });
+    ok('centred and back under the dial faces: the same geometry, nothing planned',
+       follows() === f0 && st.res_wanted === '1632x720' && st.safe_wanted === '840x570+396+40');
     await ask({ cmd: 'fullscreen', on: 0 });
     for (t = 0; t < 2000 && follows() === f0; t += 50) await sleep(50);
     ok('fullscreen off, an enabled whole-cluster plan: planned again for the central map area, as its Patch button would',
@@ -215,7 +226,7 @@ function ok(name, cond) {
     await ask({ cmd: 'fullscreen', on: 1 });
     for (t = 0; t < 2000 && follows() === f1; t += 50) await sleep(50);
     ok('fullscreen on, a mid-panel plan: planned again for the whole cluster at 1632x720',
-       follows() === f1 + 1 && /fullscreen on: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40/.test(out));
+       follows() === f1 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40/.test(out));
     for (t = 0; t < 5000 && ends() === e1; t += 50) await sleep(50);
     await ask({ cmd: 'fullscreen', on: 0 });
     try { fs.unlinkSync(REC); } catch (e) {}

@@ -26,9 +26,10 @@
  * its label kept, while the cluster renderer holds the box shown; Show on,
  * a drop-down of Cluster, HUD, both and Off in General, Cluster by default,
  * each pick through the render and patchd, the display turned on first;
- * Cluster fullscreen under Show on, unticked by default, ticked only once
- * the render's status says the map covers the whole cluster, saved by
- * patchd, greyed and unticked for a render without it;
+ * Cluster map layout under Show on, a drop-down of Native, Fullscreen with
+ * dials and Centred small map, Native by default, each pick shown once the
+ * render's status says the map is in it, saved by patchd, the one shown
+ * picked again sending nothing, greyed with '—' for a render without it;
  * Off from the cluster and from both, Cluster map and HUD map Off, the HUD's
  * rows and the turn box greyed, Off also for a render on neither; the HUD
  * off by default, its size slider and position
@@ -288,7 +289,7 @@ async function main() {
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster fullscreen', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster map layout: Native', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
@@ -310,11 +311,13 @@ async function main() {
         .find((id) => components[id].name === n)].properties.Focusable.value]), Array(4).fill(['0', 0]), 'the section headers take no focus');
     assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
-    assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep', 'wocFullscreen'].map((n) => widgets[n]), Array(5).fill('LT_CheckBox_1Row'),
+    assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep'].map((n) => widgets[n]), Array(4).fill('LT_CheckBox_1Row'),
         'the on/off settings are checkboxes');
-    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
-        'where the map shows: a drop-down of four; the HUD\'s size: a slider');
+    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocFullscreen, widgets.wocHudSize],
+        ['LT_DropDownMenu_1Row_2Col3070', 'LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
+        'where the map shows: a drop-down of four; the cluster map\'s layout: a drop-down of three; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
+    assert.deepStrictEqual(components['31'].rows.map((r) => r.ItemText.value), ['Native', 'Fullscreen with dials', 'Centred small map']);
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -361,7 +364,7 @@ async function main() {
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
-            'wocFullscreen', 'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave',
+            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave',
             'wocProfile', 'wocRestart'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
@@ -550,32 +553,42 @@ async function main() {
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&
             byName.wocGuide.enabled === true);
-        /* cluster fullscreen: in the map slot by default; a press covers the
-         * whole cluster once the render's status says so, patchd saves it */
+        /* the cluster map's layout: the map slot by default; a pick shows
+         * once the render's status says the map is in it, patchd saves it */
         const full = byName.wocFullscreen;
         await until('offered', () => full.enabled === true);
-        assert(full.selected === false && full.text === 'Cluster fullscreen', 'in the map slot by default');
+        assert.strictEqual(full.shown(), 'Cluster map layout: Native', 'the map slot by default');
         render.received.length = 0;
         await sleep(450);
-        full.press();
-        await until('over the whole cluster', () => render.fullscreen === 1 && full.selected === true);
+        full.pick(1);
+        await until('under the dial faces', () => render.fullscreen === 1 && full.shown() === 'Cluster map layout: Fullscreen with dials');
         assert.deepStrictEqual(render.received, [{ cmd: 'fullscreen', on: '1' }], 'one command to the render');
         await until('saved', () => patch.received.some((m) => m.cmd === 'fullscreen' && m.on === 1) && patch.map.fullscreen === 1);
         await sleep(450);
-        full.press();
-        await until('in its slot again', () => render.fullscreen === 0 && full.selected === false && patch.map.fullscreen === 0);
+        full.pick(2);
+        await until('centred between the dials', () => render.fullscreen === 2 && full.shown() === 'Cluster map layout: Centred small map' &&
+            patch.map.fullscreen === 2);
+        await sleep(450);
+        render.received.length = 0;
+        full.pick(2);
+        await sleep(100);
+        assert.deepStrictEqual(render.received, [], 'the layout shown picked again: nothing sent');
+        await sleep(450);
+        full.pick(0);
+        await until('in its slot again', () => render.fullscreen === 0 && full.shown() === 'Cluster map layout: Native' && patch.map.fullscreen === 0);
         render.fullscreen = null;   /* a render without the setting */
         render.announce(render.state, render.reason);
-        await until('a render without it: greyed, unticked', () => full.enabled === false && full.selected === false);
+        await until('a render without it: greyed, \u2014 in place of Native',
+            () => full.enabled === false && full.shown() === 'Cluster map layout: \u2014');
         render.received.length = 0;
         await sleep(450);
-        full.press();
-        await until('a greyed fullscreen pressed: unticked again', () => full.selected === false);
+        full.pick(1);
         await sleep(100);
         assert.deepStrictEqual(render.received, [], 'nothing sent');
+        await until('a greyed layout picked: \u2014 again', () => full.shown() === 'Cluster map layout: \u2014');
         render.fullscreen = 0;
         render.announce(render.state, render.reason);
-        await until('fullscreen offered again', () => full.enabled === true);
+        await until('the layout offered again', () => full.enabled === true && full.shown() === 'Cluster map layout: Native');
         await sleep(450);
         render.hudState = 'disabled';
         render.announce(render.state, render.reason);
