@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.19.2
+
 Cluster fullscreen gives the phone the whole cluster's layout at 1632x720,
 the size and safe area Cockpit+ uses on the same cluster, and shows the map
 inside the gauges' outline, so the speed scale, the outer readouts, the

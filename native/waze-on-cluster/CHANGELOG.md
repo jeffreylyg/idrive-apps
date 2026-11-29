@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.21.2
+
 Cluster fullscreen now follows Cockpit+ (github.com/Hyperionism/
 idrive7-cockpit-plus), which runs it on a G20's KOMBI4: while fullscreen,
 patchd plans CarPlay's high panel at 1632x720 with the safe area
