@@ -240,7 +240,8 @@ class FakePatch extends LineServer {
         this.panel = null;
         this.res = null;    /* the advertised geometry patchd reports: "WxH" */
         this.safe = null;   /* and its safe area: "WxH+X+Y" */
-        this.panelWanted = null;   /* panel_wanted in each status ('high' | 'mid'); null: none, as before it */
+        this.resWanted = null;     /* res_wanted and safe_wanted in each status (fullscreen); null: none, as before them */
+        this.safeWanted = null;
         this.mapurl = undefined;   /* the map URL edit: 'eta' | 'no-eta' | 'off' | null; undefined: a daemon that does not send it */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
         this.pending = null;  /* 'apply' | 'revert': the change waiting for a head-unit start */
@@ -314,7 +315,7 @@ class FakePatch extends LineServer {
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
             restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
-            panel_wanted: this.panelWanted || undefined };
+            res_wanted: this.resWanted || undefined, safe_wanted: this.safeWanted || undefined };
     }
 
     _ownSettings() {
@@ -445,8 +446,8 @@ class FakePatch extends LineServer {
                 this.panel = msg.panel;
                 /* The geometry the patcher writes: the high panel's size and
                  * safe area; the mid panel keeps the stock geometry. */
-                this.res = msg.panel === 'high' ? '1088x480' : null;
-                this.safe = msg.panel === 'high' ? '504x368+286+72' : null;
+                this.res = msg.panel === 'high' ? this.resWanted || '1088x480' : null;
+                this.safe = msg.panel === 'high' ? this.safeWanted || '504x368+286+72' : null;
                 if (this.mapurl !== undefined) this.mapurl = 'eta';
                 this.reason = 'restarted';
                 this.log('apply done');

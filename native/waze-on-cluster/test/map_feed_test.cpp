@@ -73,7 +73,9 @@
  *   the worker; with fullscreen_holes, an effect layer just over the
  *   fullscreen map samples their mask (half the panel's size) and takes
  *   that much of the map's colour and alpha away, shown and hidden with the
- *   map, gone with it in the map slot;
+ *   map, gone with it in the map slot; a 1632x720 picture (the geometry
+ *   patchd asks for while fullscreen) 1:1 at 144,0 under the kombi4
+ *   outline's mask;
  * - hosted by another app's scene (hosting): the map in its scene at the
  *   host's rect with the host's part of the picture, its own slot released;
  *   hidden by the host, no layer and nothing sent; shown again; the host
@@ -1822,6 +1824,36 @@ static void wide_map()
     for (const crs::Layer *l : k.svc->compositor().layers())
         slot_only = slot_only && l->target() == 0 && std::string(l->kind()) == "video";
     ok("holes: none in the map slot", slot_only);
+
+    /* The fullscreen geometry patchd asks for (1632x720): its picture 1:1,
+     * centred on the panel, under the kombi4 outline. */
+    Rig n;
+    n.feed.reset();
+    n.start();
+    FeedConfig nf = fc;
+    nf.socket = n.path;
+    parse_holes("kombi4", &nf.holes, &why);
+    MapFeeds narrow(nf, true, false, 10, true);
+    narrow.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> n1((size_t)1632 * 1080);
+    for (size_t i = 0; i < n1.size(); i++)
+        n1[i] = (uint8_t)((i * 5 / 3 + 11) & 0xff);
+    pump(n, narrow, 2000, &n1, 1632, 720);
+    const crs::Layer *nv = nullptr, *ne = nullptr;
+    for (const crs::Layer *l : n.svc->compositor().layers()) {
+        if (l->target() == 1 && std::string(l->kind()) == "video")
+            nv = l;
+        if (l->target() == 1 && std::string(l->kind()) == "effect")
+            ne = l;
+    }
+    const crs::VideoParams *nvp = video_of(nv);
+    bool kmask = false;
+    if (crs::FakeGraph *pg = n.gpu.graph("panel"))
+        for (const auto &kv : pg->shown.buffers)
+            kmask = kmask || (kv.second.f == crs::TexFormat::R8 && kv.second.px == hole_mask(nf.holes, 12, 1920, 720));
+    ok("1632x720 fullscreen: the picture 1:1 at 144,0, under the kombi4 outline's mask",
+       nv && nvp && nv->params.rect.x == 144 && nv->params.rect.y == 0 && nv->params.rect.w == 1632 && nv->params.rect.h == 720 &&
+           nvp->w == 1632 && nvp->h == 720 && ne && ne->params.visible && kmask && n.drawing("panel", n1, &with) && with);
 
     char tmpl[] = "/tmp/woc-wide-XXXXXX";
     const std::string root = mkdtemp(tmpl) ? tmpl : "/nonexistent";

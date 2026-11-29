@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Cluster fullscreen gives the phone the whole cluster's layout at 1632x720,
+the size and safe area Cockpit+ uses on the same cluster, and shows the map
+inside the gauges' outline, so the speed scale, the outer readouts, the
+bottom bar and the gear indicator stay visible. CarPlay's Patch button is
+upstream's again; while fullscreen, patchd gives it that size. Requires the
+next waze-on-cluster.
+
 ## 0.6.19.1
 
 Cluster fullscreen, a checkbox under Show on, unticked by default: the

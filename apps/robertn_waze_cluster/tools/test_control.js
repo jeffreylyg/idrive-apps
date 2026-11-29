@@ -141,29 +141,35 @@ test('A unit on the older mid-panel patch is prompted to CarPlay\'s Patch button
     c.close();
 });
 
-test('fullscreen (patchd\'s panel_wanted mid): the high-panel patch is prompted, Patch applies the whole cluster\'s; in the map slot again, high as before', async (render, patch) => {
+test('fullscreen (patchd\'s res_wanted and safe_wanted): the map slot\'s patch is prompted, Patch gets the whole cluster\'s size; in the map slot again, as upstream', async (render, patch) => {
     const c = control();
     c.open();
     await until('connected', () => c.connectedPatch());
     patch.res = SIZE;
     patch.safe = SAFE;
-    patch.panelWanted = 'mid';
+    patch.resWanted = '1632x720';
+    patch.safeWanted = '840x570+396+40';
     patch.announce('patched', 'high', null);
-    await until('update to mid', () => c.statusText() === 'Status: Update needed' && c.canEnable());
+    await until('update to the whole cluster', () => c.statusText() === 'Status: Update needed' && c.canEnable());
     c.enableMap();
-    await until('apply mid', () => patch.count('apply') === 1 && !patch.busy);
-    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'apply'), [{ cmd: 'apply', panel: 'mid', mode: 'avb' }]);
-    assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['mid', null, null]);
-    await until('patched mid', () => c.statusText() === 'Status: Patched' && !c.canEnable());
-    /* fullscreen off: the mid patch is the older one, Patch applies high, as upstream */
-    patch.panelWanted = 'high';
-    patch.announce('patched', 'mid', null);
-    await until('update to high', () => c.statusText() === 'Status: Update needed' && c.canEnable());
+    await until('applied', () => patch.count('apply') === 1 && !patch.busy);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'apply'), [{ cmd: 'apply', panel: 'high', mode: 'avb' }]);
+    assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['high', '1632x720', '840x570+396+40']);
+    await until('patched, whole cluster', () => c.statusText() === 'Status: Patched' && !c.canEnable());
+    /* fullscreen off: the whole cluster's patch is prompted, Patch writes upstream's */
+    patch.resWanted = null;
+    patch.safeWanted = null;
+    patch.announce('patched', 'high', null);
+    await until('update to the map slot', () => c.statusText() === 'Status: Update needed' && c.canEnable());
     c.enableMap();
-    await until('apply high', () => patch.count('apply') === 2 && !patch.busy);
-    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'apply')[1], { cmd: 'apply', panel: 'high', mode: 'avb' });
+    await until('applied again', () => patch.count('apply') === 2 && !patch.busy);
     assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['high', SIZE, SAFE]);
-    await until('patched high', () => c.statusText() === 'Status: Patched' && !c.canEnable());
+    await until('patched, map slot', () => c.statusText() === 'Status: Patched' && !c.canEnable());
+    /* an earlier fork release's mid-panel patch is the older one, as upstream */
+    patch.res = null;
+    patch.safe = null;
+    patch.announce('patched', 'mid', null);
+    await until('mid outdated', () => c.statusText() === 'Status: Update needed');
     c.close();
 });
 

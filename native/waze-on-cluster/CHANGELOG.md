@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Cluster fullscreen now follows Cockpit+ (github.com/Hyperionism/
+idrive7-cockpit-plus), which runs it on a G20's KOMBI4: while fullscreen,
+patchd plans CarPlay's high panel at 1632x720 with the safe area
+840x570+396+40 (the status's `res_wanted` and `safe_wanted`) instead of the
+mid panel, and the map shows that picture 1:1, centred (`wide_size =
+1632x720`). The map slot stays upstream's 1088x480. `fullscreen_holes =
+kombi4`, a new shape and the default, shows the map only inside the KOMBI4
+bezel's outline as Cockpit+ calibrated it, fading inwards: the scale
+numbers, outer readouts, bottom bar and gear window show through, and the
+gear window, which the cluster blacks out when a scene covers it, stays
+clear. An earlier mid-panel plan is planned again on the next change.
+
 ## 0.14.21.1
 
 Cluster fullscreen, off by default: a new map setting (`fullscreen`,

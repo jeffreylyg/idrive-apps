@@ -7,7 +7,9 @@
  * which go clockwise from the top and may pass it; an edge half covered with
  * a fade and the fade's width linear across it, sharp without; overlapping
  * shapes the larger cover; the mask half the panel's size, sampled at each
- * 2x2's centre. */
+ * 2x2's centre; kombi4, the KOMBI4 bezel outline: the map under the middle
+ * and the dial faces, the corners, outer scale, bottom bar and gear window
+ * clear, its outline fading inwards over its fade, symmetric. */
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -127,6 +129,31 @@ int main()
     for (uint8_t b : none)
         zero = zero && b == 0;
     ok("mask without holes: all map", zero);
+
+    /* kombi4: the KOMBI4 bezel outline (Cockpit+'s calibration). */
+    std::vector<Hole> k = parsed("kombi4");
+    ok("kombi4: read, its fade 96 by default", k.size() == 1 && k[0].kind == Hole::Kombi4 && k[0].r == 96);
+    ok("kombi4:68: its fade", parsed("kombi4:68").size() == 1 && parsed("kombi4:68")[0].r == 68);
+    ok("kombi4 with a fade out of 28-160, or more numbers, refused",
+       refused("kombi4:20") && refused("kombi4:200") && refused("kombi4:96,1") && refused("kombi4:x"));
+    ok("kombi4 beside other shapes", parsed("kombi4;rect:0,0,10,10").size() == 2);
+    ok("kombi4: the map under the middle and the dial faces",
+       hole_cover(k, 0, 960, 360) == 0 && hole_cover(k, 0, 400, 360) == 0 && hole_cover(k, 0, 1520, 360) == 0 &&
+           hole_cover(k, 0, 960, 120) == 0);
+    ok("kombi4: the corners, the outer scale and the far sides clear",
+       hole_cover(k, 0, 10, 10) == 1 && hole_cover(k, 0, 1910, 710) == 1 && hole_cover(k, 0, 40, 360) == 1 &&
+           hole_cover(k, 0, 1880, 360) == 1 && hole_cover(k, 0, 500, 40) == 1);
+    bool gear = true;
+    for (float gx = 1380; gx <= 1460; gx += 10)
+        for (float gy = 656; gy < 720; gy += 8)
+            gear = gear && hole_cover(k, 0, gx, gy) == 1;
+    ok("kombi4: the gear window (x 1380-1460 from y 656) wholly clear", gear);
+    ok("kombi4: the bottom bar clear, the map down to about 640 in the middle",
+       hole_cover(k, 0, 300, 700) == 1 && hole_cover(k, 0, 960, 600) == 0 && hole_cover(k, 0, 960, 700) == 1);
+    const float soft = hole_cover(k, 0, 960, 650), tight = hole_cover(parsed("kombi4:28"), 0, 960, 650);
+    ok("kombi4: the outline fades inwards, a narrower fade keeping more map near it", soft > 0 && soft < 1 && tight < soft);
+    ok("kombi4: symmetric about the centre line",
+       std::fabs(hole_cover(k, 0, 300, 200) - hole_cover(k, 0, 1620, 200)) < 1e-4f);
 
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;

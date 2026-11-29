@@ -78,9 +78,10 @@
  * unseen: its frames go nowhere, as above.
  *
  * Wide pictures: a phone told the whole cluster's geometry (the patch's
- * IC_MID, 1920x720) lays its map out for all of it, and the decoder hands
- * those pictures over at their own size (VideoProducer's wide_width), so
- * the pictures are larger than the map's frame (set_source). On `panel`
+ * high panel at 1632x720 while fullscreen) lays its map out for all of it,
+ * and the decoder hands those pictures over at their own size
+ * (VideoProducer's wide_width), so the pictures are larger than the map's
+ * frame (set_source). On `panel`
  * (fullscreen) the layer shows the whole picture: at its own size, or
  * scaled to the map's frame (FeedConfig::fullscreen_full_res). Everywhere
  * else the map is the picture's wide_crop (the map's frame's size, around

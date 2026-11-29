@@ -12,11 +12,13 @@
  * local conf into the state file (one there already kept, one out of range
  * dropped), the local conf's other lines kept, once: the local conf is then
  * one waze-on-cluster 0.8.7, the version "Undo update" goes back to,
- * starts with. CarPlay's patch follows fullscreen: each status names the
- * panel its Patch button applies (high in the map slot, as upstream; mid
- * fullscreen); a change of fullscreen plans an enabled plan made for the
- * other panel again, its capture mode kept, and nothing without a plan,
- * with one turned off, or with one on the wanted panel already. */
+ * starts with. CarPlay's patch follows fullscreen: while fullscreen, each
+ * status names the size and safe area its Patch button's high panel gets
+ * (1632x720, 840x570+396+40; none in the map slot, as upstream); a change
+ * of fullscreen plans an enabled plan made for another geometry (the high
+ * panel's default, the whole cluster's, an earlier release's mid panel)
+ * again, its capture mode kept, and nothing without a plan, with one turned
+ * off, or with one of the wanted geometry already. */
 'use strict';
 require('./head_unit_env.js');   /* a HIGH head unit: CarPlay's patch is not refused */
 var assert = require('assert');
@@ -184,27 +186,38 @@ function ok(name, cond) {
     ok('a fullscreen that is not 0 or 1 is refused, nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
     /* CarPlay's patch follows fullscreen. */
     var st = await statusOf();
-    ok('status: the Patch button\'s panel the central map area\'s (high) in the map slot', st.panel_wanted === 'high');
+    ok('status: the map slot: no geometry asked beyond the high panel\'s default', st.res_wanted === undefined && st.safe_wanted === undefined);
     var follows = function () { return out.split('CarPlay\'s patch planned again').length - 1; };
     var f0 = follows();
     await ask({ cmd: 'fullscreen', on: 1 });
     st = await statusOf();
-    ok('fullscreen: the whole cluster\'s (mid); no plan of ours: nothing planned', st.panel_wanted === 'mid' && follows() === f0);
+    ok('fullscreen: the high panel at 1632x720, safe area 840x570+396+40; no plan of ours: nothing planned',
+       st.res_wanted === '1632x720' && st.safe_wanted === '840x570+396+40' && follows() === f0);
     var REC = path.join(dir, 'inmem-carplay.json');
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: false, args: ['--panel', 'high', '--coding', 'x'] }));
     await ask({ cmd: 'fullscreen', on: 0 });
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('a plan turned off: nothing planned', follows() === f0);
-    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'mid', '--coding', 'x', '--sink', 'udp://x'] }));
+    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
+        '--safe', '840x570+396+40', '--sink', 'udp://x'] }));
     await ask({ cmd: 'fullscreen', on: 1 });
-    ok('an enabled plan on the wanted panel already: nothing planned', follows() === f0);
+    ok('an enabled plan with the wanted geometry already: nothing planned', follows() === f0);
     await ask({ cmd: 'fullscreen', on: 0 });
     for (t = 0; t < 2000 && follows() === f0; t += 50) await sleep(50);
-    ok('fullscreen off, an enabled plan for mid: planned again for the high panel, as its Patch button would',
-       follows() === f0 + 1 && /fullscreen off: CarPlay's patch planned again for the high panel/.test(out));
+    ok('fullscreen off, an enabled whole-cluster plan: planned again for the central map area, as its Patch button would',
+       follows() === f0 + 1 && /fullscreen off: CarPlay's patch planned again for the central map area, 1088x480/.test(out));
     for (t = 0; t < 5000 && !/applying (done|failed)/.test(out); t += 50) await sleep(50);
     st = await statusOf();
     ok('the apply ran and ended (no carplay here), patchd idle again', /applying (done|failed)/.test(out) && !st.busy);
+    /* a plan of the mid panel (an earlier fork release's fullscreen) is planned again */
+    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'mid', '--coding', 'x'] }));
+    var f1 = follows(), ends = function () { return (out.match(/applying (done|failed)/g) || []).length; }, e1 = ends();
+    await ask({ cmd: 'fullscreen', on: 1 });
+    for (t = 0; t < 2000 && follows() === f1; t += 50) await sleep(50);
+    ok('fullscreen on, a mid-panel plan: planned again for the whole cluster at 1632x720',
+       follows() === f1 + 1 && /fullscreen on: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40/.test(out));
+    for (t = 0; t < 5000 && ends() === e1; t += 50) await sleep(50);
+    await ask({ cmd: 'fullscreen', on: 0 });
     try { fs.unlinkSync(REC); } catch (e) {}
     state = fs.readFileSync(STATE, 'utf8');
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);

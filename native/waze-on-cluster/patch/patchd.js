@@ -74,12 +74,14 @@
  *                                   follows the write and carries ok, the values
  *                                   saved, reason and the settings in effect.
  *                                   fullscreen also moves CarPlay's patch: an
- *                                   enabled plan made for the other panel is
+ *                                   enabled plan made for another geometry is
  *                                   planned again for the one it wants
- *                                   (followPanel: mid while fullscreen, high
- *                                   otherwise), carplay restarted where it can
- *                                   be; a driver profile that changes it does
- *                                   the same.
+ *                                   (followPanel: the high panel at 1632x720,
+ *                                   safe area 840x570+396+40, while fullscreen;
+ *                                   the high panel's default otherwise),
+ *                                   carplay restarted where it can be; a
+ *                                   driver profile that changes it does the
+ *                                   same.
  *                                   With "profile":"<id>"|null and "own":0|1
  *                                   (the driver profile and set the app's page
  *                                   showed), each is saved only while that
@@ -106,9 +108,10 @@
  *                                   ev capture, also once a second)
  *   patchd -> app  {"ev":"status","state":...,"panel":...,"mode":...,"res":...,"safe":...,"reason":...,"carplay":...,
  *                   "pending":...,"conflict":...,"removable":...,"busy":...,"restart":...,"aa":...,
- *                   "panel_wanted":"high"|"mid"}
- *                    panel_wanted: the panel CarPlay's Patch button applies for
- *                    the map settings in effect (wantedPanel)
+ *                   "res_wanted":"WxH","safe_wanted":"WxH+X+Y"}
+ *                    res_wanted, safe_wanted: while the cluster map is
+ *                    fullscreen, the size and safe area the Patch button's
+ *                    high panel gets (wantedGeometry); absent: the defaults
  *                    state: original | patched | unknown | busy | error
  *                    removable: Remove patch would change carplay now (a
  *                    patch of ours on disk, waiting for a restart or not);
@@ -495,25 +498,37 @@ function mapSettingsNow() {
 }
 function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] === b[k]; }); }
 
-/* The panel CarPlay's patch advertises for the map settings in effect: the
- * central map area's 1088x480 (high, as upstream) unless the cluster map is
- * fullscreen, then the whole cluster's stock 1920x720 (mid), so the phone
- * lays its map out for all of it. The phone takes its geometry at
- * connection: a change takes a CarPlay restart. */
-function wantedPanel() { return mapSettingsNow().fullscreen === 1 ? 'mid' : 'high'; }
-
-/* The panel and capture mode an enabled plan of CarPlay's was made with,
- * or null without one. */
-function plannedPanel() {
-    var r = inmem.readRecord('carplay');
-    if (!r || r.enabled !== true || !Array.isArray(r.args)) return null;
-    var i = r.args.indexOf('--panel');
-    var mode = r.args.indexOf('--sink') >= 0 ? 'udp' : r.args.indexOf('--capture') >= 0 ? 'fifo' : 'avb';
-    return { panel: i >= 0 ? r.args[i + 1] : null, mode: mode };
+/* The geometry CarPlay's patch advertises for the map settings in effect:
+ * the high panel's, as upstream (the central map area's 1088x480 and its
+ * default safe area: res and safe null), unless the cluster map is
+ * fullscreen, then the high panel at FULL_RES with the safe area FULL_SAFE,
+ * the whole width the fullscreen map shows, which Cockpit+
+ * (github.com/Hyperionism/idrive7-cockpit-plus) runs on a G20's KOMBI4: the
+ * phone lays its map out for the whole cluster. The phone takes its
+ * geometry at connection: a change takes a CarPlay restart. */
+var FULL_RES = '1632x720', FULL_SAFE = '840x570+396+40';
+function wantedGeometry() {
+    return mapSettingsNow().fullscreen === 1 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE } : { panel: 'high', res: null, safe: null };
 }
 
-/* CarPlay's patch planned again for the panel the settings in effect want
- * (wantedPanel), when an enabled plan was made for the other one, as its
+/* The arguments of an enabled plan of CarPlay's (null without one) as
+ * {panel, res, safe, mode}: res and safe null where the patcher's defaults
+ * apply; mode its capture (avb, udp or fifo). */
+function plannedGeometry() {
+    var r = inmem.readRecord('carplay');
+    if (!r || r.enabled !== true || !Array.isArray(r.args)) return null;
+    return argsGeometry(r.args);
+}
+function argsGeometry(args) {
+    var at = function (k) { var i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+    var mode = args.indexOf('--sink') >= 0 ? 'udp' : args.indexOf('--capture') >= 0 ? 'fifo' : 'avb';
+    return { panel: at('--panel'), res: at('--res'), safe: at('--safe'), mode: mode };
+}
+function sameGeometry(a, b) { return a.panel === b.panel && a.res === b.res && a.safe === b.safe; }
+function geometryText(g) { return g.res ? 'the whole cluster, ' + g.res + ', safe area ' + g.safe : 'the central map area, 1088x480'; }
+
+/* CarPlay's patch planned again for the geometry the settings in effect want
+ * (wantedGeometry), when an enabled plan was made for another one, as its
  * Patch button would (carplay restarted where it can be, else at the next
  * head-unit start); the capture mode kept. While an operation or a restart
  * runs, once it ends. Nothing without an enabled plan, on a head unit that
@@ -523,12 +538,11 @@ function followPanel(why) {
     if (quitting) return;
     if (busy || rebooting) { followDue = true; return; }
     followDue = false;
-    var p = plannedPanel(), want = wantedPanel();
-    if (!p || p.panel === want || headUnit.refused()) { status(); return; }
-    log((why || 'the map settings') + ': CarPlay\'s patch planned again for the ' + want + ' panel (' +
-        (want === 'mid' ? 'the whole cluster, 1920x720' : 'the central map area, 1088x480') + ')');
+    var p = plannedGeometry(), want = wantedGeometry();
+    if (!p || sameGeometry(p, want) || headUnit.refused()) { status(); return; }
+    log((why || 'the map settings') + ': CarPlay\'s patch planned again for ' + geometryText(want));
     operate('carplay', 'applying', function (cb) {
-        inmemApply(CP, planArgs(want, p.mode), false, function (e, r, a, conflict, why2) {
+        inmemApply(CP, planArgs(want.panel, p.mode), false, function (e, r, a, conflict, why2) {
             cb(e || (conflict || why2 ? new Error(conflict || why2) : null), r, a);
         });
     });
@@ -1247,7 +1261,10 @@ function status(extra, aaExtra, opts) {
             if (aaExtra) Object.keys(aaExtra).forEach(function (k) { msg.aa[k] = aaExtra[k]; });
             msg.wifi = wifi ? wifi.current() : null;
             msg.own_settings = ownSettings();
-            msg.panel_wanted = wantedPanel();
+            /* the geometry the Patch button applies, while it is not the
+             * high panel's default (fullscreen) */
+            var gw = wantedGeometry();
+            if (gw.res) { msg.res_wanted = gw.res; msg.safe_wanted = gw.safe; }
             if (sock) reply(sock, msg); else send(msg);
         }, fresh);
     }, fresh);
@@ -1928,11 +1945,13 @@ function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBac
  * with the error in the status, and is tried again at the next head-unit
  * start (its boot step, the watcher) or by its Patch button. */
 
-/* The plan's arguments for the patcher: the panel, the coding it checks
- * and the sink of the mode (avb: the stock sink; udp: the stream sink this
- * tool receives; fifo: the file:// FIFO). */
+/* The plan's arguments for the patcher: the panel, the coding it checks,
+ * the sink of the mode (avb: the stock sink; udp: the stream sink this
+ * tool receives; fifo: the file:// FIFO) and, for the high panel while the
+ * cluster map is fullscreen, its size and safe area (wantedGeometry). */
 function planArgs(panel, mode) {
-    var args = ['--panel', panel, '--coding', CODING];
+    var g = wantedGeometry();
+    var args = ['--panel', panel, '--coding', CODING].concat(panel === 'high' && g.res ? ['--res', g.res, '--safe', g.safe] : []);
     if (mode === 'udp') args.push('--sink', 'udp://127.0.0.1:' + UDP_PORT + '?mime_type=video/H264');
     else if (mode !== 'avb') args.push('--capture', FIFO);
     return args;
@@ -2195,10 +2214,10 @@ function inmemHook(which, cb) {
          * enabled plan was made with), with this version's edits. Any build
          * whose sites the patcher finds and verifies is planned, on trial
          * until it ran healthy on this car. */
-        var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args.slice() : null;
-        /* its panel the one the map settings want (wantedPanel) */
-        if (keep && keep.indexOf('--panel') >= 0) keep[keep.indexOf('--panel') + 1] = wantedPanel();
-        inmemApply(CP, keep || planArgs(wantedPanel(), 'avb'), true, function (err, roErr, activation, conflict2, why) {
+        var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;
+        /* its capture mode kept, its geometry the one the map settings
+         * want (wantedGeometry) */
+        inmemApply(CP, planArgs('high', keep ? argsGeometry(keep).mode : 'avb'), true, function (err, roErr, activation, conflict2, why) {
             if (roErr) log('WARNING: ' + roErr.message + ' — the next head-unit start mounts / read-only again');
             if (conflict2) { out(0, 'carplay left as it is: ' + conflict2, conflict2); return; }
             if (err) { out(1, 'applying the map patch failed: ' + err.message); return; }

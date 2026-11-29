@@ -27,7 +27,7 @@
  *
  *   Patch daemon socket (PATCH_PATH; root helper, group tm_oap_app)
  *     app    -> daemon  {"cmd":"status"}
- *                       {"cmd":"apply","panel":"high"|"mid","mode":"avb"}
+ *                       {"cmd":"apply","panel":"high","mode":"avb"}
  *                       {"cmd":"revert"}
  *                       {"cmd":"aa-apply"} | {"cmd":"aa-revert"}
  *                       {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
@@ -36,10 +36,11 @@
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
  *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe",
  *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi",
- *                        "panel_wanted":"high"|"mid"}
- *                       panel_wanted: the panel the Patch button applies for the
- *                        map settings in effect (mid while the cluster map is
- *                        fullscreen; absent from a daemon before it: high)
+ *                        "res_wanted","safe_wanted"}
+ *                       res_wanted, safe_wanted: while the cluster map is
+ *                        fullscreen, the size and safe area the Patch button's
+ *                        high panel gets (absent otherwise, and from a daemon
+ *                        before them: SIZE and SAFE)
  *                       res "WxH" and safe "WxH+X+Y": the advertised size and
  *                       its safe area (a daemon before the safe area omits safe)
  *                       carplay "deferred": the patch is written but takes effect
@@ -79,10 +80,10 @@
  * whenever the CarPlay stream flows, and takes it down when the stream stops,
  * whether or not this app is open; its status says which. CarPlay's Patch button applies
  * the one patch configuration (high panel, the resolution SIZE the render
- * displays with its guidance safe area SAFE, the stock media-bus sink), and
- * while the cluster map is fullscreen the mid panel instead (the whole
- * cluster's stock geometry: patchd's panel_wanted, which also moves an
- * applied patch to it when fullscreen changes), and
+ * displays with its guidance safe area SAFE, the stock media-bus sink; while
+ * the cluster map is fullscreen, patchd gives it the whole cluster's size and
+ * safe area, res_wanted and safe_wanted, and moves an applied patch to them
+ * when fullscreen changes), and
  * Remove patch reverts it, which is what turns the map off. Installing the tool
  * writes the same patch, which takes effect at the next head-unit start. The
  * patch daemon is a new root service that may not be running until then, so
@@ -578,7 +579,7 @@ class WazeClusterControl extends EventEmitter {
         if (this.canEnable()) {
             this._lastPatchCmd = 'apply';
             /* The stock media-bus sink: the capture path the render joins. */
-            this.patch.send({ cmd: 'apply', panel: this._panelWanted(this.patchStatus), mode: 'avb' });
+            this.patch.send({ cmd: 'apply', panel: 'high', mode: 'avb' });
         }
     }
 
@@ -944,18 +945,10 @@ class WazeClusterControl extends EventEmitter {
      * panel, size or safe area, from an older app, or the cluster map URL without
      * the arrival-time card. */
     _outdated(ps) {
-        if (this._panelWanted(ps) === 'mid') {
-            /* fullscreen: the whole cluster's stock geometry */
-            return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'mid') || ps.mapurl === 'no-eta');
-        }
+        /* while fullscreen, the size and safe area patchd asks for */
+        const size = ps.res_wanted || SIZE, safe = ps.safe_wanted || SAFE;
         return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') ||
-            (ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta');
-    }
-
-    /* The panel CarPlay's patch is for: patchd's panel_wanted (mid while the
-     * cluster map is fullscreen), high from a daemon before it. */
-    _panelWanted(ps) {
-        return ps && ps.panel_wanted === 'mid' ? 'mid' : 'high';
+            (ps.res && ps.res !== size) || (ps.safe && ps.safe !== safe) || ps.mapurl === 'no-eta');
     }
 
     /* ---- BMW's turn box ---- */

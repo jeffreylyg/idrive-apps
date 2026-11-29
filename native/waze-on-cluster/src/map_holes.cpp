@@ -37,6 +37,8 @@ float hole_dist(const Hole &h, float x, float y)
     }
     case Hole::Ellipse:
         return ellipse_dist(px, py, h.w / 2, h.h / 2);
+    case Hole::Kombi4:   /* its own cover (kombi4_cover) */
+        return 1e9f;
     case Hole::Ring: {
         const float rx = h.w / 2, ry = h.h / 2;
         float d = std::max(ellipse_dist(px, py, rx, ry), -ellipse_dist(px, py, rx - h.r, ry - h.r));
@@ -54,6 +56,56 @@ float hole_dist(const Hole &h, float x, float y)
     }
     }
     return 1e9f;
+}
+
+float smoothstep(float e0, float e1, float x)
+{
+    const float t = std::min(1.0f, std::max(0.0f, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+}
+
+/* A smooth minimum of a and b over k. */
+float smin(float a, float b, float k)
+{
+    const float h = std::min(1.0f, std::max(0.0f, 0.5f + 0.5f * (b - a) / k));
+    return b + (a - b) * h - k * h * (1 - h);
+}
+
+/* How much of the panel pixel at x, y is outside the KOMBI4 bezel's
+ * outline (map_holes.h kombi4, after Cockpit+'s calibration): 0 well inside,
+ * rising to 1 at the outline over the fade f (wider towards the sides). The
+ * outline: its half width about the panel's centre line (960) as a curve of
+ * the height above and below the middle (360), the top at 20 over the
+ * centre rising to a brow from 104 at the sides, the bottom at 664 over the
+ * centre and 599 at the sides; corners joined smoothly. */
+float kombi4_cover(float f, float x, float y)
+{
+    const float ax = std::fabs(x - 960);
+    float half, dhalf;
+    if (y <= 360) {
+        const float u = std::min(1.4f, std::max(0.0f, (360 - y) / 237)), su = std::sqrt(std::max(u, 0.0001f)), u2 = u * u;
+        half = 808 - 191.2f * u * su + 41.3f * u2 * su - 108.2f * u2 * u2;
+        dhalf = (191.2f * 1.5f * su - 41.3f * 2.5f * u * su + 108.2f * 4 * u2 * u) / 237;
+    } else {
+        const float v = std::min(1.4f, std::max(0.0f, (y - 360) / 239)), sv = std::sqrt(std::max(v, 0.0001f));
+        half = 808 - 121.7f * v * sv - 34.6f * v * v * sv;
+        dhalf = (-121.7f * 1.5f * sv - 34.6f * 2.5f * v * sv) / 239;
+    }
+    const float side = (ax - half) / std::sqrt(1 + dhalf * dhalf);
+    const float tb = std::min(1.4f, std::max(0.0f, (ax - 265) / 283));
+    const float brow = 104 + 19 * tb * tb, dbrow = 38 * tb / 283;
+    const float kc = smoothstep(155, 265, ax), tc = std::min(1.0f, std::max(0.0f, (ax - 155) / 110));
+    const float dkc = 6 * tc * (1 - tc) / 110;
+    const float top_y = 20 + (brow - 20) * kc, dtop = (brow - 20) * dkc + dbrow * kc;
+    const float top = (top_y - y) / std::sqrt(1 + dtop * dtop);
+    const float kb = smoothstep(320, 490, ax), tbt = std::min(1.0f, std::max(0.0f, (ax - 320) / 170));
+    const float dkb = 6 * tbt * (1 - tbt) / 170;
+    const float bot_y = 664 - 65 * kb, dbot = -65 * dkb;
+    const float bot = (y - bot_y) / std::sqrt(1 + dbot * dbot);
+    float sd = -smin(-side, -top, 28);
+    sd = -smin(-sd, -bot, 32);
+    const float fe = f * (0.50f + 0.42f * smoothstep(160, 290, ax) + 0.28f * smoothstep(290, 560, ax));
+    return smoothstep(-fe, 0, sd);
 }
 
 bool numbers(const std::string &s, std::vector<float> *out)
@@ -88,8 +140,27 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
         const std::string kind = item.substr(0, colon);
         Hole h;
         const char *err = nullptr;
+        if (kind == "kombi4") {
+            h.kind = Hole::Kombi4;
+            h.r = 96;
+            if (colon != std::string::npos && (!numbers(item.substr(colon + 1), &v) || v.size() != 1))
+                err = "must be kombi4 or kombi4:F";
+            else if (colon != std::string::npos && (v[0] < 28 || v[0] > 160))
+                err = "kombi4's fade must be 28 to 160 pixels";
+            else if (colon != std::string::npos)
+                h.r = v[0];
+            if (!err && out->size() == kMaxHoles)
+                err = "too many holes (at most 32)";
+            if (err) {
+                *why = item + ": " + err;
+                out->clear();
+                return why->c_str();
+            }
+            out->push_back(h);
+            continue;
+        }
         if (colon == std::string::npos || !numbers(item.substr(colon + 1), &v)) {
-            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H or ring:X,Y,W,H,T[,A0,A1]";
+            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H, ring:X,Y,W,H,T[,A0,A1] or kombi4[:F]";
         } else if (kind == "rect" && (v.size() == 4 || v.size() == 5)) {
             h.kind = Hole::Rect;
             h.r = v.size() == 5 ? v[4] : 0;
@@ -107,7 +178,7 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
             else if (h.a1 <= h.a0 || h.a1 - h.a0 > 360)
                 err = "a ring's angles must go up, by at most 360";
         } else {
-            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H or ring:X,Y,W,H,T[,A0,A1]";
+            err = "must be rect:X,Y,W,H[,R], ellipse:X,Y,W,H, ring:X,Y,W,H,T[,A0,A1] or kombi4[:F]";
         }
         if (!err) {
             h.x = v[0];
@@ -135,6 +206,12 @@ float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y
 {
     float cover = 0;
     for (const Hole &h : holes) {
+        if (h.kind == Hole::Kombi4) {
+            cover = std::max(cover, kombi4_cover(h.r, x, y));
+            if (cover >= 1)
+                break;
+            continue;
+        }
         const float d = hole_dist(h, x, y);
         const float c = feather > 0 ? std::min(1.0f, std::max(0.0f, 0.5f - d / feather)) : (d <= 0 ? 1.0f : 0.0f);
         cover = std::max(cover, c);

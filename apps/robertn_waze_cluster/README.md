@@ -59,13 +59,14 @@ The app is in the head unit's display language.
 - **Show on:** where the map shows: **Cluster** (the default), **HUD
   (experimental)**, **Cluster and HUD (experimental)** or **Off**. The
   change is immediate. **Off** shows BMW's own content on both.
-- **Cluster fullscreen:** ticked, the map covers the whole cluster instead
-  of the central map area. **The gauges are covered while it is on** (the
-  warning lights stay visible), so use it parked or where you do not need
-  them. While it is ticked, CarPlay's patch gives the phone the whole
-  cluster's layout, so the map, the turn card and the arrival-time card
-  fill the cluster as on a cluster with a built-in map; unticked, the patch
-  is the central map area's, as before. Each change restarts CarPlay (the
+- **Cluster fullscreen:** ticked, the map fills the cluster inside the
+  gauges' outline instead of the central map area. **The dial faces are
+  covered while it is on**; the speed scale, the outer readouts, the bottom
+  bar with the gear indicator and the warning lights stay visible. While it
+  is ticked, CarPlay's patch gives the phone the whole cluster's layout
+  (1632x720, as Cockpit+ does on this cluster), so the map, the turn card
+  and the arrival-time card spread across it; unticked, the patch is the
+  central map area's, as before. Each change restarts CarPlay (the
   phone reconnects), or waits for a head-unit restart where CarPlay cannot
   be restarted. The tick appears once the map actually covers the
   cluster; the checkbox is greyed while the map is off the cluster or the

@@ -596,10 +596,10 @@ void define_keys(Config *cfg)
     cfg->define("fullscreen", "0");
     cfg->define("fullscreen_stretch", "0");
     cfg->define("fullscreen_full_res", "1");
-    cfg->define("fullscreen_holes", "");
+    cfg->define("fullscreen_holes", "kombi4");
     cfg->define("fullscreen_hole_feather", "12");
-    cfg->define("wide_size", "1920x720");
-    cfg->define("wide_crop", "422,134,1088,480");
+    cfg->define("wide_size", "1632x720");
+    cfg->define("wide_crop", "278,134,1088,480");
     cfg->define("hud", "0");
     cfg->define("hud_fps", "10");
     cfg->define("hud_width_pct", "0");
