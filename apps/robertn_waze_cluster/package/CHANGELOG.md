@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Upstream's 0.6.20 (below) with this fork's Cluster map layout. Requires the
+next waze-on-cluster, which no longer blacks out the cluster around the
+map in Fullscreen with dials and Centred small map.
+
 ## 0.6.20
 
 The app opens faster and uses less background CPU and memory by preparing the Logs QR code only when Logs is opened and backing off driver-profile checks when no user is signed in.

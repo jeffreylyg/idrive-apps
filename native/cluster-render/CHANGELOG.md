@@ -11,6 +11,8 @@ cluster takes it from the gauges too. The asset's pixels can change at
 any time. A masked video is never opaque and never drawn through a
 composite. The hello says `video_mask` 1 (PROTOCOL.md "Masked videos").
 
+Also upstream's 0.8.16 to 0.8.19 (below), with this fork's changes.
+
 ## 0.8.19
 
 Build checks guard against timed-wait clock mismatches on iDrive 7.

@@ -12,6 +12,8 @@ rewrites the mask in place; the map's layer stays. Needs the next
 cluster-render; with an older one the map covers the gauges whole, with a
 warning.
 
+Also upstream's 0.14.22 to 0.14.25 (below), with this fork's changes.
+
 ## 0.14.25
 
 When the car's clock is behind the time the deploy tool last wrote the head unit's restart list (the clock was set back, or reset by a battery disconnect), CarPlay starts again after a crash, and Android Auto after it ends, instead of staying off until the next start.
