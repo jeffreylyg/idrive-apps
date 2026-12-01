@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.19.2
+
 A masked video is drawn again after its target's scene is published again
 (the recovery after the cluster did not fetch or draw it, or the scene's id
 lent to another target). Its mask was kept as the buffer of the scene
