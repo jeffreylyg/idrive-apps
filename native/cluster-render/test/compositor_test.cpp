@@ -384,7 +384,8 @@ static void video_basics()
  * it; never opaque; another sampler, a part, another format or target
  * refused; the asset's pixels changed in place, the quads kept; bound again
  * to another; the asset kept while bound; a scene made again draws it masked
- * again. */
+ * by the mask's buffer in the new scene, whether its handle is the old
+ * scene's or another; packed blocks masked too. */
 static void masked_videos()
 {
     const std::string ma = masked_shader(crk::kAtlasFragmentShader), mb = masked_shader(crk::kBlockFragmentShader);
@@ -460,15 +461,65 @@ static void masked_videos()
     ok("it samples the new one", masked(v.atlas_quad, right) && g->shown.quads[v.atlas_quad].textures["u_mask"] != mask_buf(left));
     ok("the asset it samples cannot be dropped, the other can",
        !r.comp->remove_asset(1, other, &err) && err == "asset in use" && r.comp->remove_asset(1, mask, &err));
-    r.slots.on_lost(0x01000400, "fetch removed", r.now);
-    r.run(100);
-    static_cast<VideoLayer *>(r.comp->layer(1, id))->offer(a.data(), r.now);
-    r.run(100);
-    FakeGraph *g2 = r.g("panel");
-    g = g2;
-    v = g2 ? video_view(g2) : VideoView();
-    ok("a scene made again draws it masked again", g2 && v.atlas_quad && masked(v.atlas_quad, right) &&
-                                                       g2->shown.quads[v.atlas_quad].visible);
+    /* A scene made again (the panel's scene taken down for the HUD's on its
+     * scene id, then published again): the mask is a buffer of the new
+     * scene, whose handle is the same as before or another. First the mask
+     * made before any scene, as a map that starts fullscreen; then made in a
+     * scene that held an earlier feed's buffers, as one switched to
+     * fullscreen again: there the old scene's handle is one the new scene
+     * lacks, which the video must not be made with. */
+    for (int later = 0; later < 2; later++) {
+        Rig s;
+        if (later) {
+            const uint32_t m0 = s.comp->add_asset(2, s.panel, mp, &err);
+            s.comp->asset(2, m0)->update({}, left.data(), left.size(), &err);
+            const uint32_t v0 = s.comp->add_video(2, s.panel, params(Klass::Content, R(0, 0, W, H)), VideoParams(), s.now, &err);
+            s.comp->bind(2, v0, 0, "u_mask", m0, &err);
+            static_cast<VideoLayer *>(s.comp->layer(2, v0))->offer(a.data(), s.now);
+            s.step(10);
+            s.step(10);
+            s.comp->remove_owner(2);
+            s.step(10);
+        }
+        const uint32_t sm = s.comp->add_asset(1, s.panel, mp, &err);
+        s.comp->asset(1, sm)->update({}, right.data(), right.size(), &err);
+        const uint32_t sv = s.comp->add_video(1, s.panel, params(Klass::Content, R(0, 0, W, H)), VideoParams(), s.now, &err);
+        s.comp->bind(1, sv, 0, "u_mask", sm, &err);
+        static_cast<VideoLayer *>(s.comp->layer(1, sv))->offer(a.data(), s.now);
+        s.step(10);
+        s.step(10);
+        /* the quad of the picture sampling a mask whose pixels are px, in the graph shown */
+        auto drawn_masked = [&s](const std::vector<uint8_t> &px, int *handle) {
+            FakeGraph *sg = s.g("panel");
+            if (!sg)
+                return false;
+            const VideoView sview = video_view(sg);
+            if (!sview.atlas_quad || !sg->shown.quads[sview.atlas_quad].visible)
+                return false;
+            auto t = sg->shown.quads[sview.atlas_quad].textures.find("u_mask");
+            if (t == sg->shown.quads[sview.atlas_quad].textures.end())
+                return false;
+            *handle = t->second;
+            return sg->shown.buffers.at(t->second).f == TexFormat::R8 && sg->shown.buffers.at(t->second).px == px;
+        };
+        int h1 = 0, h2 = 0;
+        const bool first = drawn_masked(right, &h1);
+        const int made = s.gpu.scenes;
+        s.slots.on_lost(0x01000400, "fetch removed", s.now);
+        s.step(10);
+        hud_borrows_scene(s);
+        const bool down = !s.g("panel");
+        for (int k = 0; k < 30; k++) {
+            static_cast<VideoLayer *>(s.comp->layer(1, sv))->offer(a.data(), s.now);
+            s.run(100);
+        }
+        std::string why;
+        const bool again = drawn_masked(right, &h2);
+        ok(later ? "a scene made again, the mask made in a scene that held other buffers (another handle now): drawn masked by it"
+                 : "a scene made again, the mask made before any scene (the same handle): drawn masked by it",
+           first && down && s.gpu.scenes > made && again && s.comp->state(sv, &why) != LayerState::Error &&
+               (later ? h1 != h2 : h1 == h2));
+    }
 
     /* Packed blocks (here always_packed's, made with the layer): masked too. */
     Rig pk;

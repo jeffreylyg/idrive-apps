@@ -374,6 +374,16 @@ void Compositor::attach(Entry &e, Target &t)
         e.layer->hold_scene(nullptr);
     }
     mark(e, e.layer->id(), t);
+    /* A video's mask is a buffer of the scene it is drawn in: the one its
+     * asset has in this scene (assets are made before the layers), so its
+     * quads are made masked by it; 0 while the asset has none yet (set then:
+     * apply_video_mask). Never the handle it had in a scene before, which
+     * this scene may lack or hold as another buffer. */
+    if (e.layer->layer_kind() == LayerKind::Video && !e.layer->attached()) {
+        auto m = e.binds.find(std::make_pair(0u, std::string("u_mask")));
+        static_cast<VideoLayer *>(e.layer.get())
+            ->set_mask(m == e.binds.end() ? 0 : bound_buffer(m->second), mask_fx_[0], mask_fx_[1]);
+    }
     if (!e.layer->attach(t.graph.get(), now_ms_, &err)) {
         e.error = err;
         log_error("layer %u (%s): %s", e.layer->id(), e.layer->kind(), err.c_str());

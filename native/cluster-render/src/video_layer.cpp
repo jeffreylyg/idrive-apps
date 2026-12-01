@@ -569,6 +569,7 @@ void VideoLayer::detach(bool drop)
         front_pending_ = true;
     g_ = nullptr;
     hiding_ = shown_drawn_ = forced_write_ = false;
+    mask_buf_ = 0;   /* a buffer of the scene left: the next scene's is set before attach() */
     atlas_buf_ = atlas_quad_ = block_quad_ = 0;
     edge_quad_[0][0] = edge_quad_[0][1] = edge_quad_[1][0] = edge_quad_[1][1] = 0;
     block_buf_[0] = block_buf_[1] = 0;

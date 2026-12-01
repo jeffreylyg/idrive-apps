@@ -173,7 +173,9 @@ public:
      * the mask is set, so what is under the layer shows there. The quads
      * are made again for a change. A masked layer is never opaque
      * (occlude). False when the renderer refused the quads; nothing of the
-     * picture is drawn then. */
+     * picture is drawn then. The buffer is of one scene: detach() forgets
+     * it, and the next scene's is set before attach() (while detached, it
+     * is only kept for the quads attach() makes). */
     bool set_mask(int buf, int atlas_effect, int block_effect);
     bool masked() const { return mask_buf_ != 0; }
 

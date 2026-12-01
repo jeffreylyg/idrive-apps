@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+A masked video is drawn again after its target's scene is published again
+(the recovery after the cluster did not fetch or draw it, or the scene's id
+lent to another target). Its mask was kept as the buffer of the scene
+before, which the new scene may lack: the video's quads were then refused
+(`video buffer, sampler or quad refused`) and the layer stayed in `error`
+until its client made it again. It happened when the mask was made in a
+scene that already held buffers, as a map switched to fullscreen a second
+time. The mask is now taken from the new scene before the video is made
+in it.
+
 ## 0.8.19.1
 
 A video layer takes a mask: `bind` with sampler `u_mask` and an r8 asset on
