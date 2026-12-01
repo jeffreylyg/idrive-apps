@@ -378,6 +378,98 @@ static void video_basics()
     ok("and shows that frame once its tiles within the threshold settle", v.atlas && v.atlas->px == rounded(b));
 }
 
+/* A video's mask (PROTOCOL.md "Masked videos"): an r8 asset bound to
+ * u_mask on its target; both its quads drawn by the masked shaders, sampling
+ * it; never opaque; another sampler, a part, another format or target
+ * refused; the asset's pixels changed in place, the quads kept; bound again
+ * to another; the asset kept while bound; a scene made again draws it masked
+ * again. */
+static void masked_videos()
+{
+    const std::string ma = masked_shader(crk::kAtlasFragmentShader), mb = masked_shader(crk::kBlockFragmentShader);
+    ok("masked_shader: the atlas's and the packed blocks' shaders sample u_mask, take it off the alpha, discard where clear",
+       ma.find("uniform sampler2D u_mask;") != std::string::npos &&
+           ma.find("float a_ = u_opacity * (1.0 - texture2D(u_mask, v_uv).r);") != std::string::npos &&
+           ma.find("discard;") != std::string::npos &&
+           ma.find("gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), a_);") != std::string::npos &&
+           mb.find("gl_FragColor = vec4(c, a_);") != std::string::npos && masked_shader("void main() {}").empty());
+    Rig r;
+    std::string err;
+    const uint32_t id = r.comp->add_video(1, r.panel, params(Klass::Content, R(0, 0, W, H)), VideoParams(), r.now, &err);
+    AssetParams mp;
+    mp.format = TexFormat::R8;
+    mp.w = W / 2;
+    mp.h = H / 2;
+    mp.sampler.sampling = Sampling::Bilinear;
+    const uint32_t mask = r.comp->add_asset(1, r.panel, mp, &err), other = r.comp->add_asset(1, r.panel, mp, &err);
+    AssetParams cp;
+    cp.w = cp.h = 16;
+    const uint32_t colour = r.comp->add_asset(1, r.panel, cp, &err), elsewhere = r.comp->add_asset(1, r.map, mp, &err);
+    ok("refused: another sampler, a part, an rgba asset, another target's",
+       !r.comp->bind(1, id, 0, "u_image", mask, &err) && !r.comp->bind(1, id, 1, "u_mask", mask, &err) &&
+           !r.comp->bind(1, id, 0, "u_mask", colour, &err) && err == "a video's mask is an r8 asset" &&
+           !r.comp->bind(1, id, 0, "u_mask", elsewhere, &err) && err == "the asset is on another target");
+    ok("an r8 asset on its target bound as its mask", r.comp->bind(1, id, 0, "u_mask", mask, &err));
+    std::vector<uint8_t> left((size_t)mp.w * mp.h, 0), right = left;
+    for (uint32_t y = 0; y < mp.h; y++)
+        for (uint32_t x = 0; x < mp.w; x++)
+            (x < mp.w / 2 ? left : right)[(size_t)y * mp.w + x] = 255;
+    r.comp->asset(1, mask)->update({}, left.data(), left.size(), &err);
+    r.comp->asset(1, other)->update({}, right.data(), right.size(), &err);
+    const std::vector<uint8_t> a = frame(3);
+    static_cast<VideoLayer *>(r.comp->layer(1, id))->offer(a.data(), r.now);
+    r.step(10);
+    r.step(10);
+    FakeGraph *g = r.g("panel");
+    auto mask_buf = [&g](const std::vector<uint8_t> &px) {
+        for (const auto &kv : g->shown.buffers)
+            if (kv.second.f == TexFormat::R8 && kv.second.w == W / 2 && kv.second.px == px)
+                return kv.first;
+        return 0;
+    };
+    auto masked = [&](int quad, const std::vector<uint8_t> &px) {
+        const FakeQuad &q = g->shown.quads.at(quad);
+        auto t = q.textures.find("u_mask");
+        return t != q.textures.end() && t->second == mask_buf(px) && t->second &&
+               r.gpu.effects[q.effect].find("texture2D(u_mask, v_uv)") != std::string::npos;
+    };
+    VideoView v = g ? video_view(g) : VideoView();
+    ok("the picture written and drawn, both its quads by the masked shaders sampling the mask",
+       g && v.atlas && v.atlas->px == rounded(a) && v.atlas_quad && v.block_quad && g->shown.quads[v.atlas_quad].visible &&
+           masked(v.atlas_quad, left) && masked(v.block_quad, left) &&
+           g->shown.quads[v.atlas_quad].uniforms["u_opacity"][0] == 1.0f);
+    Coverage cov;
+    cov.reset(1920, 720);
+    Shown sh;
+    sh.drawn = true;
+    sh.rect = R(0, 0, W, H);
+    static_cast<VideoLayer *>(r.comp->layer(1, id))->occlude(&cov, sh);
+    ok("a masked video hides nothing under it", cov.empty());
+    const int aq = v.atlas_quad;
+    r.comp->asset(1, mask)->update({}, right.data(), right.size(), &err);
+    r.step(10);
+    v = video_view(g);
+    ok("the mask's pixels changed in place: the same quads, sampling them",
+       v.atlas_quad == aq && masked(v.atlas_quad, right) && g->shown.quads[aq].visible);
+    ok("bound again to another r8 asset", r.comp->bind(1, id, 0, "u_mask", other, &err));
+    r.comp->asset(1, mask)->update({}, left.data(), left.size(), &err);
+    r.step(10);
+    v = video_view(g);
+    ok("it samples the new one", masked(v.atlas_quad, right) && masked(v.block_quad, right) &&
+                                     g->shown.quads[v.atlas_quad].textures["u_mask"] != mask_buf(left));
+    ok("the asset it samples cannot be dropped, the other can",
+       !r.comp->remove_asset(1, other, &err) && err == "asset in use" && r.comp->remove_asset(1, mask, &err));
+    r.slots.on_lost(0x01000400, "fetch removed", r.now);
+    r.run(100);
+    static_cast<VideoLayer *>(r.comp->layer(1, id))->offer(a.data(), r.now);
+    r.run(100);
+    FakeGraph *g2 = r.g("panel");
+    g = g2;
+    v = g2 ? video_view(g2) : VideoView();
+    ok("a scene made again draws it masked again", g2 && v.atlas_quad && masked(v.atlas_quad, right) &&
+                                                       masked(v.block_quad, right) && g2->shown.quads[v.atlas_quad].visible);
+}
+
 static void warm_scene()
 {
     Rig r;
@@ -3915,6 +4007,7 @@ int main()
     repeats();
     share_hud();
     video_basics();
+    masked_videos();
     packed_motion();
     always_packed();
     always_packed_again();

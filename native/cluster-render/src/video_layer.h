@@ -98,6 +98,12 @@ struct VideoEdge {
 extern const char *const kEdgeAtlasFragmentShader;
 extern const char *const kEdgeBlockFragmentShader;
 
+/* A video's mask (PROTOCOL.md "Masked videos"): fs, the atlas's or the
+ * packed blocks' fragment shader, sampling an R8 u_mask over the picture
+ * (at v_uv): its alpha u_opacity times one minus the mask, nothing drawn
+ * where that is about 0. Empty when fs does not end as those do. */
+std::string masked_shader(const char *fs);
+
 class VideoLayer : public Layer {
 public:
     /* The packed quad gives way to the exact atlas once no update has needed
@@ -163,6 +169,15 @@ public:
     bool set_edge(const VideoEdge &e, int atlas_effect, int block_effect);
     const VideoEdge &edge() const { return edge_; }
     static const uint32_t kEdgeInset = 2;
+
+    /* Its mask, buf (an R8 buffer of its target's graph; 0: none), drawn
+     * by these effects of masked_shader(): the picture is see-through where
+     * the mask is set, so what is under the layer shows there. The quads
+     * are made again for a change. A masked layer is never opaque
+     * (occlude). False when the renderer refused the quads; nothing of the
+     * picture is drawn then. */
+    bool set_mask(int buf, int atlas_effect, int block_effect);
+    bool masked() const { return mask_buf_ != 0; }
 
     /* The atlas tiles (row by row, planner's) the next flush shows wholly
      * under opaque layers, given each tick before stage(); null: none. */
@@ -290,6 +305,8 @@ private:
     bool have_ = false;
 
     int atlas_quad_ = 0, block_quad_ = 0;
+    int mask_buf_ = 0;
+    int mask_fx_[2] = {0, 0};   /* the masked atlas's and packed blocks' effects */
     VideoEdge edge_;
     int edge_fx_[2] = {0, 0};
     int edge_quad_[2][2] = {{0, 0}, {0, 0}};   /* [atlas, blocks][top, bottom] */

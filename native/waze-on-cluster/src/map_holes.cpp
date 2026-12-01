@@ -248,13 +248,20 @@ float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y
 
 std::vector<uint8_t> hole_mask(const std::vector<Hole> &holes, float feather, uint32_t tw, uint32_t th)
 {
-    const uint32_t w = tw / 2, h = th / 2;
-    std::vector<uint8_t> m((size_t)w * h, 0);
-    if (holes.empty())
+    return hole_mask_in(holes, feather, 0, 0, (float)(tw / 2 * 2), (float)(th / 2 * 2), tw / 2, th / 2);
+}
+
+std::vector<uint8_t> hole_mask_in(const std::vector<Hole> &holes, float feather, float x, float y, float w,
+                                  float h, uint32_t mw, uint32_t mh)
+{
+    std::vector<uint8_t> m((size_t)mw * mh, 0);
+    if (holes.empty() || !mw || !mh)
         return m;
-    for (uint32_t j = 0; j < h; j++)
-        for (uint32_t i = 0; i < w; i++)
-            m[(size_t)j * w + i] = (uint8_t)std::lround(255 * hole_cover(holes, feather, 2.0f * i + 1, 2.0f * j + 1));
+    const float sx = w / mw, sy = h / mh;
+    for (uint32_t j = 0; j < mh; j++)
+        for (uint32_t i = 0; i < mw; i++)
+            m[(size_t)j * mw + i] =
+                (uint8_t)std::lround(255 * hole_cover(holes, feather, x + (i + 0.5f) * sx, y + (j + 0.5f) * sy));
     return m;
 }
 

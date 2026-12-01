@@ -260,7 +260,11 @@ void MapFeed::make_layer()
     lo_.w = q.w;
     lo_.h = q.h;
     lo_.visible = live_ && !frozen_ && picture_ == Picture::Shown;
+    const uint32_t mask = make_mask(q);   /* the asset before the layer that samples it */
     layer_ = client_.video(lo_, vo);
+    masked_ = mask && layer_;
+    if (masked_)
+        client_.bind(layer_, "u_mask", mask);
     if (hosted())
         target_size(client_.targets, host_.into, &tw, &th);
     char from[64] = "";
@@ -273,7 +277,6 @@ void MapFeed::make_layer()
              : scaling_  ? ", the frame scaled to it on the head unit"
                          : "",
              vo.always_packed ? ", every update packed (always_packed)" : "");
-    make_holes(tw, th);
     /* A fullscreen switch's first layer: the picture it was handed goes now
      * (FeedConfig::show_held_at_once); a layer that scales sends it from
      * poll. */
@@ -350,75 +353,67 @@ void MapFeed::remake_layer()
 
 void MapFeed::drop_layer()
 {
-    drop_holes();
     client_.drop(layer_);
     layer_ = 0;
+    masked_ = false;
 }
 
-namespace {
-
-/* The map's colour and alpha taken away where the mask is 1. */
-const char *const kHolesFs =
-    "precision mediump float;\n"
-    "varying vec2 v_uv;\n"
-    "uniform sampler2D u_mask;\n"
-    "void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(u_mask, v_uv).r); }\n";
-
-}  // namespace
-
-void MapFeed::make_holes(uint32_t tw, uint32_t th)
+uint32_t MapFeed::make_mask(const crk::QuadRect &q)
 {
-    drop_holes();
-    if (cfg_.target != "panel" || hosted() || cfg_.holes.empty() || !layer_)
-        return;
-    const char *why = !client_.takes_render_state() ? "the cluster renderer does not take render_state" : nullptr;
+    if (!wants_mask())
+        return 0;
+    const char *why = !client_.takes_video_mask() ? "the cluster renderer does not take a video's mask" : nullptr;
     if (why != holes_why_ && why)
         log_warn("render: fullscreen_holes: %s: the map covers the gauges whole", why);
     holes_why_ = why;
     if (why)
-        return;
-    if (holes_asset_ && (holes_w_ != tw || holes_h_ != th)) {
-        client_.drop(holes_asset_);
-        holes_asset_ = 0;
+        return 0;
+    /* half the quad's size, stretched over it */
+    const uint32_t mw = q.w / 2 ? q.w / 2 : 1, mh = q.h / 2 ? q.h / 2 : 1;
+    if (mask_asset_ && (mask_w_ != mw || mask_h_ != mh)) {
+        client_.drop(mask_asset_);   /* no layer samples it now */
+        mask_asset_ = 0;
     }
-    if (!holes_asset_) {
+    if (!mask_asset_) {
         cr::AssetOptions ao;
         ao.target = cfg_.target;
         ao.r8 = true;
-        ao.w = tw / 2;
-        ao.h = th / 2;
+        ao.w = mw;
+        ao.h = mh;
         ao.bilinear = true;
-        holes_asset_ = client_.asset(ao);
-        const std::vector<uint8_t> mask = hole_mask(cfg_.holes, (float)cfg_.hole_feather, tw, th);
-        if (!holes_asset_ || !client_.pixels(holes_asset_, {}, mask.data(), mask.size())) {
-            log_error("render: fullscreen_holes: the %ux%u mask was not taken", ao.w, ao.h);
-            holes_asset_ = 0;
-            return;
+        if (!(mask_asset_ = client_.asset(ao))) {
+            log_error("render: fullscreen_holes: a %ux%u mask was refused: the map covers the gauges whole", mw, mh);
+            return 0;
         }
-        holes_w_ = tw;
-        holes_h_ = th;
-        size_t n = 0;
-        for (uint8_t b : mask)
-            n += b >= 128;
-        log_info("render: fullscreen_holes: %zu shapes, %u%% of the panel see-through, edges faded over %u px",
-                 cfg_.holes.size(), (unsigned)(n * 100 / (mask.empty() ? 1 : mask.size())), cfg_.hole_feather);
+        mask_w_ = mw;
+        mask_h_ = mh;
+        mask_holes_.clear();   /* written below */
     }
-    holes_lo_ = cr::LayerOptions();
-    holes_lo_.target = cfg_.target;
-    holes_lo_.klass = "content";
-    holes_lo_.z = lo_.z + 1;   /* just over the map */
-    holes_lo_.visible = lo_.visible;
-    cr::EffectOptions eo;
-    eo.fs = kHolesFs;
-    /* colour and alpha both times one minus the mask: see-through there */
-    cr::RenderState look;
-    look.blend_src = "zero";
-    look.blend_dst = "one_minus_src_alpha";
-    look.blend_src_alpha = "zero";
-    look.blend_dst_alpha = "one_minus_src_alpha";
-    holes_layer_ = client_.effect(holes_lo_, eo, false, look);
-    if (holes_layer_)
-        client_.bind(holes_layer_, "u_mask", holes_asset_);
+    const MapRect at{q.x, q.y, q.w, q.h};
+    if ((at.x != mask_at_.x || at.y != mask_at_.y || at.w != mask_at_.w || at.h != mask_at_.h ||
+         mask_holes_ != cfg_.holes) &&
+        !write_mask(at))
+        return 0;
+    return mask_asset_;
+}
+
+bool MapFeed::write_mask(const MapRect &at)
+{
+    const std::vector<uint8_t> mask =
+        hole_mask_in(cfg_.holes, (float)cfg_.hole_feather, (float)at.x, (float)at.y, (float)at.w, (float)at.h,
+                     mask_w_, mask_h_);
+    if (!client_.pixels(mask_asset_, {}, mask.data(), mask.size())) {
+        log_error("render: fullscreen_holes: the %ux%u mask was not taken", mask_w_, mask_h_);
+        return false;
+    }
+    mask_at_ = at;
+    mask_holes_ = cfg_.holes;
+    size_t n = 0;
+    for (uint8_t b : mask)
+        n += b >= 128;
+    log_info("render: fullscreen_holes: %zu shapes, %u%% of the map see-through, edges faded over %u px",
+             cfg_.holes.size(), (unsigned)(n * 100 / (mask.empty() ? 1 : mask.size())), cfg_.hole_feather);
+    return true;
 }
 
 void MapFeed::set_holes(const std::vector<Hole> &holes)
@@ -426,32 +421,18 @@ void MapFeed::set_holes(const std::vector<Hole> &holes)
     if (holes == cfg_.holes)
         return;
     cfg_.holes = holes;
-    /* the old mask's layer and asset go once the new ones are there (an
-     * asset a layer samples stays: the layer first) */
-    const uint32_t old_layer = holes_layer_, old_asset = holes_asset_;
-    holes_layer_ = holes_asset_ = 0;
-    uint32_t tw = 0, th = 0;
-    if (layer_ && client_.connected() && target_size(client_.targets, cfg_.target, &tw, &th))
-        make_holes(tw, th);
-    if (old_layer)
-        client_.drop(old_layer);
-    if (old_asset)
-        client_.drop(old_asset);
-}
-
-void MapFeed::drop_holes()
-{
-    if (holes_layer_)
-        client_.drop(holes_layer_);
-    holes_layer_ = 0;
-}
-
-void MapFeed::show_holes()
-{
-    if (holes_layer_ && holes_lo_.visible != lo_.visible) {
-        holes_lo_.visible = lo_.visible;
-        client_.set(holes_layer_, holes_lo_);
+    if (!layer_)
+        return;
+    /* the same layer, its mask written again: only where the map is
+     * see-through changes */
+    if (masked_ && wants_mask()) {
+        write_mask(mask_at_);
+        return;
     }
+    /* a mask where there was none, or none where there was: a layer made
+     * again (a bind is never taken back) */
+    if (masked_ || (wants_mask() && client_.takes_video_mask()))
+        remake_layer();
 }
 
 /* Where the map goes on a target of tw x th: the kit's fitted rect, or on
@@ -821,7 +802,6 @@ void MapFeed::show_when_sent()
     show_due_ = false;
     lo_.visible = true;
     client_.set(layer_, lo_);
-    show_holes();
 }
 
 void MapFeed::set_stream(bool live, bool frozen, Picture picture)
@@ -850,7 +830,6 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     } else if (lo_.visible) {
         lo_.visible = false;
         client_.set(layer_, lo_);
-        show_holes();
     }
 }
 

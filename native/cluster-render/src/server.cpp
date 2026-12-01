@@ -930,6 +930,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"text", comp_->texts() ? "1" : "0"},
                                  {"scene_anim", comp_->sequences() ? "1" : "0"},
                                  {"over_order", "1"},
+                                 {"video_mask", "1"},
 #ifdef __linux__
                                  {"shm_frames", "1"},
 #endif

@@ -322,6 +322,7 @@ class ClusterRender extends EventEmitter {
             this.preload = ev.preload === 1;      /* knows a layer's preload */
             this.othersFps = ev.others_fps === 1;   /* knows a layer's others_fps */
             this.renderState = ev.render_state === 1;   /* takes blend factors, depth_func, color_mask */
+            this.videoMask = ev.video_mask === 1;   /* takes bind(video, 'u_mask', an r8 asset) */
             this.samplers = ev.samplers === 1;   /* takes mipmapped sampling, mirror, wrap_u/v, anisotropy */
             this.hostLayers = ev.host_layers === 1;   /* takes a host from layers (host('panel', ...)) */
             this.hostHide = ev.host_hide === 1;   /* takes a host's hide */

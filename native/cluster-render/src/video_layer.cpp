@@ -99,6 +99,23 @@ void main() {
     gl_FragColor = vec4(c * dim, a * u_opacity);
 })";
 
+std::string masked_shader(const char *fs)
+{
+    std::string s = fs;
+    const std::string decl = "uniform float u_opacity;\n", set = "gl_FragColor = vec4(", tail = ", u_opacity);\n}";
+    const size_t d = s.find(decl), t = s.rfind(tail);
+    const size_t g = t == std::string::npos ? std::string::npos : s.rfind(set, t);
+    if (d == std::string::npos || g == std::string::npos || g < d || t + tail.size() != s.size())
+        return std::string();
+    const std::string rgb = s.substr(g + set.size(), t - g - set.size());
+    s.replace(g, std::string::npos,
+              "float a_ = u_opacity * (1.0 - texture2D(u_mask, v_uv).r);\n"
+              "    if (a_ <= 0.002) discard;\n"
+              "    gl_FragColor = vec4(" + rgb + ", a_);\n}");
+    s.insert(d + decl.size(), "uniform sampler2D u_mask;\n");
+    return s;
+}
+
 VideoLayer::VideoLayer(uint32_t id, int target, uint64_t seq, crk::UploadPacer &pacer, int atlas_effect,
                        int block_effect, const VideoParams &p, int64_t now_ms)
     : Layer(id, target, seq, pacer), p_(p), atlas_effect_(atlas_effect), block_effect_(block_effect),
@@ -247,8 +264,9 @@ void VideoLayer::occluded(const Coverage &cov, const Shown &s)
 
 void VideoLayer::occlude(Coverage *cov, const Shown &s)
 {
-    /* Drawn at u_opacity, 0 until its first frame is written. */
-    if (g_ && s.drawn && opaque_ && s.opacity * s.fade >= 1.0f && !s.turned)
+    /* Drawn at u_opacity, 0 until its first frame is written; masked,
+     * see-through where its mask is set. */
+    if (g_ && s.drawn && opaque_ && !mask_buf_ && s.opacity * s.fade >= 1.0f && !s.turned)
         cov->add(box_of(s.rect));
 }
 
@@ -345,8 +363,8 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
         const int banks = p_.always_packed ? 1 : 2;
         for (int k = 0; k < banks && good; k++)
             good = (block_buf_[k] = g->buffer(TexFormat::RGBA8, bw, bh, Sampling::Nearest)) != 0;
-        good = good && make_block_quads(g);
         block_bank_ = 0;
+        good = good && make_block_quads(g);
     }
     if (!good) {
         *err = p_.pan_blocks ? "video buffers, samplers or quads refused" : "video buffer, sampler or quad refused";
@@ -361,19 +379,55 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
 bool VideoLayer::make_atlas_quads(Graph *g)
 {
     const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;
-    atlas_quad_ = g->quad(atlas_effect_, drawn_params().rect);
+    atlas_quad_ = g->quad(mask_buf_ ? mask_fx_[0] : atlas_effect_, drawn_params().rect);
     return atlas_quad_ && g->turn(atlas_quad_, drawn_params().turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
+           (!mask_buf_ || g->texture(atlas_quad_, "u_mask", mask_buf_)) &&
            g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
            g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
 }
 
+/* Sampling the bank shown, or the one a packed write staged (its flush
+ * shows it). */
 bool VideoLayer::make_block_quads(Graph *g)
 {
     const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;
-    block_quad_ = g->quad(block_effect_, drawn_params().rect);
-    return block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
+    const int bank = staged_.kind == Kind::Blocks ? staged_.next_bank : block_bank_;
+    block_quad_ = g->quad(mask_buf_ ? mask_fx_[1] : block_effect_, drawn_params().rect);
+    return block_quad_ && g->turn(block_quad_, drawn_params().turn()) &&
+           g->texture(block_quad_, "u_image", block_buf_[bank]) &&
+           (!mask_buf_ || g->texture(block_quad_, "u_mask", mask_buf_)) &&
            g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
            g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
+}
+
+bool VideoLayer::set_mask(int buf, int atlas_effect, int block_effect)
+{
+    if (buf == mask_buf_ && (!buf || (atlas_effect == mask_fx_[0] && block_effect == mask_fx_[1])))
+        return true;
+    mask_buf_ = buf;
+    mask_fx_[0] = atlas_effect;
+    mask_fx_[1] = block_effect;
+    if (!g_)
+        return true;
+    /* the picture's quads made again with the other effects, shown and
+     * faded as they were */
+    if (atlas_quad_)
+        g_->drop_quad(atlas_quad_);
+    if (block_quad_)
+        g_->drop_quad(block_quad_);
+    atlas_quad_ = block_quad_ = 0;
+    bool good = p_.always_packed || make_atlas_quads(g_);
+    good = good && (!p_.pan_blocks || make_block_quads(g_));
+    if (!good) {
+        if (atlas_quad_)
+            g_->drop_quad(atlas_quad_);
+        if (block_quad_)
+            g_->drop_quad(block_quad_);
+        atlas_quad_ = block_quad_ = 0;
+    }
+    show_quads(blocks_shown_);
+    set_opacity();
+    return good;
 }
 
 void VideoLayer::drop_quads()

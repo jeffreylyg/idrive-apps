@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Fullscreen with dials and the centred small map no longer black out the
+cluster around the map. The see-through parts were made by an effect over
+the map that took colour away, and on the car it took it from BMW's
+gauges too: they are drawn into the same picture first. The map's own
+layer now draws nothing there instead (cluster-render's masked videos, as
+Cockpit+ does it), so the gauges show. A switch between the two layouts
+rewrites the mask in place; the map's layer stays. Needs the next
+cluster-render; with an older one the map covers the gauges whole, with a
+warning.
+
 ## 0.14.21.2
 
 Cluster fullscreen now follows Cockpit+ (github.com/Hyperionism/

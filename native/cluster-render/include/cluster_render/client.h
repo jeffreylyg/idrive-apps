@@ -503,6 +503,9 @@ public:
     /* The service's hello takes a render state's blend factors, depth_func
      * and color_mask (RenderState). */
     bool takes_render_state() const { return render_state_; }
+    /* A video layer takes a mask: bind(video, "u_mask", an r8 asset)
+     * (PROTOCOL.md "Masked videos"). */
+    bool takes_video_mask() const { return video_mask_; }
     /* The service's hello takes an asset's sampling by name, wrap_u, wrap_v
      * and anisotropy (SamplerOptions). */
     bool takes_samplers() const { return samplers_; }
@@ -657,6 +660,7 @@ private:
     bool preload_ = false;          /* and knows preload */
     bool others_fps_ = false;       /* and others_fps */
     bool render_state_ = false;     /* and render state */
+    bool video_mask_ = false;       /* and a video layer's mask */
     bool samplers_ = false;         /* and samplers */
     bool host_layers_ = false;      /* and hosts from layers */
     bool host_hide_ = false;        /* and a host's hide */

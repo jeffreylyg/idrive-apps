@@ -359,7 +359,9 @@ public:
     /* The layer's sampler (of part, for a mesh layer) samples the asset,
      * which must be on its target; replaces what it sampled. A layer in a
      * canvas samples only canvases made before its own, which are drawn
-     * before it. */
+     * before it. A video layer's only sampler is u_mask, an R8 asset: its
+     * mask (VideoLayer::set_mask, PROTOCOL.md "Masked videos"); a masked
+     * video is never drawn by a composite. */
     bool bind(uint64_t owner, uint32_t layer, uint32_t part, const std::string &sampler, uint32_t asset,
               std::string *err);
     /* After a change of a layer's scene objects outside stage(), so the next
@@ -885,6 +887,15 @@ private:
     int edge_fx_[2] = {0, 0};   /* kEdgeAtlasFragmentShader, kEdgeBlockFragmentShader; 0: no edges */
     bool edge_tried_ = false;
     bool edge_effects();
+    /* masked_shader() of the atlas's and the packed blocks' shaders,
+     * compiled at the first mask a video is bound; 0: none */
+    int mask_fx_[2] = {0, 0};
+    bool mask_tried_ = false;
+    bool mask_effects();
+    /* A video layer's mask, as e's u_mask bind has it, set on the layer once
+     * its asset's buffer is made. */
+    void apply_video_mask(Entry &e);
+    static bool video_masked(const Entry &e) { return e.binds.count(std::make_pair(0u, std::string("u_mask"))) != 0; }
     /* The edge of the host whose rect holds e's video on target ti, or none. */
     VideoEdge edge_for(int ti, const Entry &e) const;
     int atlas_view_fx_ = 0, block_view_fx_ = 0;   /* the composite's, made with the first one */

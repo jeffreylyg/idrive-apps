@@ -70,14 +70,14 @@
  *   again: fitted to the panel's height as before; on the HUD the wide_crop
  *   scaled to the size it is shown at; hosted with hosted_vpp_scale on, no
  *   part asked of the decoder, the host's part of the wide_crop cut out by
- *   the worker; with fullscreen_holes, an effect layer just over the
- *   fullscreen map samples their mask (half the panel's size) and takes
- *   that much of the map's colour and alpha away, shown and hidden with the
- *   map, gone with it in the map slot; a 1632x720 picture (the geometry
- *   patchd asks for while fullscreen) 1:1 at 144,0 under the kombi4
- *   outline's mask; the centred look (fullscreen 2) and back: the same map
- *   layer, only the mask another, the old one gone; 3 ignored; the map slot
- *   again from it; 2 from the start with the centred look's holes;
+ *   the worker; with fullscreen_holes, their mask (half the map's quad,
+ *   over it) bound to the map's own layer, drawn by the masked shaders, no
+ *   effect on the panel, shown and hidden with the map's layer, none in the
+ *   map slot; a 1632x720 picture (the geometry patchd asks for while
+ *   fullscreen) 1:1 at 144,0, masked by the kombi4 outline over that quad;
+ *   the centred look (fullscreen 2) and back: the same map layer and the
+ *   same mask asset, only its pixels another; 3 ignored; the map slot again
+ *   from it; 2 from the start with the centred look's holes;
  * - hosted by another app's scene (hosting): the map in its scene at the
  *   host's rect with the host's part of the picture, its own slot released;
  *   hidden by the host, no layer and nothing sent; shown again; the host
@@ -1773,9 +1773,10 @@ static void wide_map()
        hl && hv && hv->w < 1088 &&
            h.drawing("hud", scaled_of(w1, 1920, 720, hv->w, hv->h, 416, 136, 1088, 480), &with) && with);
 
-    /* fullscreen_holes: the mask on the panel, an effect just over the
-     * map multiplying its colour and alpha by one minus it, shown and
-     * hidden with the map; none in the map slot. */
+    /* fullscreen_holes: their mask, half the map's quad, bound to the map's
+     * own layer on the panel (no effect over it: one that took colour away
+     * took the gauges' too on the car), the picture see-through there;
+     * shown and hidden with the map's layer; none in the map slot. */
     Rig k;
     k.feed.reset();
     k.start();
@@ -1793,33 +1794,42 @@ static void wide_map()
                 return l;
         return nullptr;
     };
-    const crs::Layer *pvid = on_panel("video"), *he = on_panel("effect");
-    const auto *fx = he ? static_cast<const crs::EffectLayer *>(he) : nullptr;
-    const crs::BlendState bs = fx ? fx->look().blending() : crs::BlendState();
-    ok("holes: an effect just over the fullscreen map, its colour and alpha times one minus the mask",
-       pvid && fx && he->params.z > pvid->params.z && he->params.visible && pvid->params.visible && fx->look().has_custom &&
-           bs.src == crs::BlendFactor::Zero && bs.dst == crs::BlendFactor::OneMinusSrcAlpha &&
-           bs.src_alpha == crs::BlendFactor::Zero && bs.dst_alpha == crs::BlendFactor::OneMinusSrcAlpha);
+    /* the mask the map's quads sample on the panel (both the same), and
+     * whether the picture's shown quad is drawn by the masked shader */
+    const auto map_mask = [](crs::FakeGpu &gpu, bool *masked_shader) -> std::vector<uint8_t> {
+        std::vector<uint8_t> out;
+        bool all = true, any = false;
+        if (crs::FakeGraph *pg = gpu.graph("panel"))
+            for (const auto &kv : pg->shown.quads) {
+                if (!kv.second.textures.count("u_image"))
+                    continue;
+                auto m = kv.second.textures.find("u_mask");
+                const bool shader = gpu.effects[kv.second.effect].find("texture2D(u_mask, v_uv)") != std::string::npos;
+                all = all && m != kv.second.textures.end() && shader;
+                any = true;
+                if (m != kv.second.textures.end())
+                    out = pg->shown.buffers.at(m->second).px;
+            }
+        if (masked_shader)
+            *masked_shader = any && all;
+        return out;
+    };
+    const crs::Layer *pvid = on_panel("video");
     const std::vector<uint8_t> want = hole_mask(kf.holes, 8, 1920, 720);
-    bool mask = false, bound = false;
-    if (crs::FakeGraph *pg = k.gpu.graph("panel")) {
-        for (const auto &kv : pg->shown.buffers)
-            mask = mask || (kv.second.f == crs::TexFormat::R8 && kv.second.w == 960 && kv.second.h == 360 &&
-                            kv.second.px == want);
-        for (const auto &kv : pg->shown.quads)
-            bound = bound || (kv.second.textures.count("u_mask") && kv.second.visible);
-    }
-    ok("holes: the mask on the panel at half its size, as hole_mask makes it, sampled by the shown effect",
-       mask && bound && holed.status("decode").state == "showing" && k.drawing("panel", w1, &with) && with);
+    bool shader = false;
+    ok("holes: no effect over the fullscreen map; the map's own quads sample their mask, half its quad, as "
+       "hole_mask_in makes it",
+       pvid && !on_panel("effect") && pvid->params.visible && map_mask(k.gpu, &shader) == want && shader &&
+           want == hole_mask_in(kf.holes, 8, 0, 0, 1920, 720, 960, 360) && holed.status("decode").state == "showing" &&
+           k.drawing("panel", w1, &with) && with);
     holed.set_stream(false, false, Picture::Shown);
     pump(k, holed, 300, nullptr);
-    he = on_panel("effect");
     pvid = on_panel("video");
-    ok("holes: hidden with the map when the stream ends", he && pvid && !he->params.visible && !pvid->params.visible);
+    ok("holes: hidden with the map's layer when the stream ends, nothing else on the panel",
+       pvid && !pvid->params.visible && !on_panel("effect"));
     holed.set_stream(true, false, Picture::Shown);
     pump(k, holed, 1000, &w2);
-    he = on_panel("effect");
-    ok("holes: shown again with the map", he && he->params.visible && on_panel("video")->params.visible);
+    ok("holes: shown again with it, still masked", on_panel("video")->params.visible && map_mask(k.gpu, nullptr) == want);
     holed.set_fullscreen(false);
     pump(k, holed, 2000, &w2);
     bool slot_only = !k.svc->compositor().layers().empty();
@@ -1849,17 +1859,17 @@ static void wide_map()
             ne = l;
     }
     const crs::VideoParams *nvp = video_of(nv);
-    bool kmask = false;
-    if (crs::FakeGraph *pg = n.gpu.graph("panel"))
-        for (const auto &kv : pg->shown.buffers)
-            kmask = kmask || (kv.second.f == crs::TexFormat::R8 && kv.second.px == hole_mask(nf.holes, 12, 1920, 720));
-    ok("1632x720 fullscreen: the picture 1:1 at 144,0, under the kombi4 outline's mask",
+    /* the mask over the quad: 816x360, for the panel's x 144-1776 */
+    const std::vector<uint8_t> kquad = hole_mask_in(nf.holes, 12, 144, 0, 1632, 720, 816, 360);
+    ok("1632x720 fullscreen: the picture 1:1 at 144,0, its own quads masked by the kombi4 outline over that quad",
        nv && nvp && nv->params.rect.x == 144 && nv->params.rect.y == 0 && nv->params.rect.w == 1632 && nv->params.rect.h == 720 &&
-           nvp->w == 1632 && nvp->h == 720 && ne && ne->params.visible && kmask && n.drawing("panel", n1, &with) && with);
+           nvp->w == 1632 && nvp->h == 720 && !ne && nv->params.visible && map_mask(n.gpu, &shader) == kquad && shader &&
+           kquad.size() == (size_t)816 * 360 && kquad[0] == 255 && kquad[180 * 816 + 408] == 0 &&
+           n.drawing("panel", n1, &with) && with);
 
     /* The centred look (fullscreen 2) and back: the same map layer and the
-     * phone's pictures as they are, only the mask is another; the old
-     * mask's effect and asset go. */
+     * phone's pictures as they are, only the mask's pixels another, in the
+     * same asset. */
     parse_holes("center", &nf.center_holes, &why);
     Rig q;
     q.feed.reset();
@@ -1876,34 +1886,34 @@ static void wide_map()
                 out.push_back(l);
         return out;
     };
+    /* the r8 buffers on the panel: only the one mask */
     const auto masks = [&q]() {
-        std::vector<std::vector<uint8_t>> out;
+        size_t out = 0;
         if (crs::FakeGraph *pg = q.gpu.graph("panel"))
             for (const auto &kv : pg->shown.buffers)
-                if (kv.second.f == crs::TexFormat::R8 && kv.second.w == 960 && kv.second.h == 360)
-                    out.push_back(kv.second.px);
+                out += kv.second.f == crs::TexFormat::R8 && kv.second.w == 816 && kv.second.h == 360;
         return out;
     };
-    const std::vector<uint8_t> kombi = hole_mask(qf.holes, 12, 1920, 720), centred = hole_mask(qf.center_holes, 12, 1920, 720);
+    const std::vector<uint8_t> kombi = hole_mask_in(qf.holes, 12, 144, 0, 1632, 720, 816, 360),
+                               centred = hole_mask_in(qf.center_holes, 12, 144, 0, 1632, 720, 816, 360);
     const auto v1 = panel_layers("video");
     const uint32_t vid = v1.size() == 1 ? v1[0]->id() : 0;
-    ok("fullscreen 1: under the kombi4 mask, the status 1",
-       vid && panel_layers("effect").size() == 1 && masks() == std::vector<std::vector<uint8_t>>{kombi} &&
+    ok("fullscreen 1: the map's own layer under the kombi4 mask, no effect, the status 1",
+       vid && panel_layers("effect").empty() && map_mask(q.gpu, &shader) == kombi && shader && masks() == 1 &&
            both.status("decode").fullscreen == 1);
     both.set_fullscreen(2);
     pump(q, both, 1000, &n1, 1632, 720);
     auto v2 = panel_layers("video");
-    auto e2 = panel_layers("effect");
-    ok("fullscreen 2: the same map layer, under the center mask only, the old mask gone, the status 2",
-       v2.size() == 1 && v2[0]->id() == vid && e2.size() == 1 && e2[0]->params.visible &&
-           masks() == std::vector<std::vector<uint8_t>>{centred} && both.status("decode").fullscreen == 2 &&
-           both.status("decode").state == "showing" && q.drawing("panel", n1, &with) && with);
+    ok("fullscreen 2: the same map layer, the same mask asset written with the center outline, the status 2",
+       v2.size() == 1 && v2[0]->id() == vid && panel_layers("effect").empty() && map_mask(q.gpu, &shader) == centred &&
+           shader && masks() == 1 && both.status("decode").fullscreen == 2 && both.status("decode").state == "showing" &&
+           q.drawing("panel", n1, &with) && with);
     both.set_fullscreen(1);
     pump(q, both, 1000, &n1, 1632, 720);
     v2 = panel_layers("video");
     ok("fullscreen 1 again: the same map layer, the kombi4 mask again",
-       v2.size() == 1 && v2[0]->id() == vid && panel_layers("effect").size() == 1 &&
-           masks() == std::vector<std::vector<uint8_t>>{kombi} && both.status("decode").fullscreen == 1);
+       v2.size() == 1 && v2[0]->id() == vid && map_mask(q.gpu, nullptr) == kombi && masks() == 1 &&
+           both.status("decode").fullscreen == 1);
     both.set_fullscreen(3);
     pump(q, both, 300, &n1, 1632, 720);
     ok("fullscreen 3: ignored", both.status("decode").fullscreen == 1 && panel_layers("video").size() == 1);

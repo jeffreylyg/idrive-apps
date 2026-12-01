@@ -34,10 +34,11 @@
  * stay clear. center is its center_panel mode's outline, as it is while
  * driving: the dials, the outer readouts and the speed readout clear.
  *
- * The mask is made on the head unit once (hole_mask), at half the panel's
- * size, one byte a pixel: 255 where the map is not drawn, 0 where it is. An
- * effect layer above the map (MapFeed) samples it and takes that much of
- * the map's colour and alpha away, so the panel is see-through there. */
+ * The mask is made on the head unit (hole_mask_in), over the map's quad at
+ * half its size, one byte a pixel: 255 where the map is not drawn, 0 where
+ * it is. The map's own video layer samples it (cluster-render's masked
+ * videos, MapFeed): its picture is see-through there, drawing nothing, so
+ * the gauges the cluster drew first stay as they are. */
 #ifndef WOC_MAP_HOLES_H
 #define WOC_MAP_HOLES_H
 
@@ -74,6 +75,12 @@ float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y
 /* The mask of holes on a tw x th panel, at half its size (tw/2 x th/2, one
  * byte a pixel, 255 a hole), each byte the cover at its 2x2 pixels' centre. */
 std::vector<uint8_t> hole_mask(const std::vector<Hole> &holes, float feather, uint32_t tw, uint32_t th);
+
+/* The mask of holes over the panel's rect at x, y, w x h, mw x mh bytes:
+ * each the cover at the centre of the part of the rect it stands for (a
+ * picture's mask, stretched over it). hole_mask is the whole panel's. */
+std::vector<uint8_t> hole_mask_in(const std::vector<Hole> &holes, float feather, float x, float y, float w,
+                                  float h, uint32_t mw, uint32_t mh);
 
 }  // namespace woc
 

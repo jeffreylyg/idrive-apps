@@ -127,6 +127,12 @@ int main()
     ok("mask: the left half see-through, the right half not, the edge between two texels",
        m.size() == (size_t)960 * 360 && m[0] == 255 && m[479] == 255 && m[480] == 0 && m[959] == 0 &&
            m[(size_t)359 * 960 + 479] == 255);
+    const std::vector<uint8_t> quad = hole_mask_in(parsed("rect:0,0,960,720"), 0, 144, 0, 1632, 720, 816, 360);
+    ok("mask over a quad: its size, each byte the cover where it is on the panel",
+       quad.size() == (size_t)816 * 360 && quad[0] == 255 && quad[407] == 255 && quad[408] == 0 && quad[815] == 0);
+    ok("mask over the whole panel: hole_mask's",
+       hole_mask_in(parsed("ring:40,40,640,640,90"), 8, 0, 0, 1920, 720, 960, 360) ==
+           hole_mask(parsed("ring:40,40,640,640,90"), 8, 1920, 720));
     const std::vector<uint8_t> none = hole_mask({}, 12, 1920, 720);
     bool zero = none.size() == (size_t)960 * 360;
     for (uint8_t b : none)

@@ -92,13 +92,17 @@
  *
  * Holes (map_holes.h): on `panel`, not hosted, the shapes of
  * FeedConfig::holes are see-through, so the cluster's own gauges under the
- * panel show there. An effect layer just above the map samples their mask
- * (one asset, made once and kept, half the panel's size) and takes that much
- * of the map's colour and alpha away; it is shown and hidden with the map's
- * layer and goes with it. A renderer whose hello has no render_state gets
- * no holes (its effect would draw them black), with one warning. Other
- * shapes (set_holes) take the old ones' place at once, the map's layer
- * untouched: the new mask's layer is made before the old one goes. */
+ * panel show there. Their mask (an r8 asset, half the map's quad, over it)
+ * is bound to the map's own layer (cluster-render PROTOCOL.md "Masked
+ * videos"): the picture draws nothing where it is set, so the gauges the
+ * cluster drew first are left as they are. (An effect over the map that
+ * took its colour away took the gauges' too on the car: they are in the
+ * same picture, and came out black.) The asset is kept for the next layer
+ * of the same quad. A renderer whose hello has no video_mask gets no holes,
+ * with one warning: the map covers the gauges whole. Other shapes
+ * (set_holes) are written into the same asset at once, the map's layer
+ * untouched; holes where there were none, or none where there were, make
+ * the layer again. */
 #ifndef WOC_MAP_FEED_H
 #define WOC_MAP_FEED_H
 
@@ -341,12 +345,14 @@ public:
 
 private:
     void make_layer();
-    /* The holes' effect layer over the map on the panel (the header's
-     * "Holes"), made with the map's layer, shown with it, dropped with it. */
-    void make_holes(uint32_t tw, uint32_t th);
-    void drop_holes();
-    void show_holes();
-    /* The map's layer dropped, and the holes' with it. */
+    /* The header's "Holes": the map's quad q wants a mask (on `panel`, not
+     * hosted, with holes); the asset for it, made or written as needed
+     * (0: none: no holes, or a renderer without video_mask); its pixels
+     * written for at. */
+    bool wants_mask() const { return cfg_.target == "panel" && !hosted() && !cfg_.holes.empty(); }
+    uint32_t make_mask(const crk::QuadRect &q);
+    bool write_mask(const MapRect &at);
+    /* The map's layer dropped (its mask kept). */
     void drop_layer();
     /* The pictures are larger than the map's frame (set_source). */
     bool wide_source() const { return src_w_ != cfg_.video.w || src_h_ != cfg_.video.h; }
@@ -400,9 +406,11 @@ private:
     void remake_layer();
     uint32_t layer_ = 0;
     cr::LayerOptions lo_;   /* the layer's options as last sent */
-    uint32_t holes_layer_ = 0, holes_asset_ = 0;   /* the holes' effect layer and mask */
-    cr::LayerOptions holes_lo_;
-    uint32_t holes_w_ = 0, holes_h_ = 0;           /* the panel size the mask was made for */
+    uint32_t mask_asset_ = 0;                      /* the holes' mask (the header's "Holes") */
+    uint32_t mask_w_ = 0, mask_h_ = 0;             /* its size */
+    MapRect mask_at_;                              /* the quad its pixels were written for */
+    std::vector<Hole> mask_holes_;                 /* and the holes */
+    bool masked_ = false;                          /* the layer samples it */
     const char *holes_why_ = nullptr;              /* why no holes, as last logged */
     bool held_at_once_ = false;                    /* FeedConfig::show_held_at_once, until the first layer */
     bool show_due_ = false;   /* visible once the frame waiting has gone */

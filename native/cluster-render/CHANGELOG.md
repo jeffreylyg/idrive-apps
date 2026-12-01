@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+A video layer takes a mask: `bind` with sampler `u_mask` and an r8 asset on
+its target, stretched over the picture. Where the mask is set the video
+draws nothing, so what is under it shows, the cluster's own gauges under
+`panel` included; in between it is blended over them. Nothing under the
+layer is changed, unlike an effect that takes colour away, which on the
+cluster takes it from the gauges too. The asset's pixels can change at
+any time. A masked video is never opaque and never drawn through a
+composite. The hello says `video_mask` 1 (PROTOCOL.md "Masked videos").
+
 ## 0.8.15
 
 The cluster renderer uses less CPU and memory while drawing and idling, writes logs without stalling frames, and installs a smaller package.

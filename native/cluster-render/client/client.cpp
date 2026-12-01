@@ -161,7 +161,7 @@ void Client::disconnect(int64_t now_ms)
         keep_last(f.first, &f.second.px);
     for (auto &kv : layers_)
         kv.second.sent = false;
-    repeats_ = always_packed_ = preload_ = others_fps_ = render_state_ = samplers_ = host_layers_ = host_hide_ = fresh_ms_ = canvas_ = curves_ = nodes_ = draw_ = instances_ = cube_ = values_ = shm_frames_ = scene_anim_ = over_order_ = text_ = false;
+    repeats_ = always_packed_ = preload_ = others_fps_ = render_state_ = video_mask_ = samplers_ = host_layers_ = host_hide_ = fresh_ms_ = canvas_ = curves_ = nodes_ = draw_ = instances_ = cube_ = values_ = shm_frames_ = scene_anim_ = over_order_ = text_ = false;
     for (auto &kv : shm_)
         shm_close(&kv.second);
     shm_.clear();
@@ -251,6 +251,7 @@ void Client::read_events()
             preload_ = j["preload"] == "1";
             others_fps_ = j["others_fps"] == "1";
             render_state_ = j["render_state"] == "1";
+            video_mask_ = j["video_mask"] == "1";
             samplers_ = j["samplers"] == "1";
             host_layers_ = j["host_layers"] == "1";
             host_hide_ = j["host_hide"] == "1";

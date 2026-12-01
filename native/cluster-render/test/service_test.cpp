@@ -1865,6 +1865,58 @@ static void others_fps()
  * with its own depth test and blending, made again with all of it after a
  * service restart; malformed fields refused with an error event and
  * nothing made. */
+/* A video's mask over the socket (PROTOCOL.md "Masked videos"): the hello
+ * says video_mask 1; an r8 asset bound to the video's u_mask is taken and
+ * its quad samples it; another sampler is refused with an error. */
+static void video_mask_over_socket()
+{
+    Rig r;
+    cr::Client c("masked", r.path);
+    Events e;
+    e.wire(c);
+    r.clients = {&c};
+    r.pump(50);
+    ok("video mask: the hello says the service takes a video's mask", c.takes_video_mask());
+    cr::AssetOptions ao;
+    ao.target = "panel";
+    ao.r8 = true;
+    ao.w = 544;
+    ao.h = 240;
+    ao.bilinear = true;
+    const uint32_t mask = c.asset(ao);
+    std::vector<uint8_t> px((size_t)ao.w * ao.h, 0);
+    for (size_t i = 0; i < px.size(); i += 2)
+        px[i] = 255;
+    c.pixels(mask, {}, px.data(), px.size());
+    cr::LayerOptions lo;
+    lo.target = "panel";
+    lo.x = 416;
+    lo.y = 120;
+    lo.w = 1088;
+    lo.h = 480;
+    const uint32_t map = c.video(lo, cr::VideoOptions());
+    c.bind(map, "u_mask", mask);
+    const std::vector<uint8_t> f = atlas(2);
+    c.frame(map, f.data(), f.size(), 1);
+    r.pump(300);
+    FakeGraph *g = r.gpu.graph("panel");
+    int mbuf = 0;
+    bool sampled = false;
+    if (g) {
+        for (const auto &kv : g->shown.buffers)
+            if (kv.second.f == TexFormat::R8 && kv.second.w == 544 && kv.second.px == px)
+                mbuf = kv.first;
+        for (const auto &kv : g->shown.quads)
+            sampled = sampled || (kv.second.textures.count("u_image") && kv.second.textures.count("u_mask") &&
+                                  kv.second.textures.at("u_mask") == mbuf && mbuf);
+    }
+    ok("video mask: the bind taken, the video's quad sampling the mask", e.errors.empty() && sampled);
+    c.bind(map, "u_other", mask);
+    r.pump(100);
+    ok("video mask: another sampler refused with an error",
+       e.errors.size() == 1 && e.errors[0] == "bind: a video layer's only sampler is u_mask");
+}
+
 static void render_state_and_samplers()
 {
     Rig r;
@@ -4584,6 +4636,7 @@ int main()
     holding_into();
     preload();
     others_fps();
+    video_mask_over_socket();
     render_state_and_samplers();
     canvases_over_socket();
     canvases_to_an_older_service();

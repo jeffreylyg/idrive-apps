@@ -125,6 +125,8 @@ Compositor::~Compositor()
     if (sdf_fx_) gpu_->drop_effect(sdf_fx_);
     for (int fx : edge_fx_)
         if (fx) gpu_->drop_effect(fx);
+    for (int fx : mask_fx_)
+        if (fx) gpu_->drop_effect(fx);
 }
 
 bool Compositor::init(std::string *err)
@@ -173,6 +175,42 @@ bool Compositor::edge_effects()
             log_warn("compositor: no edges for hosts' packed videos: %s", why.c_str());
     }
     return edge_fx_[0] != 0;
+}
+
+/* Compiled at the first mask a video is bound; refused, no video takes a
+ * mask (bind refuses it). */
+bool Compositor::mask_effects()
+{
+    if (!mask_tried_) {
+        mask_tried_ = true;
+        std::string why;
+        const std::string atlas = masked_shader(crk::kAtlasFragmentShader), block = masked_shader(crk::kBlockFragmentShader);
+        if (atlas.empty() || block.empty())
+            log_warn("compositor: no masked videos: the video shaders do not end as masked_shader() expects");
+        else if (!(mask_fx_[0] = gpu_->effect(kQuadVertexShader, atlas.c_str(), &why)))
+            log_warn("compositor: no masked videos: %s", why.c_str());
+        else if (!(mask_fx_[1] = gpu_->effect(kQuadVertexShader, block.c_str(), &why))) {
+            log_warn("compositor: no masked videos: %s", why.c_str());
+            gpu_->drop_effect(mask_fx_[0]);
+            mask_fx_[0] = 0;
+        }
+    }
+    return mask_fx_[0] && mask_fx_[1];
+}
+
+void Compositor::apply_video_mask(Entry &e)
+{
+    auto b = e.binds.find(std::make_pair(0u, std::string("u_mask")));
+    if (b == e.binds.end() || !e.layer->attached() || e.layer->layer_kind() != LayerKind::Video)
+        return;
+    const int buf = bound_buffer(b->second);
+    if (!buf)
+        return;   /* set once its buffer is made (rebind) */
+    if (!static_cast<VideoLayer *>(e.layer.get())->set_mask(buf, mask_fx_[0], mask_fx_[1])) {
+        e.error = "the renderer refused the masked video's quads";
+        log_error("layer %u: %s", e.layer->id(), e.error.c_str());
+    }
+    targets_[e.layer->target()].dirty = true;
 }
 
 uint32_t Compositor::admit(uint64_t owner, int target, int64_t pixel_bytes, std::string *err)
@@ -284,6 +322,10 @@ void Compositor::apply_binds(Entry &e)
     Target &t = targets_[e.layer->target()];
     if (!t.graph || !e.layer->attached())
         return;
+    if (e.layer->layer_kind() == LayerKind::Video) {
+        apply_video_mask(e);
+        return;
+    }
     for (const auto &kv : e.binds) {
         const int d = e.layer->drawable(kv.first.first);
         auto a = assets_.find(kv.second);
@@ -1221,6 +1263,31 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
     }
     Entry &e = *en;
     const LayerKind kind = e.layer->layer_kind();
+    if (kind == LayerKind::Video) {
+        /* a video's mask (PROTOCOL.md "Masked videos") */
+        if (part || sampler != "u_mask") {
+            *err = "a video layer's only sampler is u_mask";
+            return false;
+        }
+        if (a == assets_.end() || a->second.asset->params().format != TexFormat::R8 || a->second.asset->params().cube) {
+            *err = "a video's mask is an r8 asset";
+            return false;
+        }
+        if (a->second.asset->target() != e.layer->target()) {
+            *err = "the asset is on another target";
+            return false;
+        }
+        if (!mask_effects()) {
+            *err = "the renderer did not take the masked video's shaders";
+            return false;
+        }
+        const bool was = video_masked(e);
+        e.binds[std::make_pair(0u, std::string("u_mask"))] = asset;
+        apply_video_mask(e);
+        if (!was)
+            reconcile();   /* never in a composite now */
+        return true;
+    }
     if (kind == LayerKind::Effect && part) {
         *err = "effect layers have no parts";
         return false;
@@ -3336,7 +3403,7 @@ bool Compositor::on_scene(const Entry &e) const
 
 bool Compositor::composable_now(const Entry &e, const LayerParams &p, const VideoParams &vp, bool *held) const
 {
-    const bool is = composable(p, vp);
+    const bool is = composable(p, vp) && !video_masked(e);
     *held = e.placed && is != e.composable && now_ms_ - targets_[e.layer->target()].members_ms < kRemakeMs;
     return *held ? e.composable : is;
 }
@@ -3352,7 +3419,8 @@ std::vector<Compositor::VideoSpec> Compositor::video_specs(bool real) const
         s.target = kv.second.layer->target();
         s.params = kv.second.layer->params;
         s.vp = static_cast<const VideoLayer *>(kv.second.layer.get())->video();
-        s.composable = real ? composable(s.params, s.vp) : composable_now(kv.second, s.params, s.vp, &s.held);
+        s.composable = real ? composable(s.params, s.vp) && !video_masked(kv.second)
+                            : composable_now(kv.second, s.params, s.vp, &s.held);
         out.push_back(s);
     }
     return out;
@@ -3544,7 +3612,7 @@ bool Compositor::check(const Layer *l, const LayerParams &p, std::string *err)
     for (VideoSpec &s : real)
         if (s.id == l->id()) {
             s.params = p;
-            s.composable = composable(p, s.vp);
+            s.composable = composable(p, s.vp) && !video_masked(layers_.at(s.id));
         }
     uint64_t composites = 0, now_composites = 0;
     if (!videos_fit_both(specs, real, &composites, err))
