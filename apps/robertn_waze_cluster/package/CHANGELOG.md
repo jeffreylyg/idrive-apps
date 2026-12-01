@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.20.1
+
 Upstream's 0.6.20 (below) with this fork's Cluster map layout. Requires the
 next waze-on-cluster, which no longer blacks out the cluster around the
 map in Fullscreen with dials and Centred small map.

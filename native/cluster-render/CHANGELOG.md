@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.19.1
+
 A video layer takes a mask: `bind` with sampler `u_mask` and an r8 asset on
 its target, stretched over the picture. Where the mask is set the video
 draws nothing, so what is under it shows, the cluster's own gauges under

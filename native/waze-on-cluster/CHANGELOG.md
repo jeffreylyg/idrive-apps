@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.25.1
+
 Fullscreen with dials and the centred small map no longer black out the
 cluster around the map. The see-through parts were made by an effect over
 the map that took colour away, and on the car it took it from BMW's
