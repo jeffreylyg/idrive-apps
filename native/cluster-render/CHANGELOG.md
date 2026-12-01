@@ -11,6 +11,23 @@ cluster takes it from the gauges too. The asset's pixels can change at
 any time. A masked video is never opaque and never drawn through a
 composite. The hello says `video_mask` 1 (PROTOCOL.md "Masked videos").
 
+## 0.8.19
+
+Build checks guard against timed-wait clock mismatches on iDrive 7.
+On iDrive 7, apps can open windows through every layer on the cluster with the new `cutout` op, so the cluster's own pop-ups (Check Control messages) show through a layout that covers the panel.
+
+## 0.8.18
+
+The cluster keeps every app's layers on screen again on iDrive 7, instead of dropping them about 10 seconds after they appear and showing them again 30 seconds later.
+
+## 0.8.17
+
+Cluster video, text, and scene rendering use less CPU, GPU, and memory while drawing and idling, with smaller installed binaries and fixes for animation cleanup on iDrive 7 and logging/shutdown races.
+
+## 0.8.16
+
+A drive that starts at an upload ceiling remembered from earlier drives writes within that ceiling from the first frame, which keeps the cluster from dropping the map every minute or so.
+
 ## 0.8.15
 
 The cluster renderer uses less CPU and memory while drawing and idling, writes logs without stalling frames, and installs a smaller package.
