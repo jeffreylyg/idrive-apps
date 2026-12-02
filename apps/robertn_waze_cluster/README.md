@@ -59,30 +59,43 @@ The app is in the head unit's display language.
 - **Show on:** where the map shows: **Cluster** (the default), **HUD
   (experimental)**, **Cluster and HUD (experimental)** or **Off**. The
   change is immediate. **Off** shows BMW's own content on both.
-- **Cluster map layout:** where the map sits on the cluster, as in
-  Cockpit+:
-  - **Native** (the default): the central map area, as upstream.
+- **Cluster map layout:** where the map sits on the cluster:
+  - **Upstream small map** (the default): the central map area, as
+    upstream. The phone lays its map out for that area.
   - **Fullscreen with dials:** the map fills the cluster inside the
     gauges' outline. **The dial faces are covered**; the speed scale, the
     outer readouts, the bottom bar with the gear indicator and the warning
     lights stay visible.
-  - **Centred small map:** the map in the central map area again, under
-    BMW's own gauges, showing the phone's whole-cluster picture scaled down
-    to it (two thirds, so its text is smaller than in Native). BMW's
-    right-side widget, the one the BC button pages, stays: the cluster takes
-    it off the screen whenever a map covers the whole cluster.
+  - **Windowed map:** the fullscreen picture in a window: the map in the
+    central map area again, under BMW's own gauges, showing the phone's
+    whole-cluster picture scaled down to it (two thirds). BMW's right-side
+    widget, the one the BC button pages, stays: the cluster takes it off
+    the screen whenever a map covers the whole cluster. Whether the map's
+    text reads smaller than in Upstream small map has not been compared on
+    a car: the picture is scaled to two thirds, but the phone is given more
+    pixels for the same size of glass and may draw its map larger for them.
 
-  In Fullscreen with dials and Centred small map CarPlay's patch gives the
+  In Fullscreen with dials and Windowed map CarPlay's patch gives the
   phone the whole cluster's layout (1632x720, as Cockpit+ does on this
   cluster), so the map, the turn card and the arrival-time card are laid
-  out for it; in Native the patch is the central map area's, as before.
-  Switching between those two is immediate (the map moves between the
-  whole cluster and the central map area; CarPlay keeps running); switching
-  to or from Native restarts CarPlay (the phone reconnects), or waits for a
-  head-unit restart where CarPlay cannot be restarted. The layout shown is
-  the one the map is actually in; the drop-down is greyed while the map is
-  off the cluster or the installed tool is an older one. In Fullscreen with
+  out for it; in Upstream small map the patch is the central map area's, as
+  before. Switching between those two is immediate (the map moves between
+  the whole cluster and the central map area; CarPlay keeps running);
+  switching to or from Upstream small map restarts CarPlay (the phone
+  reconnects), or waits for a head-unit restart where CarPlay cannot be
+  restarted. The drop-down says which: a layout whose pick restarts CarPlay
+  from the one shown reads `… (restarts CarPlay)`. The layout shown is the
+  one the map is actually in; the drop-down is greyed while the map is off
+  the cluster or the installed tool is an older one. In Fullscreen with
   dials a theme hosting the map is ignored.
+
+  **Cockpit widgets**, a separate app of this repository
+  ([its README](../jeffreylyg_cockpit/README.md)), draws over the map and
+  follows this layout: a digital speed readout, a turn card, the arrival
+  time and a right-side card (media, trip values, tyres) with Fullscreen
+  with dials, where the map covers BMW's digital speed and the cluster
+  takes its right-side widget off the screen; the turn card and the arrival
+  time with Windowed map; nothing with Upstream small map.
 - **Own settings for this driver:** ticked, the current driver profile
   keeps its own Show on, Cluster map layout, HUD size and HUD position.
   Show on and the HUD settings are greyed for a moment while the page loads

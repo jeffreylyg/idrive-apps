@@ -19,8 +19,8 @@
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
  *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown","fullscreen"}
  *                   (hud_keep_shown 0|1, absent from a tool before it; fullscreen 0|1|2, the layout
- *                    achieved - 1 only while the map covers the whole cluster; 2 the centred small
- *                    map, in the map slot -, absent from a tool before it)
+ *                    achieved - 1 only while the map covers the whole cluster; 2 the windowed map, in
+ *                    the map slot -, absent from a tool before it)
  *                   (unsupported: the head unit refuses the tool, which stays idle)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
@@ -355,12 +355,21 @@ function shownOnOf(rs) {
     return cluster && hud ? 'both' : cluster ? 'cluster' : hud ? 'hud' : 'off';
 }
 
-/* The cluster map's layouts (the setting fullscreen): 0 its map slot,
- * as upstream; 1 over the whole cluster under the dial faces; 2 the centred
- * small map: its map slot again, showing the phone's whole-cluster picture
- * scaled to it, so BMW's right-side widget stays (the cluster takes it off
- * the screen while a map covers the whole cluster). */
+/* The cluster map's layouts (the setting fullscreen), by the names the
+ * page shows: 0 Upstream small map, its map slot as upstream; 1 Fullscreen
+ * with dials, over the whole cluster under the dial faces; 2 Windowed map,
+ * its map slot again, showing the phone's whole-cluster picture scaled to
+ * it, so BMW's right-side widget stays (the cluster takes it off the screen
+ * while a map covers the whole cluster). */
 const FULLSCREEN_MODES = [0, 1, 2];
+
+/* Whether a change between the layouts a and b restarts CarPlay: the phone
+ * lays its map out for the central map area in 0 and for the whole cluster
+ * in 1 and 2 alike, takes that geometry when it connects, and patchd plans
+ * CarPlay's patch again for the other one (patchd.js wantedGeometry). */
+function layoutRestartsCarPlay(a, b) {
+    return (a === 0) !== (b === 0);
+}
 
 /* The render's commands for map settings as patchd keeps them: fullscreen
  * (from a patchd that has it) and a display
@@ -819,9 +828,10 @@ class WazeClusterControl extends EventEmitter {
         return this.canChooseShownOn() && this.clusterOn() === true && this.fullscreenMode() !== null;
     }
     /* Another layout: the render at once, patchd saves it; the choice
-     * follows the render's status. To or from Native patchd restarts CarPlay
-     * for the phone's other geometry; between Fullscreen with dials and
-     * Centred small map, which share one, nothing restarts. */
+     * follows the render's status. To or from Upstream small map patchd
+     * restarts CarPlay for the phone's other geometry (layoutRestartsCarPlay);
+     * between Fullscreen with dials and Windowed map, which share one,
+     * nothing restarts. */
     setFullscreen(mode) {
         if (this.canChooseFullscreen() && FULLSCREEN_MODES.includes(mode) && mode !== this.fullscreenMode()) {
             this._write([[{ cmd: 'fullscreen', on: String(mode) }, { cmd: 'fullscreen', on: mode }]]);
@@ -1395,5 +1405,5 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, FULLSCREEN_MODES, renderCommands
+    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, FULLSCREEN_MODES, layoutRestartsCarPlay, renderCommands
 };

@@ -291,7 +291,15 @@ test('this repository\'s release/texts name its components, every language each'
     const all = components();
     const codes = fs.readdirSync(path.join(__dirname, '..', 'texts')).filter((n) => /\.json$/.test(n)).map((n) => n.slice(0, -5)).sort();
     assert.ok(codes.length > 0, 'release/texts has languages');
-    all.forEach((c) => assert.deepStrictEqual(Object.keys(c.texts || {}).sort(), codes, c.id));
+    // release/repo.json "textsOnlyIn": a component of this repository alone, listed in English and
+    // these languages (jeffreylyg/idrive-apps translates into Simplified Chinese only)
+    const repoFile = path.join(__dirname, '..', 'repo.json');
+    const only = (fs.existsSync(repoFile) && JSON.parse(fs.readFileSync(repoFile, 'utf8')).textsOnlyIn) || {};
+    Object.keys(only).forEach((id) => {
+        assert.ok(all.some((c) => c.id === id), `textsOnlyIn names ${id}, a component`);
+        only[id].forEach((code) => assert.ok(codes.indexOf(code) >= 0, `textsOnlyIn: ${id} in ${code}, a language of release/texts`));
+    });
+    all.forEach((c) => assert.deepStrictEqual(Object.keys(c.texts || {}).sort(), (only[c.id] || codes).slice().sort(), c.id));
 });
 
 /* A git repository with tools a (1.0.0, with a CHANGELOG) and b (2.0.0,

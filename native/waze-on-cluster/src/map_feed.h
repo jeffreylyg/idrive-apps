@@ -140,7 +140,7 @@ struct FeedConfig {
     /* A wide picture off `panel` (the map slot, the HUD, a host): 1 the map
      * is the whole picture, scaled to video.w x video.h, where the picture
      * has that shape (1632x720 for 1088x480; another shape: as 0); 0 its
-     * wide_crop, cut out 1:1. MapFeeds sets it for the centred small map
+     * wide_crop, cut out 1:1. MapFeeds sets it for the windowed map
      * (fullscreen 2). */
     bool wide_whole = false;
     /* A wide picture on `panel`: 1 sent at its own size; 0 scaled to video.w
@@ -209,7 +209,7 @@ struct FeedStatus {
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     /* the cluster map's layout, achieved (MapFeeds): 0 in its slot, 1 over
      * the whole cluster (fullscreen_holes), 2 in its slot from the whole
-     * cluster's pictures (the centred small map) */
+     * cluster's pictures (the windowed map) */
     unsigned fullscreen = 0;
 };
 

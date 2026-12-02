@@ -63,7 +63,7 @@
  *                                   shown over BMW's pop-ups and whether the
  *                                   cluster map's layout (0 in its slot, 1 over
  *                                   the whole cluster under the dial faces, 2
- *                                   the centred small map: in its slot from the
+ *                                   the windowed map: in its slot from the
  *                                   whole cluster's pictures), saved
  *                                   for the render's
  *                                   next start as "cluster", "hud", "hud_width_pct",
@@ -506,7 +506,7 @@ function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] =
 /* The geometry CarPlay's patch advertises for the map settings in effect:
  * the high panel's, as upstream (the central map area's 1088x480 and its
  * default safe area: res and safe null), unless the cluster map is
- * fullscreen or the centred small map (the setting 1 or 2 alike: both show
+ * fullscreen or the windowed map (the setting 1 or 2 alike: both show
  * the phone's whole-cluster picture), then the high panel at FULL_RES with
  * the safe area FULL_SAFE, the whole width the fullscreen map shows, which
  * Cockpit+
@@ -519,7 +519,7 @@ function wantedGeometry() {
 }
 /* The fullscreen setting, for the log. */
 function fullscreenText(n) {
-    return n === 2 ? 'the centred small map' : n ? 'under the dial faces' : 'off';
+    return n === 2 ? 'the windowed map' : n ? 'under the dial faces' : 'off';
 }
 
 /* The arguments of an enabled plan of CarPlay's (null without one) as

@@ -121,7 +121,7 @@
           "rows": [
             {
               "ItemText": {
-                "value": "Native",
+                "value": "Upstream small map",
                 "type": "Text"
               }
             },
@@ -133,7 +133,7 @@
             },
             {
               "ItemText": {
-                "value": "Centred small map",
+                "value": "Windowed map",
                 "type": "Text"
               }
             }

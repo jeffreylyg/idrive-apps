@@ -2,14 +2,25 @@
 
 ## Unreleased
 
-Centred small map keeps BMW's right-side widget, the one the BC button
-pages. The cluster takes that widget off the screen whenever a map covers
-the whole cluster, which this layout did. It now shows the map in the
-central map area, under BMW's own gauges, as Native does, with the phone's
-whole-cluster picture scaled down to it (two thirds, so the map's text is
-smaller than in Native). Switching between it and Fullscreen with dials
-still does not restart CarPlay. The menu is unchanged; the change is in
-waze-on-cluster. Requires the next waze-on-cluster.
+The layouts of Cluster map layout have new names, and the drop-down says
+when a pick restarts CarPlay. **Upstream small map** (was Native) is the
+central map area as upstream has it; **Fullscreen with dials** keeps its
+name; **Windowed map** (was Centred small map) is the fullscreen picture
+in the central map area. In Simplified Chinese: 上游小地图, 全屏双表盘 and
+小窗地图 (were 原生, 全屏保留双表盘 and 居中小地图). A change between Upstream
+small map and either of the others restarts CarPlay, as before, because
+the phone lays its map out for another size; a layout that would do so
+from the one shown now reads `… (restarts CarPlay)`.
+
+Windowed map keeps BMW's right-side widget, the one the BC button pages.
+The cluster takes that widget off the screen whenever a map covers the
+whole cluster, which this layout did. It now shows the map in the central
+map area, under BMW's own gauges, as Upstream small map does, with the
+phone's whole-cluster picture scaled down to it (two thirds; whether the
+map's text then reads smaller than in Upstream small map has not been
+compared on a car). Switching between it and Fullscreen with dials still
+does not restart CarPlay; that change is in waze-on-cluster. Requires the
+next waze-on-cluster.
 
 ## 0.6.20.1
 

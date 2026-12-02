@@ -1,0 +1,39 @@
+{
+  "name": "jeffreylyg_cockpit",
+  "version": "0.1.0",
+  "description": "Draws a digital speed readout, a turn card, an arrival-time capsule and a right-side card (media, trip, tyres) over the cluster map of Maps on cluster. Follows its Cluster map layout: every widget with Fullscreen with dials, the turn card and arrival time with Windowed map. From Cockpit+.",
+  "main": "javascript/app.js",
+  "private": false,
+  "author": "jeffreylyg/idrive-apps, from Cockpit+ by Hyperionism",
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=8.7.0"
+  },
+  "oapAppSettings": {
+    "maxDiskUsage": 20971520,
+    "cpuLimit": 60,
+    "memoryThresholdKB": 196608,
+    "priority": "PRIO_LOW",
+    "visibility": "FOREGROUND",
+    "latencyClass": "FOREGROUND",
+    "loggingId": "CKPW",
+    "userLoginRequired": false,
+    "backgroundPriority": 200,
+    "someipManifest": "manifest.json"
+  },
+  "mguAppStartType": "autostart",
+  "mguHmi": [
+    "ID7"
+  ],
+  "files": [
+    "config",
+    "javascript",
+    "rhmiData",
+    "package.json",
+    "npm-shrinkwrap.json",
+    "permissions.json",
+    "manifest.json",
+    "CHANGELOG.md"
+  ],
+  "mguLocalOnly": true
+}

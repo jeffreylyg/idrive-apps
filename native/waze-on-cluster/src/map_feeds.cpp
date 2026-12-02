@@ -122,7 +122,7 @@ void MapFeeds::set_fullscreen(unsigned mode)
     }
     const unsigned was = fullscreen_;
     fullscreen_ = mode;
-    /* the centred small map: the whole wide picture is the map, in the slot
+    /* the windowed map: the whole wide picture is the map, in the slot
      * and on the HUD; a feed follow() makes has it from base_ */
     base_.wide_whole = mode == 2;
     follow();
@@ -135,7 +135,7 @@ void MapFeeds::set_fullscreen(unsigned mode)
 
 const char *MapFeeds::look() const
 {
-    return fullscreen_ == 2 ? "in its map slot, the whole cluster's pictures scaled to it (the centred small map)"
+    return fullscreen_ == 2 ? "in its map slot, the whole cluster's pictures scaled to it (the windowed map)"
            : fullscreen_    ? "over the whole cluster (panel), under the dial faces"
                             : "in its map slot";
 }

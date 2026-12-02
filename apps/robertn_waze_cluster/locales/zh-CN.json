@@ -106,8 +106,9 @@
     "Driver profile can't be read": "无法读取驾驶员档案",
     "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
     "Cluster map layout": "仪表盘地图样式",
-    "Native": "原生",
-    "Fullscreen with dials": "全屏保留双表盘",
-    "Centred small map": "居中小地图"
+    "Upstream small map": "上游小地图",
+    "Fullscreen with dials": "全屏双表盘",
+    "Windowed map": "小窗地图",
+    "{0} (restarts CarPlay)": "{0}（需重启 CarPlay）"
   }
 }

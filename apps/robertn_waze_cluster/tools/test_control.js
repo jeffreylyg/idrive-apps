@@ -44,7 +44,7 @@
  */
 const assert = require('assert');
 const fs = require('fs');
-const { WazeClusterControl, SIZE, SAFE, ZOOM_STEP, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
+const { WazeClusterControl, SIZE, SAFE, ZOOM_STEP, HUD_SIZE_STEPS, layoutRestartsCarPlay } = require('../src/waze_cluster_control.js');
 const { LogsControl } = require('../src/logs_control.js');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 
@@ -509,6 +509,8 @@ async (render, patch) => {
     render.stream(true);
     await until('the render has said', () => c.renderStatus && c.clusterOn() === true);
     assert.deepStrictEqual([c.fullscreenMode(), c.canChooseFullscreen()], [0, true], 'in the map slot, offered');
+    assert.deepStrictEqual([[0, 1], [0, 2], [1, 0], [2, 0], [1, 2], [2, 1], [0, 0], [1, 1], [2, 2]].map(([a, b]) => layoutRestartsCarPlay(a, b)),
+        [true, true, true, true, false, false, false, false, false], 'CarPlay restarts between Upstream small map and either other layout, never between those two');
     render.cluster = 0; patch.map.cluster = 0;
     render.announce(render.state, render.reason);
     await until('the map off the cluster', () => c.clusterOn() === false);
@@ -528,7 +530,7 @@ async (render, patch) => {
     await until('under the dial faces', () => c.fullscreenMode() === 1 && render.fullscreen === 1);
     await until('saved', () => patch.map.fullscreen === 1);
     c.setFullscreen(2);
-    await until('the centred small map', () => c.fullscreenMode() === 2 && render.fullscreen === 2);
+    await until('the windowed map', () => c.fullscreenMode() === 2 && render.fullscreen === 2);
     await until('saved', () => patch.map.fullscreen === 2);
     c.setFullscreen(0);
     await until('in its slot again', () => c.fullscreenMode() === 0 && patch.map.fullscreen === 0);

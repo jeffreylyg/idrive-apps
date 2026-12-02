@@ -1,0 +1,14 @@
+Cockpit widgets (jeffreylyg_cockpit) - GNU General Public License v3.0 only (GPL-3.0-only, see LICENSE).
+This is the app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, id7_cockpit_plus 0.9.15, GPL-3.0-only),
+itself built upon chyiz/idrive7-cluster-plus (GPL-3.0), changed for github.com/jeffreylyg/idrive-apps:
+it draws over the map waze-on-cluster shows and follows its layout instead of hosting the map; it sends no
+diagnostic (UDS) request; it draws on the cluster only and only the speed readout, the turn card, the
+arrival-time capsule and the right-side card. The source, with every change in its history, is in that repository
+under apps/jeffreylyg_cockpit.
+
+Bundled runtime dependencies retain their upstream licenses:
+- kit/*, redline_hud_nav.js, redline_nav.js: MIT License (cauliflowermossgrape/idrive7-apps)
+- cluster_render_client.js: MPL-2.0, Copyright (C) 2026 Robert Nisipeanu
+- jpeg_decoder.js (jpeg-js 0.4.4): Apache-2.0 / BSD-3-Clause
+- kit/fonts/{bold,gear,label,light,num}.json: Ubuntu Font Licence 1.0 (LICENSE-UbuntuFont.txt)
+- latin_auto.pack, kit/fonts/cjk.json & cjk_gothic.pack: Noto Sans & Noto Sans CJK (SC/JP/TC/KR), SIL Open Font License 1.1 (LICENSE-NotoSansCJK.txt)

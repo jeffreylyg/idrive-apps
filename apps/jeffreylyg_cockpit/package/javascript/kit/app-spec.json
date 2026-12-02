@@ -1,0 +1,747 @@
+{
+ "id": "jeffreylyg_cockpit",
+ "title": "仪表盘部件",
+ "screens": [
+  {
+   "name": "MAIN",
+   "kind": "menu",
+   "title": "仪表盘部件",
+   "settings": false,
+   "repoLink": false,
+   "items": [
+    [
+     "tworow",
+     "STATUS_SUMMARY",
+     "部件状态"
+    ],
+    [
+     "tworow",
+     "TAB_NAV",
+     "转向卡片、到达时间和车速"
+    ],
+    [
+     "tworow",
+     "TAB_CLUSTER",
+     "右侧卡片"
+    ],
+    [
+     "tworow",
+     "TAB_GENERAL",
+     "通用设置"
+    ],
+    [
+     "button",
+     "BTN_DIAG",
+     "实时数据"
+    ]
+   ]
+  },
+  {
+   "name": "GENERAL",
+   "kind": "menu",
+   "title": "通用设置",
+   "repoLink": true,
+   "settings": [
+    "enabled",
+    "vehicle",
+    "unitSystem",
+    [
+     "button",
+     "BTN_UNITS_MENU",
+     "Fine-tune units..."
+    ],
+    "demo"
+   ]
+  },
+  {
+   "name": "UNITS",
+   "kind": "menu",
+   "title": "单位",
+   "repoLink": false,
+   "settings": [
+    "tempUnit",
+    "fuelEffUnit",
+    "evEffUnit",
+    "pressUnit"
+   ]
+  },
+  {
+   "name": "ALERTS",
+   "kind": "menu",
+   "title": "智能报警预览",
+   "repoLink": false,
+   "items": [
+    [
+     "tworow",
+     "ALERT_PREVIEW_STATUS",
+     "当前模拟报警"
+    ],
+    [
+     "button",
+     "ALERT_TPMS_LOW",
+     "胎压偏低 (黄色预警)"
+    ],
+    [
+     "button",
+     "ALERT_TPMS_CRIT",
+     "胎压严重不足 (红色警报)"
+    ],
+    [
+     "button",
+     "ALERT_TPMS_HOT",
+     "轮胎温度过高 (黄色预警)"
+    ],
+    [
+     "button",
+     "ALERT_GBX_WARN",
+     "变速箱温度偏高 (黄色预警)"
+    ],
+    [
+     "button",
+     "ALERT_GBX_CRIT",
+     "变速箱温度过高 (红色警报)"
+    ],
+    [
+     "button",
+     "ALERT_12V_SOC",
+     "12V 蓄电池电量低 (黄色预警)"
+    ],
+    [
+     "button",
+     "ALERT_CLEAR",
+     "清除模拟报警"
+    ]
+   ]
+  },
+  {
+   "name": "CLUSTER",
+   "kind": "menu",
+   "title": "右侧卡片",
+   "repoLink": false,
+   "settings": [
+    "widgetMedia",
+    "widgetTrip",
+    "widgetTpms",
+    [
+     "checkbox",
+     "WIDGET_CHARGING",
+     "Right widget: Charging finish time (auto)"
+    ],
+    "smartAlerts",
+    [
+     "button",
+     "BTN_ALERTS_MENU",
+     "Preview smart alerts..."
+    ]
+   ]
+  },
+  {
+   "name": "COCKPIT_NAV",
+   "kind": "menu",
+   "title": "转向卡片、到达时间和车速",
+   "repoLink": false,
+   "settings": [
+    "clusterTurnCard",
+    "turnCardTriggerM",
+    "turnCardPlate",
+    "clusterEtaPill",
+    "etaPillPlate",
+    "clusterSpeedOverlay",
+    "speedPlate",
+    [
+     "button",
+     "BTN_NAV_TO_POS",
+     "Adjust widget positions (free X/Y)..."
+    ]
+   ]
+  },
+  {
+   "name": "LAYOUT_POS",
+   "kind": "menu",
+   "title": "组件自由位置微调",
+   "repoLink": false,
+   "settings": [
+    "posTarget",
+    "posStep",
+    [
+     "tworow",
+     "POS_STATUS",
+     "Selected Widget Position"
+    ],
+    [
+     "button",
+     "BTN_POS_LEFT",
+     "Move Left (-X)"
+    ],
+    [
+     "button",
+     "BTN_POS_RIGHT",
+     "Move Right (+X)"
+    ],
+    [
+     "button",
+     "BTN_POS_UP",
+     "Move Up (-Y)"
+    ],
+    [
+     "button",
+     "BTN_POS_DOWN",
+     "Move Down (+Y)"
+    ],
+    [
+     "button",
+     "BTN_POS_RESET_ONE",
+     "Reset Selected Widget (0, 0)"
+    ],
+    [
+     "button",
+     "BTN_POS_RESET_ALL",
+     "Reset All Widget Positions"
+    ]
+   ]
+  },
+  {
+   "name": "DIAG",
+   "kind": "menu",
+   "title": "实时数据",
+   "repoLink": false,
+   "items": [
+    [
+     "tworow",
+     "DIAG_RENDER",
+     "仪表渲染器"
+    ],
+    [
+     "tworow",
+     "DIAG_NAV",
+     "导航（转向卡片与到达时间）"
+    ],
+    [
+     "tworow",
+     "DIAG_MEDIA",
+     "右侧卡片 (媒体与 BC 按键)"
+    ],
+    [
+     "tworow",
+     "DIAG_CHARGING",
+     "插电混动充电与完成时间预估"
+    ],
+    [
+     "tworow",
+     "DIAG_POWERTRAIN",
+     "动力总成与瞬时能耗"
+    ],
+    [
+     "tworow",
+     "DIAG_BATTERY",
+     "高压电池（电量 / 温度）"
+    ],
+    [
+     "tworow",
+     "DIAG_TEMPS",
+     "温度、12V 与报警"
+    ]
+   ]
+  }
+ ],
+ "settings": [
+  {
+   "key": "enabled",
+   "label": "在仪表盘上显示部件",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "widgetMedia",
+   "label": "右侧卡片：媒体播放信息",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "widgetTrip",
+   "label": "右侧卡片：行程与动力总成",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "widgetTpms",
+   "label": "右侧卡片：胎压与车辆报警",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "smartAlerts",
+   "label": "智能异常预警 (胎压 / 12V / 变速箱)",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "unitSystem",
+   "label": "单位制式",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "自动 (跟随车机)"
+    ],
+    [
+     "us",
+     "美制 (mph, MPG, degF, psi)"
+    ],
+    [
+     "metric",
+     "公制 (km/h, L/100km, degC, bar)"
+    ],
+    [
+     "uk",
+     "英制 (mph, MPG UK, degC, psi)"
+    ]
+   ]
+  },
+  {
+   "key": "tempUnit",
+   "label": "温度单位",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "自动"
+    ],
+    [
+     "F",
+     "华氏度 (°F)"
+    ],
+    [
+     "C",
+     "摄氏度 (°C)"
+    ]
+   ]
+  },
+  {
+   "key": "evEffUnit",
+   "label": "电耗单位",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "自动"
+    ],
+    [
+     "mi_kwh",
+     "mi/kWh"
+    ],
+    [
+     "kwh_100km",
+     "kWh/100km"
+    ],
+    [
+     "wh_mi",
+     "Wh/mi"
+    ]
+   ]
+  },
+  {
+   "key": "fuelEffUnit",
+   "label": "油耗单位",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "自动"
+    ],
+    [
+     "mpg_us",
+     "MPG (美制)"
+    ],
+    [
+     "mpg_uk",
+     "MPG (英制)"
+    ],
+    [
+     "l_100km",
+     "L/100km"
+    ],
+    [
+     "km_l",
+     "km/L"
+    ]
+   ]
+  },
+  {
+   "key": "pressUnit",
+   "label": "压力单位 (涡轮 / 胎压)",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "自动"
+    ],
+    [
+     "psi",
+     "psi"
+    ],
+    [
+     "bar",
+     "bar"
+    ]
+   ]
+  },
+  {
+   "key": "vehicle",
+   "label": "车型动力类型",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "自动识别 (混动 / 燃油)"
+    ],
+    [
+     "phev",
+     "插电混动 (530e / 330e / 45e)"
+    ],
+    [
+     "ice",
+     "纯燃油 / 柴油 (ICE)"
+    ]
+   ]
+  },
+  {
+   "key": "clusterTurnCard",
+   "label": "转向卡片",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "turnCardTriggerM",
+   "label": "转向卡自动弹出距离",
+   "type": "choice",
+   "default": "350",
+   "options": [
+    [
+     "200",
+     "距路口 200 米"
+    ],
+    [
+     "350",
+     "距路口 350 米 (默认)"
+    ],
+    [
+     "500",
+     "距路口 500 米"
+    ],
+    [
+     "800",
+     "距路口 800 米"
+    ],
+    [
+     "always",
+     "导航全程常显"
+    ]
+   ]
+  },
+  {
+   "key": "turnCardPlate",
+   "label": "转向卡背景样式",
+   "type": "choice",
+   "default": "glass",
+   "options": [
+    [
+     "glass",
+     "半透明毛玻璃背景"
+    ],
+    [
+     "none",
+     "透明无背景 (仅显示文字)"
+    ]
+   ]
+  },
+  {
+   "key": "clusterEtaPill",
+   "label": "到达时间条",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "etaPillPlate",
+   "label": "ETA 胶囊背景样式",
+   "type": "choice",
+   "default": "glass",
+   "options": [
+    [
+     "glass",
+     "半透明毛玻璃背景"
+    ],
+    [
+     "none",
+     "透明无背景 (仅显示文字)"
+    ]
+   ]
+  },
+  {
+   "key": "clusterSpeedOverlay",
+   "label": "数字车速",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "开启（全屏双表盘时）"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "speedPlate",
+   "label": "数字车速背景样式",
+   "type": "choice",
+   "default": "none",
+   "options": [
+    [
+     "glass",
+     "半透明毛玻璃背景"
+    ],
+    [
+     "none",
+     "透明无背景 (仅显示文字)"
+    ]
+   ]
+  },
+  {
+   "key": "turnCardNudgeX",
+   "label": "转向卡 X 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -160,
+    -120,
+    -60,
+    -20,
+    0,
+    20,
+    60
+   ]
+  },
+  {
+   "key": "turnCardNudgeY",
+   "label": "转向卡 Y 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -18,
+    -10,
+    0,
+    10,
+    20,
+    40,
+    80,
+    120
+   ]
+  },
+  {
+   "key": "etaPillNudgeX",
+   "label": "ETA 胶囊 X 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -160,
+    -80,
+    -30,
+    0,
+    30,
+    60
+   ]
+  },
+  {
+   "key": "etaPillNudgeY",
+   "label": "ETA 胶囊 Y 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -60,
+    -40,
+    -20,
+    0,
+    20,
+    40
+   ]
+  },
+  {
+   "key": "speedOverlayNudgeX",
+   "label": "数字车速 X 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -80,
+    -40,
+    -20,
+    -8,
+    0,
+    8,
+    20,
+    40,
+    80
+   ]
+  },
+  {
+   "key": "speedOverlayNudgeY",
+   "label": "数字车速 Y 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -60,
+    -30,
+    -15,
+    -5,
+    0,
+    5,
+    15,
+    30,
+    60
+   ]
+  },
+  {
+   "key": "posTarget",
+   "label": "选择要调整的组件",
+   "type": "choice",
+   "default": "turn_card",
+   "options": [
+    [
+     "turn_card",
+     "转向卡片"
+    ],
+    [
+     "eta_pill",
+     "到达时间条"
+    ],
+    [
+     "speed_overlay",
+     "数字车速"
+    ]
+   ]
+  },
+  {
+   "key": "posStep",
+   "label": "每次移动步长",
+   "type": "choice",
+   "default": "10",
+   "options": [
+    [
+     "2",
+     "精细 2 px"
+    ],
+    [
+     "10",
+     "标准 10 px (默认)"
+    ],
+    [
+     "30",
+     "快速 30 px"
+    ]
+   ]
+  },
+  {
+   "key": "demo",
+   "label": "演示数据（仅用于预览部件）",
+   "type": "choice",
+   "default": "off",
+   "options": [
+    [
+     "off",
+     "关闭"
+    ],
+    [
+     "phev",
+     "演示：插混行驶 (530e)"
+    ],
+    [
+     "charging",
+     "演示：插混充电"
+    ],
+    [
+     "ice",
+     "演示：燃油行驶 (B48 / B58)"
+    ]
+   ]
+  }
+ ],
+ "config": {
+  "scaling": {
+   "rpm": {
+    "factor": 0.25,
+    "offset": 0,
+    "invalid": 65535
+   },
+   "speed": {
+    "factor": 0.015625,
+    "offset": 0,
+    "invalid": 65535
+   },
+   "accel": {
+    "factor": 0.002,
+    "offset": -65,
+    "invalid": 65535
+   },
+   "temp": {
+    "factor": 1,
+    "offset": -48,
+    "invalid": 255
+   },
+   "boost": {
+    "factor": 0.01,
+    "offset": 0,
+    "invalid": 255
+   },
+   "batteryTemp": {
+    "factor": 1,
+    "offset": -50,
+    "invalid": 255
+   },
+   "ambient": {
+    "factor": 0.5,
+    "offset": -40,
+    "invalid": 255
+   },
+   "cabin": {
+    "factor": 0.5,
+    "offset": -40,
+    "invalid": 255
+   },
+   "pedal": {
+    "factor": 0.025,
+    "offset": 0,
+    "invalid": 65535
+   },
+   "torque": {
+    "factor": 0.5,
+    "offset": -1023.5,
+    "invalidFrom": 4095
+   }
+  }
+ },
+ "startWidget": null,
+ "stateIds": {
+  "MAIN": 1,
+  "GENERAL": 10,
+  "UNITS": 20,
+  "ALERTS": 28,
+  "CLUSTER": 40,
+  "COCKPIT_NAV": 50,
+  "LAYOUT_POS": 62,
+  "DIAG": 75
+ }
+}

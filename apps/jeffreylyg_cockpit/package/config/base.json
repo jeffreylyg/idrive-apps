@@ -1,0 +1,60 @@
+{
+  "rhmiLoadingEnabled": true,
+  "entryPointLoadingEnabled": true,
+  "settings": {
+    "jeffreylyg_cockpit": {
+      "scaling": {
+        "rpm": {
+          "factor": 0.25,
+          "offset": 0,
+          "invalid": 65535
+        },
+        "speed": {
+          "factor": 0.015625,
+          "offset": 0,
+          "invalid": 65535
+        },
+        "accel": {
+          "factor": 0.002,
+          "offset": -65,
+          "invalid": 65535
+        },
+        "temp": {
+          "factor": 1,
+          "offset": -48,
+          "invalid": 255
+        },
+        "boost": {
+          "factor": 0.01,
+          "offset": 0,
+          "invalid": 255
+        },
+        "batteryTemp": {
+          "factor": 1,
+          "offset": -50,
+          "invalid": 255
+        },
+        "ambient": {
+          "factor": 0.5,
+          "offset": -40,
+          "invalid": 255
+        },
+        "cabin": {
+          "factor": 0.5,
+          "offset": -40,
+          "invalid": 255
+        },
+        "pedal": {
+          "factor": 0.025,
+          "offset": 0,
+          "invalid": 65535
+        },
+        "torque": {
+          "factor": 0.5,
+          "offset": -1023.5,
+          "invalidFrom": 4095
+        }
+      }
+    }
+  }
+}

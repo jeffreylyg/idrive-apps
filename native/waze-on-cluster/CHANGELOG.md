@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-The centred small map (`fullscreen = 2`) keeps the cluster's own
-right-side widget, the one the BC button pages. While the whole-cluster
-panel shows, the KOMBI takes that widget (slot 0x200) off the screen, and
-this layout drew the map on the panel, inside a window between the dials.
+The windowed map (`fullscreen = 2`; the app's Windowed map, until now its
+Centred small map) keeps the cluster's own right-side widget, the one the
+BC button pages. While the whole-cluster panel shows, the KOMBI takes that
+widget (slot 0x200) off the screen, and this layout drew the map on the
+panel, inside a window between the dials.
 It now shows the map in the map slot, under the cluster's own gauges, as
 `fullscreen = 0` does: the whole of the phone's 1632x720 picture, scaled
 on the head unit to the slot's 1088x480 (two thirds), on the HUD and in a

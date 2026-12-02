@@ -26,8 +26,9 @@
  * its label kept, while the cluster renderer holds the box shown; Show on,
  * a drop-down of Cluster, HUD, both and Off in General, Cluster by default,
  * each pick through the render and patchd, the display turned on first;
- * Cluster map layout under Show on, a drop-down of Native, Fullscreen with
- * dials and Centred small map, Native by default, each pick shown once the
+ * Cluster map layout under Show on, a drop-down of Upstream small map,
+ * Fullscreen with dials and Windowed map, Upstream small map by default, a
+ * layout whose pick restarts CarPlay saying so, each pick shown once the
  * render's status says the map is in it, saved by patchd, the one shown
  * picked again sending nothing, greyed with '—' for a render without it;
  * Off from the cluster and from both, Cluster map and HUD map Off, the HUD's
@@ -289,7 +290,7 @@ async function main() {
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster map layout: Native', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster map layout: Upstream small map', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
@@ -317,7 +318,7 @@ async function main() {
         ['LT_DropDownMenu_1Row_2Col3070', 'LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
         'where the map shows: a drop-down of four; the cluster map\'s layout: a drop-down of three; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
-    assert.deepStrictEqual(components['31'].rows.map((r) => r.ItemText.value), ['Native', 'Fullscreen with dials', 'Centred small map']);
+    assert.deepStrictEqual(components['31'].rows.map((r) => r.ItemText.value), ['Upstream small map', 'Fullscreen with dials', 'Windowed map']);
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -558,18 +559,26 @@ async function main() {
         /* the cluster map's layout: the map slot by default; a pick shows
          * once the render's status says the map is in it, patchd saves it */
         const full = byName.wocFullscreen;
+        /* the drop-down's rows: a layout whose pick restarts CarPlay from the one shown says so */
+        const layouts = () => [0, 1, 2].map((row) => full.cells[`${row}:ItemText`]);
+        const RESTARTS = ' (restarts CarPlay)';
+        const fromUpstream = ['Upstream small map', `Fullscreen with dials${RESTARTS}`, `Windowed map${RESTARTS}`];
+        const fromWide = [`Upstream small map${RESTARTS}`, 'Fullscreen with dials', 'Windowed map'];
         await until('offered', () => full.enabled === true);
-        assert.strictEqual(full.shown(), 'Cluster map layout: Native', 'the map slot by default');
+        assert.strictEqual(full.shown(), 'Cluster map layout: Upstream small map', 'the map slot by default');
+        assert.deepStrictEqual(layouts(), fromUpstream, 'from Upstream small map either other layout restarts CarPlay');
         render.received.length = 0;
         await sleep(450);
         full.pick(1);
         await until('under the dial faces', () => render.fullscreen === 1 && full.shown() === 'Cluster map layout: Fullscreen with dials');
+        assert.deepStrictEqual(layouts(), fromWide, 'from Fullscreen with dials only Upstream small map restarts CarPlay');
         assert.deepStrictEqual(render.received, [{ cmd: 'fullscreen', on: '1' }], 'one command to the render');
         await until('saved', () => patch.received.some((m) => m.cmd === 'fullscreen' && m.on === 1) && patch.map.fullscreen === 1);
         await sleep(450);
         full.pick(2);
-        await until('the centred small map', () => render.fullscreen === 2 && full.shown() === 'Cluster map layout: Centred small map' &&
+        await until('the windowed map', () => render.fullscreen === 2 && full.shown() === 'Cluster map layout: Windowed map' &&
             patch.map.fullscreen === 2);
+        assert.deepStrictEqual(layouts(), fromWide, 'from Windowed map too: Fullscreen with dials is a pick without a restart');
         await sleep(450);
         render.received.length = 0;
         full.pick(2);
@@ -577,11 +586,14 @@ async function main() {
         assert.deepStrictEqual(render.received, [], 'the layout shown picked again: nothing sent');
         await sleep(450);
         full.pick(0);
-        await until('in its slot again', () => render.fullscreen === 0 && full.shown() === 'Cluster map layout: Native' && patch.map.fullscreen === 0);
+        await until('in its slot again', () => render.fullscreen === 0 && full.shown() === 'Cluster map layout: Upstream small map' &&
+            patch.map.fullscreen === 0);
+        assert.deepStrictEqual(layouts(), fromUpstream, 'the notes follow the layout shown');
         render.fullscreen = null;   /* a render without the setting */
         render.announce(render.state, render.reason);
-        await until('a render without it: greyed, \u2014 in place of Native',
+        await until('a render without it: greyed, \u2014 in place of Upstream small map',
             () => full.enabled === false && full.shown() === 'Cluster map layout: \u2014');
+        assert.deepStrictEqual(layouts(), ['\u2014', 'Fullscreen with dials', 'Windowed map'], 'no note while the layout is not known');
         render.received.length = 0;
         await sleep(450);
         full.pick(1);
@@ -590,7 +602,8 @@ async function main() {
         await until('a greyed layout picked: \u2014 again', () => full.shown() === 'Cluster map layout: \u2014');
         render.fullscreen = 0;
         render.announce(render.state, render.reason);
-        await until('the layout offered again', () => full.enabled === true && full.shown() === 'Cluster map layout: Native');
+        await until('the layout offered again', () => full.enabled === true && full.shown() === 'Cluster map layout: Upstream small map');
+        assert.deepStrictEqual(layouts(), fromUpstream);
         await sleep(450);
         render.hudState = 'disabled';
         render.announce(render.state, render.reason);

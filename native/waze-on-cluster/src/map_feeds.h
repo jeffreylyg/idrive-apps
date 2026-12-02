@@ -36,7 +36,7 @@
  * map in its slot; 1 the cluster's feed on the renderer's whole-cluster
  * `panel` target (1920x720, over the gauges) instead of `map`, the map
  * under the dial faces and the KOMBI's own gauges seen through the holes
- * of fullscreen_holes; 2 the centred small map: the feed in the map slot
+ * of fullscreen_holes; 2 the windowed map: the feed in the map slot
  * again, under the KOMBI's gauges, showing the whole of the phone's
  * whole-cluster picture scaled to the slot (FeedConfig::wide_whole, the HUD
  * too). While `panel` shows, the KOMBI takes its own right-side widget

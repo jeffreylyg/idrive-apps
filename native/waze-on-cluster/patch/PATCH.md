@@ -184,7 +184,7 @@ value to one shared OTHER table value, with slot 7 holding that OTHER value
 read from the table itself.
 
 In this fork the app applies IC_HIGH, as upstream. While the cluster map is
-fullscreen (1 over the whole cluster or 2 the centred small map alike: both
+fullscreen (1 over the whole cluster or 2 the windowed map alike: both
 show the phone's whole-cluster picture, so a change between the two
 restarts nothing), `patchd` gives it `--res 1632x720 --safe 840x570+396+40`, the
 geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on a

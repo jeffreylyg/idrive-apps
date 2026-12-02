@@ -1,0 +1,919 @@
+{
+  "id": "jeffreylyg_cockpit",
+  "title": "Cockpit widgets",
+  "description": "Draws a digital speed readout, a turn card, an arrival-time capsule and a right-side card (media, trip, tyres) over the cluster map of Maps on cluster. Follows its Cluster map layout: every widget with Fullscreen with dials, the turn card and arrival time with Windowed map. From Cockpit+.",
+  "autostart": true,
+  "license": "GPL-3.0-only",
+  "vendor": "jeffreylyg/idrive-apps, from Cockpit+ by Hyperionism",
+  "vendorFiles": {
+    "cluster_render_client.js": "apps/redline/cluster_render_client.js",
+    "redline_hud_nav.js": "apps/redline/hud-nav.js",
+    "redline_nav.js": "apps/redline/nav.js"
+  },
+  "bundleNotices": [
+    "Cockpit widgets (jeffreylyg_cockpit) - GNU General Public License v3.0 only (GPL-3.0-only, see LICENSE).",
+    "This is the app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, id7_cockpit_plus 0.9.15, GPL-3.0-only),",
+    "itself built upon chyiz/idrive7-cluster-plus (GPL-3.0), changed for github.com/jeffreylyg/idrive-apps:",
+    "it draws over the map waze-on-cluster shows and follows its layout instead of hosting the map; it sends no",
+    "diagnostic (UDS) request; it draws on the cluster only and only the speed readout, the turn card, the",
+    "arrival-time capsule and the right-side card. The source, with every change in its history, is in that repository",
+    "under apps/jeffreylyg_cockpit.",
+    "",
+    "Bundled runtime dependencies retain their upstream licenses:",
+    "- kit/*, redline_hud_nav.js, redline_nav.js: MIT License (cauliflowermossgrape/idrive7-apps)",
+    "- cluster_render_client.js: MPL-2.0, Copyright (C) 2026 Robert Nisipeanu",
+    "- jpeg_decoder.js (jpeg-js 0.4.4): Apache-2.0 / BSD-3-Clause",
+    "- kit/fonts/{bold,gear,label,light,num}.json: Ubuntu Font Licence 1.0 (LICENSE-UbuntuFont.txt)",
+    "- latin_auto.pack, kit/fonts/cjk.json & cjk_gothic.pack: Noto Sans & Noto Sans CJK (SC/JP/TC/KR), SIL Open Font License 1.1 (LICENSE-NotoSansCJK.txt)"
+  ],
+  "repoTitle": "GitHub Repository",
+  "repoLink": "github.com/jeffreylyg/idrive-apps",
+  "loggingId": "CKPW",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs",
+      "statusBattery2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "g-force, fuel injection rate and alternate engine oil temp",
+      "statusInjectionVolume": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "BMW display unit configuration and plug-in charging time/current prognosis",
+      "statusNewCurrentUnitsStatusExt": "rs",
+      "chargingStatus2": "rs",
+      "displayChargingCurrentLimit2": "rs",
+      "lastStateCallCharging": "s"
+    },
+    "de.bmw.infotainment.vehicle.Charging": {
+      "_optional": "plug-in charging cable state, target SoC, and charging session status",
+      "statusChargingCable": "rs",
+      "displayChargingStatus": "s",
+      "lastStateCallCharging": "s"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs",
+      "highVoltageStorageInfoToExternal": "s",
+      "statusVehicleMass": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
+      "_optional": "PHEV high-voltage battery temperature, charge state, operating mode, and real-time eDRIVE / regen needle %",
+      "statusBatteryTemperature": "rs",
+      "statusPowerRelativHybrid": "rs",
+      "statusChargeOfBatteryHybrid": "rs",
+      "statusOperatingModeHybrid": "rs"
+    },
+    "de.bmw.infotainment.lsc.LSCDataSink": {
+      "_optional": "PHEV high-voltage battery pack voltage",
+      "statusHighVoltageStorage": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "pause UDS polling when car is locked & asleep",
+      "VehicleCondition": "s"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_optional": "read BMW navigation route state, turns, lanes, ETA & intersection state for Cluster + HUD navigation",
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "guidingProvider": "rs",
+      "conclusiveDart": "rs",
+      "currentLaneGuiding": "rs",
+      "nextIntersection": "rs",
+      "finalDestinationInfo": "rs",
+      "nextDestinationInfo": "rs"
+    },
+    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
+      "_optional": "read turn-by-turn maneuvers for HUD navigation re-rendering",
+      "_instances": "Main_Instance",
+      "_methods": [
+        "queryContent"
+      ]
+    },
+    "de.bmw.infotainment.navigation.guiding.GuidanceRenderedContent": {
+      "_optional": "first-party HUD intersection mini-map / 3D junction view state (HIGH_GUIDING / JUNCTION_VIEW / CITY_HIGHWAY_MAP)",
+      "_instances": "Main_Instance",
+      "registeredViews": "rs",
+      "_methods": [
+        "getViewConfig",
+        "getViewContent"
+      ],
+      "_broadcasts": [
+        "viewContentChanged"
+      ]
+    },
+    "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
+      "_optional": "detect CarPlay / Baidu / Android Auto lane guidance & arrival waypoints",
+      "_instances": "Main_Instance",
+      "currentLaneGuiding": "rs",
+      "waypoints": "rs"
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "_optional": "detect active Apple Maps / CarPlay route guidance",
+      "_instances": "CarPlayManagerInst1",
+      "projectedGuidanceActive": "rs"
+    },
+    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
+      "_optional": "detect active Google Maps / Android Auto route guidance",
+      "_instances": "AndroidAutoProjectedManagerInst1",
+      "projectedGuidanceActive": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "current gear 1-8 in D and selector stage (P/R/N/D)",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "_optional": "ZF8 transmission oil temperature and xDrive front/rear torque split",
+      "basicDataSet": "s"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "ExteriorTemperature": "s",
+      "UnitBN2020": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "trip consumption, fuel & electric range, BC selection, local clock, and electrical power distribution",
+      "statusRangeTankStatus": "rs",
+      "displayRangeElectricVehicle": "rs",
+      "statusBordcomputerAverage": "rs",
+      "statusBordcomputerTravelData": "rs",
+      "statusBordcomputerElectricData": "rs",
+      "statusKombiSelection": "rs",
+      "statusDisplayElectricalPowerDistribution": "rs",
+      "statusShowTimeDate": "rs",
+      "timeDateUTC": "rs"
+    },
+    "com.harman.infotainment.systeminfrastructure.autotime.autotime.AutoTime": {
+      "_optional": "head-unit local clock and timezone offset for charging finish time",
+      "_instances": "Inst1",
+      "current": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "_optional": "active CID HMI timezone enum fallback for charging finish time",
+      "_instances": "HMI_CID",
+      "currentTimeZone": "rs"
+    },
+    "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
+      "_optional": "active media title, artist, playback position, and JPEG/PNG album art across CarPlay/Bluetooth/USB/Radio",
+      "_instances": "HMI_CID",
+      "playerMetadata": "rs",
+      "mainMenuMetadata": "rs",
+      "trackProgress": "rs",
+      "coverArt": "rs"
+    },
+    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
+      "_optional": "CarPlay media play/pause state and metadata fallback",
+      "_instances": "CarPlayMedia",
+      "currentItemMetadata": "rs",
+      "currentItemTime": "rs",
+      "playerState": "rs"
+    },
+    "de.bmw.body.Light": {
+      "_optional": "left steering-column stalk BC button click detection",
+      "IndicatorSteeringColumn": "s",
+      "IndicatorSteeringColumnComplete": "s",
+      "StatusFunctionsIndicators": "s"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "_optional": "tire pressures, temperatures and targets for smart alerts",
+      "statusTyreTemperature": "rs",
+      "statusTyrePressure": "rs",
+      "statusTargetTyrePressure": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Cockpit widgets",
+      "settings": false,
+      "repoLink": false,
+      "items": [
+        [
+          "tworow",
+          "STATUS_SUMMARY",
+          "Widget status"
+        ],
+        [
+          "tworow",
+          "TAB_NAV",
+          "Turn card, arrival time and speed"
+        ],
+        [
+          "tworow",
+          "TAB_CLUSTER",
+          "Right-side card"
+        ],
+        [
+          "tworow",
+          "TAB_GENERAL",
+          "General"
+        ],
+        [
+          "button",
+          "BTN_DIAG",
+          "Live data"
+        ]
+      ]
+    },
+    {
+      "name": "GENERAL",
+      "kind": "menu",
+      "title": "General",
+      "repoLink": true,
+      "settings": [
+        "enabled",
+        "vehicle",
+        "unitSystem",
+        [
+          "button",
+          "BTN_UNITS_MENU",
+          "Fine-tune units..."
+        ],
+        "demo"
+      ]
+    },
+    {
+      "name": "UNITS",
+      "kind": "menu",
+      "title": "Units",
+      "repoLink": false,
+      "settings": [
+        "tempUnit",
+        "fuelEffUnit",
+        "evEffUnit",
+        "pressUnit"
+      ]
+    },
+    {
+      "name": "ALERTS",
+      "kind": "menu",
+      "title": "Smart Alert Previews",
+      "repoLink": false,
+      "items": [
+        [
+          "tworow",
+          "ALERT_PREVIEW_STATUS",
+          "Active Alert Preview"
+        ],
+        [
+          "button",
+          "ALERT_TPMS_LOW",
+          "TPMS Low Pressure (Amber)"
+        ],
+        [
+          "button",
+          "ALERT_TPMS_CRIT",
+          "TPMS Critical Flat (Red)"
+        ],
+        [
+          "button",
+          "ALERT_TPMS_HOT",
+          "TPMS Hot Tire (Amber)"
+        ],
+        [
+          "button",
+          "ALERT_GBX_WARN",
+          "Gearbox Hot (Amber)"
+        ],
+        [
+          "button",
+          "ALERT_GBX_CRIT",
+          "Gearbox Critical (Red)"
+        ],
+        [
+          "button",
+          "ALERT_12V_SOC",
+          "12V Battery Low % (Amber)"
+        ],
+        [
+          "button",
+          "ALERT_CLEAR",
+          "Clear Active Preview"
+        ]
+      ]
+    },
+    {
+      "name": "CLUSTER",
+      "kind": "menu",
+      "title": "Right-side card",
+      "repoLink": false,
+      "settings": [
+        "widgetMedia",
+        "widgetTrip",
+        "widgetTpms",
+        [
+          "checkbox",
+          "WIDGET_CHARGING",
+          "Right widget: Charging finish time (auto)"
+        ],
+        "smartAlerts",
+        [
+          "button",
+          "BTN_ALERTS_MENU",
+          "Preview smart alerts..."
+        ]
+      ]
+    },
+    {
+      "name": "COCKPIT_NAV",
+      "kind": "menu",
+      "title": "Turn card, arrival time and speed",
+      "repoLink": false,
+      "settings": [
+        "clusterTurnCard",
+        "turnCardTriggerM",
+        "turnCardPlate",
+        "clusterEtaPill",
+        "etaPillPlate",
+        "clusterSpeedOverlay",
+        "speedPlate",
+        [
+          "button",
+          "BTN_NAV_TO_POS",
+          "Adjust widget positions (free X/Y)..."
+        ]
+      ]
+    },
+    {
+      "name": "LAYOUT_POS",
+      "kind": "menu",
+      "title": "Widget Position Studio",
+      "repoLink": false,
+      "settings": [
+        "posTarget",
+        "posStep",
+        [
+          "tworow",
+          "POS_STATUS",
+          "Selected Widget Position"
+        ],
+        [
+          "button",
+          "BTN_POS_LEFT",
+          "Move Left (-X)"
+        ],
+        [
+          "button",
+          "BTN_POS_RIGHT",
+          "Move Right (+X)"
+        ],
+        [
+          "button",
+          "BTN_POS_UP",
+          "Move Up (-Y)"
+        ],
+        [
+          "button",
+          "BTN_POS_DOWN",
+          "Move Down (+Y)"
+        ],
+        [
+          "button",
+          "BTN_POS_RESET_ONE",
+          "Reset Selected Widget (0, 0)"
+        ],
+        [
+          "button",
+          "BTN_POS_RESET_ALL",
+          "Reset All Widget Positions"
+        ]
+      ]
+    },
+    {
+      "name": "DIAG",
+      "kind": "menu",
+      "title": "Live data",
+      "repoLink": false,
+      "items": [
+        [
+          "tworow",
+          "DIAG_RENDER",
+          "Cluster Renderer"
+        ],
+        [
+          "tworow",
+          "DIAG_NAV",
+          "Navigation (Turn Card & Arrival Time)"
+        ],
+        [
+          "tworow",
+          "DIAG_MEDIA",
+          "Right Widget (Media & BC Button)"
+        ],
+        [
+          "tworow",
+          "DIAG_CHARGING",
+          "Plug-In Charging & Finish Prognosis"
+        ],
+        [
+          "tworow",
+          "DIAG_POWERTRAIN",
+          "Powertrain & Instant Efficiency"
+        ],
+        [
+          "tworow",
+          "DIAG_BATTERY",
+          "HV Battery (Charge / Temp)"
+        ],
+        [
+          "tworow",
+          "DIAG_TEMPS",
+          "Temperatures, 12V & Alerts"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "enabled",
+      "label": "Draw the cluster widgets",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "widgetMedia",
+      "label": "Right widget: Media playback",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "widgetTrip",
+      "label": "Right widget: Trip & powertrain",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "widgetTpms",
+      "label": "Right widget: Tire pressure & alerts",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "smartAlerts",
+      "label": "Smart anomaly alerts (TPMS / 12V / Gearbox)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "unitSystem",
+      "label": "Units system",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto (follow car)"
+        ],
+        [
+          "us",
+          "US (mph, MPG, mi/kWh, degF, psi)"
+        ],
+        [
+          "metric",
+          "Metric (km/h, L/100km, kWh/100km, degC, bar)"
+        ],
+        [
+          "uk",
+          "UK (mph, MPG UK, mi/kWh, degC, psi)"
+        ]
+      ]
+    },
+    {
+      "key": "tempUnit",
+      "label": "Temperature unit",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "F",
+          "Fahrenheit"
+        ],
+        [
+          "C",
+          "Celsius"
+        ]
+      ]
+    },
+    {
+      "key": "evEffUnit",
+      "label": "Electric efficiency unit",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "mi_kwh",
+          "mi/kWh"
+        ],
+        [
+          "kwh_100km",
+          "kWh/100km"
+        ],
+        [
+          "wh_mi",
+          "Wh/mi"
+        ]
+      ]
+    },
+    {
+      "key": "fuelEffUnit",
+      "label": "Fuel efficiency unit",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "mpg_us",
+          "MPG (US)"
+        ],
+        [
+          "mpg_uk",
+          "MPG (UK)"
+        ],
+        [
+          "l_100km",
+          "L/100km"
+        ],
+        [
+          "km_l",
+          "km/L"
+        ]
+      ]
+    },
+    {
+      "key": "pressUnit",
+      "label": "Boost & pressure unit",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "psi",
+          "psi"
+        ],
+        [
+          "bar",
+          "bar"
+        ]
+      ]
+    },
+    {
+      "key": "vehicle",
+      "label": "Vehicle type",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto (detect PHEV / ICE)"
+        ],
+        [
+          "phev",
+          "Plug-in Hybrid (530e / 330e / 45e)"
+        ],
+        [
+          "ice",
+          "Petrol / Diesel (ICE)"
+        ]
+      ]
+    },
+    {
+      "key": "clusterTurnCard",
+      "label": "Turn card",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "turnCardTriggerM",
+      "label": "Turn card trigger distance",
+      "type": "choice",
+      "default": "350",
+      "options": [
+        [
+          "200",
+          "200 m before turn"
+        ],
+        [
+          "350",
+          "350 m before turn (default)"
+        ],
+        [
+          "500",
+          "500 m before turn"
+        ],
+        [
+          "800",
+          "800 m before turn"
+        ],
+        [
+          "always",
+          "Always show while routing"
+        ]
+      ]
+    },
+    {
+      "key": "turnCardPlate",
+      "label": "Turn card background",
+      "type": "choice",
+      "default": "glass",
+      "options": [
+        [
+          "glass",
+          "Translucent glass"
+        ],
+        [
+          "none",
+          "Frameless (no background)"
+        ]
+      ]
+    },
+    {
+      "key": "clusterEtaPill",
+      "label": "Arrival-time capsule",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "etaPillPlate",
+      "label": "ETA capsule background",
+      "type": "choice",
+      "default": "glass",
+      "options": [
+        [
+          "glass",
+          "Translucent glass"
+        ],
+        [
+          "none",
+          "Frameless (no background)"
+        ]
+      ]
+    },
+    {
+      "key": "clusterSpeedOverlay",
+      "label": "Digital speed readout",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "On (with Fullscreen with dials)"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "speedPlate",
+      "label": "Speed readout background",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        [
+          "glass",
+          "Translucent glass"
+        ],
+        [
+          "none",
+          "Frameless (no background)"
+        ]
+      ]
+    },
+    {
+      "key": "turnCardNudgeX",
+      "label": "Turn card X offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -160,
+        -120,
+        -60,
+        -20,
+        0,
+        20,
+        60
+      ]
+    },
+    {
+      "key": "turnCardNudgeY",
+      "label": "Turn card Y offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -18,
+        -10,
+        0,
+        10,
+        20,
+        40,
+        80,
+        120
+      ]
+    },
+    {
+      "key": "etaPillNudgeX",
+      "label": "ETA capsule X offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -160,
+        -80,
+        -30,
+        0,
+        30,
+        60
+      ]
+    },
+    {
+      "key": "etaPillNudgeY",
+      "label": "ETA capsule Y offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -60,
+        -40,
+        -20,
+        0,
+        20,
+        40
+      ]
+    },
+    {
+      "key": "speedOverlayNudgeX",
+      "label": "Speed readout X offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -80,
+        -40,
+        -20,
+        -8,
+        0,
+        8,
+        20,
+        40,
+        80
+      ]
+    },
+    {
+      "key": "speedOverlayNudgeY",
+      "label": "Speed readout Y offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -60,
+        -30,
+        -15,
+        -5,
+        0,
+        5,
+        15,
+        30,
+        60
+      ]
+    },
+    {
+      "key": "posTarget",
+      "label": "Widget to adjust",
+      "type": "choice",
+      "default": "turn_card",
+      "options": [
+        [
+          "turn_card",
+          "Turn card"
+        ],
+        [
+          "eta_pill",
+          "Arrival-time capsule"
+        ],
+        [
+          "speed_overlay",
+          "Digital speed readout"
+        ]
+      ]
+    },
+    {
+      "key": "posStep",
+      "label": "Move step size",
+      "type": "choice",
+      "default": "10",
+      "options": [
+        [
+          "2",
+          "Fine 2 px"
+        ],
+        [
+          "10",
+          "Standard 10 px (default)"
+        ],
+        [
+          "30",
+          "Fast 30 px"
+        ]
+      ]
+    },
+    {
+      "key": "demo",
+      "label": "Demo data (for a look at the widgets)",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "phev",
+          "Demo PHEV (530e)"
+        ],
+        [
+          "charging",
+          "Demo PHEV Charging"
+        ],
+        [
+          "ice",
+          "Demo ICE (B48 / B58)"
+        ]
+      ]
+    }
+  ],
+  "config": {
+    "scaling": {
+      "rpm": {
+        "factor": 0.25,
+        "offset": 0,
+        "invalid": 65535
+      },
+      "speed": {
+        "factor": 0.015625,
+        "offset": 0,
+        "invalid": 65535
+      },
+      "accel": {
+        "factor": 0.002,
+        "offset": -65,
+        "invalid": 65535
+      },
+      "temp": {
+        "factor": 1,
+        "offset": -48,
+        "invalid": 255
+      },
+      "boost": {
+        "factor": 0.01,
+        "offset": 0,
+        "invalid": 255
+      },
+      "batteryTemp": {
+        "factor": 1,
+        "offset": -50,
+        "invalid": 255
+      },
+      "ambient": {
+        "factor": 0.5,
+        "offset": -40,
+        "invalid": 255
+      },
+      "cabin": {
+        "factor": 0.5,
+        "offset": -40,
+        "invalid": 255
+      },
+      "pedal": {
+        "factor": 0.025,
+        "offset": 0,
+        "invalid": 65535
+      },
+      "torque": {
+        "factor": 0.5,
+        "offset": -1023.5,
+        "invalidFrom": 4095
+      }
+    }
+  }
+}

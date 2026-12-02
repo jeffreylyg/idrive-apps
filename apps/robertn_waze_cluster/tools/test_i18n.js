@@ -89,7 +89,8 @@ const untranslated = [];
 /* Words translated only into the languages listed: this fork's own
  * settings, in English and Simplified Chinese; elsewhere t() shows the
  * English word. */
-const ONLY_IN = { 'Cluster map layout': ['zh-CN'], Native: ['zh-CN'], 'Fullscreen with dials': ['zh-CN'], 'Centred small map': ['zh-CN'] };
+const ONLY_IN = { 'Cluster map layout': ['zh-CN'], 'Upstream small map': ['zh-CN'], 'Fullscreen with dials': ['zh-CN'], 'Windowed map': ['zh-CN'],
+    '{0} (restarts CarPlay)': ['zh-CN'] };
 Object.keys(ONLY_IN).forEach((k) => {
     ok(used.has(k), `"${k}": a word the app shows`);
     ONLY_IN[k].forEach((code) => ok(all.some((l) => l.code === code && Object.prototype.hasOwnProperty.call(l.words, k)),

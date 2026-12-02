@@ -8,12 +8,13 @@
  * The main page, one LT_State_Wide list in four sections, each under a
  * header row: General, HUD, CarPlay, Android Auto, then the restart's two
  * rows. General: Show on (a drop-down of Cluster, HUD, both and Off), Cluster
- * map layout (a drop-down of Native, the map slot as upstream; Fullscreen
- * with dials, the map over the whole cluster under the dial faces; Centred
- * small map, the map slot again showing the phone's whole-cluster picture
- * scaled to it, BMW's right-side widget kept; greyed while the map is off
- * the cluster or the render is an older one, and showing the layout the
- * render says the map is in), the Own
+ * map layout (a drop-down of Upstream small map, the map slot as upstream;
+ * Fullscreen with dials, the map over the whole cluster under the dial
+ * faces; Windowed map, the map slot again showing the phone's whole-cluster
+ * picture scaled to it, BMW's right-side widget kept; a layout whose pick
+ * restarts CarPlay says so; greyed while the map is off the cluster or the
+ * render is an older one, and showing the layout the render says the map
+ * is in), the Own
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
@@ -74,7 +75,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLSCREEN_MODES } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLSCREEN_MODES, layoutRestartsCarPlay } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 
@@ -613,11 +614,16 @@ class WazeClusterApp extends OnlineApp {
         this._writeCell(SHOW_ON_NAME, 'SelectedItem', Math.max(shownOn, 0), 'UInt');
         this._setEnabled(SHOW_ON_NAME, c.canChooseShownOn());
         /* the map's layout: the one the render says, '—' in place of the
-         * first until it has */
+         * first until it has. A layout whose pick restarts CarPlay from the
+         * one shown says so (layoutRestartsCarPlay); the one shown never
+         * does. */
         const layout = c.fullscreenMode();
         this._writeCell(FULLSCREEN_NAME, 'HeaderText', t('Cluster map layout'), 'Text');
-        [t('Native'), t('Fullscreen with dials'), t('Centred small map')].forEach((text, row) =>
-            this._writeCell(FULLSCREEN_NAME, 'ItemText', row === 0 && layout === null ? '—' : text, 'Text', row));
+        [t('Upstream small map'), t('Fullscreen with dials'), t('Windowed map')].forEach((text, row) => {
+            const item = layout === null ? (row === 0 ? '—' : text)
+                : layoutRestartsCarPlay(FULLSCREEN_MODES[row], layout) ? t('{0} (restarts CarPlay)', text) : text;
+            this._writeCell(FULLSCREEN_NAME, 'ItemText', item, 'Text', row);
+        });
         this._writeCell(FULLSCREEN_NAME, 'SelectedItem', layout === null ? 0 : layout, 'UInt');
         this._setEnabled(FULLSCREEN_NAME, c.canChooseFullscreen());
         const profiles = this._profiles;

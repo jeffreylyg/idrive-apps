@@ -197,7 +197,7 @@ cluster): the phone lays its map out for that width, and those pictures are
 decoded at their own size (`wide_size`). With `fullscreen = 1` they are
 shown 1:1, centred, inside the KOMBI4 bezel's outline (`fullscreen_holes =
 kombi4`), so a fullscreen frame costs up to about 2.25 times the upload of
-the slot's. With `fullscreen = 2`, the centred small map, the whole picture
+the slot's. With `fullscreen = 2`, the windowed map, the whole picture
 is scaled on the head unit to the map slot (two thirds), under the
 cluster's own gauges: the upload of the slot's frame, and the cluster's
 right-side widget, which it takes off the screen while the whole-cluster

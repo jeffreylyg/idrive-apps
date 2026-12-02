@@ -75,7 +75,7 @@
  *   effect on the panel, shown and hidden with the map's layer, none in the
  *   map slot; a 1632x720 picture (the geometry patchd asks for while
  *   fullscreen) 1:1 at 144,0, masked by the kombi4 outline over that quad;
- *   the centred small map (fullscreen 2) and back: the map in its slot
+ *   the windowed map (fullscreen 2) and back: the map in its slot
  *   as 1088x480 frames of the whole picture scaled, nothing on the panel;
  *   1 again on the panel under its mask; 3 ignored; 0 from 2 the picture's
  *   wide_crop cut out 1:1; 2 with 1088x480 pictures the map's frame as it
@@ -1870,7 +1870,7 @@ static void wide_map()
            kquad.size() == (size_t)816 * 360 && kquad[0] == 255 && kquad[180 * 816 + 408] == 0 &&
            n.drawing("panel", n1, &with) && with);
 
-    /* The centred small map (fullscreen 2) and back: the map in its slot
+    /* The windowed map (fullscreen 2) and back: the map in its slot
      * again, under the cluster's own gauges, as 1088x480 frames of the whole
      * 1632x720 picture scaled down; nothing on the panel (the cluster takes
      * its right-side widget off the screen while the panel shows), the
@@ -2000,7 +2000,7 @@ static void wide_map()
     ok("wide, hosted with hosted_vpp_scale: no part asked of the decoder, the host's part of the wide_crop cut out",
        r.st().state == "showing" && r.st().hosted && !r.feed->part().set() && r.feed->scaled_frames() > 0 &&
            r.drawing("panel", part_of(w1, 1920, 720, 416 + 264, 136 + 40, 560, 400), &with) && with);
-    /* the centred small map hosted: the whole 1632x720 picture is the map,
+    /* the windowed map hosted: the whole 1632x720 picture is the map,
      * so the host's 560x400 at 264,40 of the map is its 840x600 at 396,60,
      * scaled to the host's rect */
     std::vector<uint8_t> hn((size_t)1632 * 1080);

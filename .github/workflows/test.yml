@@ -158,6 +158,8 @@ jobs:
       - run: node apps/robertn_waze_cluster/tools/test_page.js
       - run: node apps/robertn_waze_cluster/tools/test_profiles.js
       - run: node apps/robertn_waze_cluster/tools/test_i18n.js
+      - run: node apps/jeffreylyg_cockpit/test/cockpit_plus_tests.js
+      - run: node apps/jeffreylyg_cockpit/test/fork_tests.js
 
   waze-on-cluster-x86:
     needs: changes

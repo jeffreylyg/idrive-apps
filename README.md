@@ -45,6 +45,7 @@ and temperatures, is a separate app.)*
 | [`native/cluster-render`](native/cluster-render) | the cluster renderer: one service that draws every app's layers on the instrument cluster and the HUD, on iDrive 7 and iDrive 8 |
 | [`native/waze-on-cluster`](native/waze-on-cluster) | the CarPlay map (Waze, Apple Maps or Google Maps), or Android Auto's, on the instrument cluster, drawn through cluster-render |
 | [`apps/robertn_waze_cluster`](apps/robertn_waze_cluster) | the iDrive app for it: where the map shows, the patches' status and buttons, Logs |
+| [`apps/jeffreylyg_cockpit`](apps/jeffreylyg_cockpit) | this fork's Cockpit widgets: a speed readout, a turn card, the arrival time and a right-side card over the cluster map, from Cockpit+ (GPL-3.0-only) |
 | [`release`](release) | builds and publishes the Store catalog |
 | `tools` | `oap_pack.js`, `oap_link.js`: pack the app |
 
@@ -63,6 +64,8 @@ make -C native/waze-on-cluster test test-x86 target
 node apps/robertn_waze_cluster/tools/test_control.js
 node apps/robertn_waze_cluster/tools/test_page.js
 node apps/robertn_waze_cluster/tools/test_i18n.js
+node apps/jeffreylyg_cockpit/test/cockpit_plus_tests.js
+node apps/jeffreylyg_cockpit/test/fork_tests.js
 node release/test/release_test.js
 node release/release.js check                         # reproducible artifacts
 ```
@@ -80,3 +83,6 @@ MPL-2.0 ([`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt)). Third-party files
 keep their own licenses: the RAMSES and vsomeip interfaces in cluster-render
 (MPL-2.0), the Intel Media SDK headers in waze-on-cluster (MIT), Project
 Nayuki's QR code generator in robertn_waze_cluster (MIT).
+[`apps/jeffreylyg_cockpit`](apps/jeffreylyg_cockpit) is Cockpit+'s app and stays GPL-3.0-only, with the
+idrive7-apps kit (MIT), jpeg-js (Apache-2.0 / BSD-3-Clause) and the Ubuntu and
+Noto fonts (UFL 1.0, OFL 1.1) it carries; its README lists them.
