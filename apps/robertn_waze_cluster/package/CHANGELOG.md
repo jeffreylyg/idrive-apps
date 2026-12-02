@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.20.2
+
 The layouts of Cluster map layout have new names, and the drop-down says
 when a pick restarts CarPlay. **Upstream small map** (was Native) is the
 central map area as upstream has it; **Fullscreen with dials** keeps its

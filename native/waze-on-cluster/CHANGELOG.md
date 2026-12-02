@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.25.2
+
 The windowed map (`fullscreen = 2`; the app's Windowed map, until now its
 Centred small map) keeps the cluster's own right-side widget, the one the
 BC button pages. While the whole-cluster panel shows, the KOMBI takes that

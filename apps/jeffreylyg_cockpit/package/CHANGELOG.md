@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0
+
 First release. The cluster widgets this fork lacked, from Cockpit+
 (github.com/Hyperionism/idrive7-cockpit-plus, GPL-3.0-only): a digital
 speed readout, a turn card, an arrival-time capsule and a right-side card
@@ -22,3 +24,4 @@ writes no file for other apps, so every value comes from the head unit's
 own services; it draws on the cluster only, never on the HUD; made-up demo
 values show only when Demo data is chosen. Its menus are in Simplified
 Chinese. Requires cluster-render and the next waze-on-cluster.
+
