@@ -75,9 +75,12 @@
  *   effect on the panel, shown and hidden with the map's layer, none in the
  *   map slot; a 1632x720 picture (the geometry patchd asks for while
  *   fullscreen) 1:1 at 144,0, masked by the kombi4 outline over that quad;
- *   the centred look (fullscreen 2) and back: the same map layer and the
- *   same mask asset, only its pixels another; 3 ignored; the map slot again
- *   from it; 2 from the start with the centred look's holes;
+ *   the centred small map (fullscreen 2) and back: the map in its slot
+ *   as 1088x480 frames of the whole picture scaled, nothing on the panel;
+ *   1 again on the panel under its mask; 3 ignored; 0 from 2 the picture's
+ *   wide_crop cut out 1:1; 2 with 1088x480 pictures the map's frame as it
+ *   is; 2 from the start, and beside the HUD, which shows the whole picture
+ *   scaled too;
  * - hosted by another app's scene (hosting): the map in its scene at the
  *   host's rect with the host's part of the picture, its own slot released;
  *   hidden by the host, no layer and nothing sent; shown again; the host
@@ -1867,10 +1870,13 @@ static void wide_map()
            kquad.size() == (size_t)816 * 360 && kquad[0] == 255 && kquad[180 * 816 + 408] == 0 &&
            n.drawing("panel", n1, &with) && with);
 
-    /* The centred look (fullscreen 2) and back: the same map layer and the
-     * phone's pictures as they are, only the mask's pixels another, in the
-     * same asset. */
-    parse_holes("center", &nf.center_holes, &why);
+    /* The centred small map (fullscreen 2) and back: the map in its slot
+     * again, under the cluster's own gauges, as 1088x480 frames of the whole
+     * 1632x720 picture scaled down; nothing on the panel (the cluster takes
+     * its right-side widget off the screen while the panel shows), the
+     * phone's pictures as they are; 1 again: on the panel under its mask;
+     * 0 from 2: the slot kept, the picture's wide_crop cut out 1:1 until
+     * CarPlay restarts. */
     Rig q;
     q.feed.reset();
     q.start();
@@ -1879,55 +1885,85 @@ static void wide_map()
     MapFeeds both(qf, true, false, 10, 1);
     both.set_stream(true, false, Picture::Shown);
     pump(q, both, 2000, &n1, 1632, 720);
-    const auto panel_layers = [&q](const char *kind) {
+    const auto layers_on = [&q](int target, const char *kind) {
         std::vector<const crs::Layer *> out;
         for (const crs::Layer *l : q.svc->compositor().layers())
-            if (l->target() == 1 && std::string(l->kind()) == kind)
+            if (l->target() == target && std::string(l->kind()) == kind)
                 out.push_back(l);
         return out;
     };
-    /* the r8 buffers on the panel: only the one mask */
-    const auto masks = [&q]() {
-        size_t out = 0;
-        if (crs::FakeGraph *pg = q.gpu.graph("panel"))
-            for (const auto &kv : pg->shown.buffers)
-                out += kv.second.f == crs::TexFormat::R8 && kv.second.w == 816 && kv.second.h == 360;
-        return out;
-    };
-    const std::vector<uint8_t> kombi = hole_mask_in(qf.holes, 12, 144, 0, 1632, 720, 816, 360),
-                               centred = hole_mask_in(qf.center_holes, 12, 144, 0, 1632, 720, 816, 360);
-    const auto v1 = panel_layers("video");
-    const uint32_t vid = v1.size() == 1 ? v1[0]->id() : 0;
-    ok("fullscreen 1: the map's own layer under the kombi4 mask, no effect, the status 1",
-       vid && panel_layers("effect").empty() && map_mask(q.gpu, &shader) == kombi && shader && masks() == 1 &&
-           both.status("decode").fullscreen == 1);
+    const std::vector<uint8_t> kombi = hole_mask_in(qf.holes, 12, 144, 0, 1632, 720, 816, 360);
+    ok("fullscreen 1: the map's own layer on the panel under the kombi4 mask, no effect, nothing in the slot, the status 1",
+       layers_on(1, "video").size() == 1 && layers_on(1, "effect").empty() && layers_on(0, "video").empty() &&
+           map_mask(q.gpu, &shader) == kombi && shader && both.status("decode").fullscreen == 1);
     both.set_fullscreen(2);
-    pump(q, both, 1000, &n1, 1632, 720);
-    auto v2 = panel_layers("video");
-    ok("fullscreen 2: the same map layer, the same mask asset written with the center outline, the status 2",
-       v2.size() == 1 && v2[0]->id() == vid && panel_layers("effect").empty() && map_mask(q.gpu, &shader) == centred &&
-           shader && masks() == 1 && both.status("decode").fullscreen == 2 && both.status("decode").state == "showing" &&
-           q.drawing("panel", n1, &with) && with);
+    pump(q, both, 2000, &n1, 1632, 720);
+    const crs::Layer *cm = layer_on(q, 0);
+    const crs::VideoParams *cmv = video_of(cm);
+    ok("fullscreen 2: one layer, in the map slot, 1088x480 frames of the whole 1632x720 picture scaled to it; nothing on "
+       "the panel; the status 2",
+       cm && cmv && cmv->w == 1088 && cmv->h == 480 && cm->params.rect.w == 1088 && cm->params.rect.h == 480 &&
+           cm->params.visible && both.status("decode").fullscreen == 2 && both.status("decode").state == "showing" &&
+           both.status("decode").target == "map" && q.drawing("map", scaled_of(n1, 1632, 720, 1088, 480), &with) && with);
+    std::vector<uint8_t> n2 = n1;
+    for (size_t i = 0; i < n2.size(); i += 7)
+        n2[i] = (uint8_t)(n2[i] + 90);
+    pump(q, both, 1000, &n2, 1632, 720);
+    ok("fullscreen 2: the next picture scaled whole too", q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
     both.set_fullscreen(1);
-    pump(q, both, 1000, &n1, 1632, 720);
-    v2 = panel_layers("video");
-    ok("fullscreen 1 again: the same map layer, the kombi4 mask again",
-       v2.size() == 1 && v2[0]->id() == vid && map_mask(q.gpu, nullptr) == kombi && masks() == 1 &&
-           both.status("decode").fullscreen == 1);
+    pump(q, both, 2000, &n2, 1632, 720);
+    ok("fullscreen 1 again: on the panel under the kombi4 mask with the newest picture, the slot left",
+       layers_on(1, "video").size() == 1 && layers_on(0, "video").empty() && map_mask(q.gpu, nullptr) == kombi &&
+           both.status("decode").fullscreen == 1 && q.drawing("panel", n2, &with) && with);
     both.set_fullscreen(3);
-    pump(q, both, 300, &n1, 1632, 720);
-    ok("fullscreen 3: ignored", both.status("decode").fullscreen == 1 && panel_layers("video").size() == 1);
+    pump(q, both, 300, &n2, 1632, 720);
+    ok("fullscreen 3: ignored", both.status("decode").fullscreen == 1 && layers_on(1, "video").size() == 1);
     both.set_fullscreen(2);
     both.set_fullscreen(0);
-    pump(q, both, 2000, &n1, 1632, 720);
-    bool slot = panel_layers("video").empty() && panel_layers("effect").empty();
+    pump(q, both, 2000, &n2, 1632, 720);
+    bool slot = layers_on(1, "video").empty() && layers_on(1, "effect").empty();
     for (const crs::Layer *l : q.svc->compositor().layers())
         slot = slot && l->target() == 0;
-    ok("fullscreen 0 from 2: in the map slot, nothing on the panel, the status 0",
-       slot && both.status("decode").fullscreen == 0);
-    MapFeeds centre_from_start(nf, true, false, 10, 2);
-    ok("fullscreen 2 from the start: the centred look's holes", centre_from_start.cluster() &&
-       centre_from_start.cluster()->holes() == nf.center_holes && centre_from_start.cluster()->target() == "panel");
+    ok("fullscreen 0 from 2: in the map slot, nothing on the panel, the picture's wide_crop cut out 1:1, the status 0",
+       slot && both.status("decode").fullscreen == 0 &&
+           q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
+    both.set_fullscreen(2);
+    pump(q, both, 1000, &n2, 1632, 720);
+    ok("fullscreen 2 from 0: the same slot, the whole picture scaled again, the status 2",
+       layer_on(q, 0) && both.status("decode").fullscreen == 2 &&
+           q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
+    /* 1088x480 pictures (CarPlay not restarted on the whole cluster's
+     * geometry yet): the slot's own frames, as with 0 */
+    pump(q, both, 1500, &f1, 1088, 480);
+    ok("fullscreen 2, 1088x480 pictures: the map's frame as it is", q.drawing("map", f1, &with) && with &&
+                                                                         both.status("decode").fullscreen == 2);
+
+    /* From the start; and beside the HUD, which shows the whole picture too. */
+    Rig cs(false, 6000, false, true, true);
+    cs.feed.reset();
+    cs.start();
+    FeedConfig cf = nf;
+    cf.socket = cs.path;
+    cf.hud_round_corners = cf.hud_black_background = false;
+    cf.scaled_level_bits = 0;
+    MapFeeds centre(cf, true, true, 10, 2);
+    centre.set_stream(true, false, Picture::Shown);
+    pump(cs, centre, 3000, &n1, 1632, 720);
+    const crs::Layer *chl = nullptr;
+    size_t n_panel = 0, n_map = 0;
+    for (const crs::Layer *l : cs.svc->compositor().layers()) {
+        n_panel += l->target() == 1;
+        n_map += l->target() == 0;
+        if (l->target() == 2)
+            chl = l;
+    }
+    const crs::VideoParams *chv = video_of(chl);
+    ok("fullscreen 2 from the start: the cluster's feed in the map slot with the whole picture scaled, the status 2",
+       centre.cluster() && centre.cluster()->target() == "map" && centre.cluster()->wide_whole() && n_map == 1 &&
+           !n_panel && centre.status("decode").fullscreen == 2 &&
+           cs.drawing("map", scaled_of(n1, 1632, 720, 1088, 480), &with) && with);
+    ok("fullscreen 2, the HUD beside it: the whole picture scaled to the size it is shown at",
+       chl && chv && chv->w < 1088 && cs.drawing("hud", scaled_of(n1, 1632, 720, chv->w, chv->h), &with) && with);
 
     char tmpl[] = "/tmp/woc-wide-XXXXXX";
     const std::string root = mkdtemp(tmpl) ? tmpl : "/nonexistent";
@@ -1964,6 +2000,18 @@ static void wide_map()
     ok("wide, hosted with hosted_vpp_scale: no part asked of the decoder, the host's part of the wide_crop cut out",
        r.st().state == "showing" && r.st().hosted && !r.feed->part().set() && r.feed->scaled_frames() > 0 &&
            r.drawing("panel", part_of(w1, 1920, 720, 416 + 264, 136 + 40, 560, 400), &with) && with);
+    /* the centred small map hosted: the whole 1632x720 picture is the map,
+     * so the host's 560x400 at 264,40 of the map is its 840x600 at 396,60,
+     * scaled to the host's rect */
+    std::vector<uint8_t> hn((size_t)1632 * 1080);
+    for (size_t i = 0; i < hn.size(); i++)
+        hn[i] = (uint8_t)((i * 7 / 5 + 3) & 0xff);
+    r.feed->set_wide_whole(true);
+    r.feed->set_source(1632, 720);
+    r.pump(2500, &hn);
+    ok("wide whole, hosted: the host's part of the whole picture, scaled to its rect",
+       r.st().state == "showing" && r.st().hosted && r.feed->wide_whole() &&
+           r.drawing("panel", scaled_of(hn, 1632, 720, 560, 400, 396, 60, 840, 600), &with) && with);
     design.drop(sc);
     r.pump(500, &w1);
     r.other = nullptr;

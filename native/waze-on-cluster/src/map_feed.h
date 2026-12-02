@@ -84,11 +84,13 @@
  * frame (set_source). On `panel`
  * (fullscreen) the layer shows the whole picture: at its own size, or
  * scaled to the map's frame (FeedConfig::fullscreen_full_res). Everywhere
- * else the map is the picture's wide_crop (the map's frame's size, around
- * the phone's safe area), cut out 1:1 by the scaling worker for the map
- * slot, and scaled from there for the HUD or a host; VPP never makes a part
- * of a wide picture. A new size makes the layer again; no picture of the
- * old size goes to it.
+ * else the map is a part of the picture (map_part): its wide_crop (the
+ * map's frame's size, around the phone's safe area), cut out 1:1 by the
+ * scaling worker for the map slot; or, with FeedConfig::wide_whole, the
+ * whole picture, scaled by the worker to the map's frame (1632x720 to
+ * 1088x480: two thirds). The HUD and a host scale from that part. VPP never
+ * makes a part of a wide picture. A new size makes the layer again; no
+ * picture of the old size goes to it.
  *
  * Holes (map_holes.h): on `panel`, not hosted, the shapes of
  * FeedConfig::holes are see-through, so the cluster's own gauges under the
@@ -99,10 +101,7 @@
  * took its colour away took the gauges' too on the car: they are in the
  * same picture, and came out black.) The asset is kept for the next layer
  * of the same quad. A renderer whose hello has no video_mask gets no holes,
- * with one warning: the map covers the gauges whole. Other shapes
- * (set_holes) are written into the same asset at once, the map's layer
- * untouched; holes where there were none, or none where there were, make
- * the layer again. */
+ * with one warning: the map covers the gauges whole. */
 #ifndef WOC_MAP_FEED_H
 #define WOC_MAP_FEED_H
 
@@ -138,6 +137,12 @@ struct FeedConfig {
      * the map, of video.w x video.h; unset, or not of that size inside the
      * picture: the picture's centre. */
     MapRect wide_crop;
+    /* A wide picture off `panel` (the map slot, the HUD, a host): 1 the map
+     * is the whole picture, scaled to video.w x video.h, where the picture
+     * has that shape (1632x720 for 1088x480; another shape: as 0); 0 its
+     * wide_crop, cut out 1:1. MapFeeds sets it for the centred small map
+     * (fullscreen 2). */
+    bool wide_whole = false;
     /* A wide picture on `panel`: 1 sent at its own size; 0 scaled to video.w
      * x video.h, which the KOMBI's GPU scales back up (the upload of the
      * map's frame, softer). */
@@ -148,9 +153,8 @@ struct FeedConfig {
      * and every other feed's, wait for the next frame, as before. */
     bool show_held_at_once = false;
     /* On `panel`: see-through shapes (map_holes.h) and how far their edges
-     * fade, in panel pixels; center_holes, the shapes MapFeeds gives the
-     * map centred between the dials (fullscreen 2) in their place. */
-    std::vector<Hole> holes, center_holes;
+     * fade, in panel pixels. */
+    std::vector<Hole> holes;
     unsigned hole_feather = 12;
     /* On the HUD: the map's width in percent of the HUD's (its height follows
      * the picture's shape, at most the HUD's), centred. 0: the kit's fitted
@@ -203,8 +207,9 @@ struct FeedStatus {
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
-    /* the cluster map over the whole cluster, achieved (MapFeeds): 0 in its
-     * slot, 1 with the dials (fullscreen_holes), 2 centred (fullscreen_center_holes) */
+    /* the cluster map's layout, achieved (MapFeeds): 0 in its slot, 1 over
+     * the whole cluster (fullscreen_holes), 2 in its slot from the whole
+     * cluster's pictures (the centred small map) */
     unsigned fullscreen = 0;
 };
 
@@ -254,10 +259,10 @@ public:
     void set_source(uint32_t w, uint32_t h);
     uint32_t source_w() const { return src_w_; }
     uint32_t source_h() const { return src_h_; }
-    /* The see-through shapes on `panel` (the header's "Holes") from now on,
-     * at once; the map's layer stays as it is. */
-    void set_holes(const std::vector<Hole> &holes);
-    const std::vector<Hole> &holes() const { return cfg_.holes; }
+    /* FeedConfig::wide_whole from now on, at once: a layer off `panel`
+     * showing a wide picture is made again for the other part of it. */
+    void set_wide_whole(bool whole);
+    bool wide_whole() const { return cfg_.wide_whole; }
     /* The renderer's hello has no cfg_.target (make_layer refused on it). */
     bool target_absent() const { return target_absent_; }
     /* The HUD map's size (FeedConfig::hud_width_pct), applied at once to a
@@ -357,7 +362,9 @@ private:
     void drop_layer();
     /* The pictures are larger than the map's frame (set_source). */
     bool wide_source() const { return src_w_ != cfg_.video.w || src_h_ != cfg_.video.h; }
-    /* The map's part of a picture: all of it, or a wide picture's wide_crop. */
+    /* The map's part of a picture: all of it, or a wide picture's wide_crop
+     * (all of a wide picture too with wide_whole, where it has the frame's
+     * shape). */
     MapRect map_part() const;
     /* The host of the feed's target from now on (into empty: none): the
      * layer made again where it goes, or none while hidden. */

@@ -10,9 +10,10 @@
  * rows. General: Show on (a drop-down of Cluster, HUD, both and Off), Cluster
  * map layout (a drop-down of Native, the map slot as upstream; Fullscreen
  * with dials, the map over the whole cluster under the dial faces; Centred
- * small map, over the whole cluster centred between the dials; greyed while
- * the map is off the cluster or the render is an older one, and showing the
- * layout the render says the map is in), the Own
+ * small map, the map slot again showing the phone's whole-cluster picture
+ * scaled to it, BMW's right-side widget kept; greyed while the map is off
+ * the cluster or the render is an older one, and showing the layout the
+ * render says the map is in), the Own
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
@@ -282,7 +283,7 @@ class WazeClusterApp extends OnlineApp {
             this._render();
         }));
         /* as for Show on: the render's answer decides the layout shown,
-         * 1 or 2 only once the map covers the whole cluster */
+         * Fullscreen with dials only once the map covers the whole cluster */
         this._components[FULLSCREEN_NAME].on('action', (ev) => this._press(FULLSCREEN_NAME, () => {
             delete this._written[`cell:${FULLSCREEN_NAME}:SelectedItem`];
             this._control.setFullscreen(FULLSCREEN_MODES[ev && ev.row]);

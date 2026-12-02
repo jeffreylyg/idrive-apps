@@ -75,7 +75,7 @@ int main()
     std::ofstream(path) << "fullscreen = 2\n";
     c = conf();
     load_map_state(&c, path);
-    ok("fullscreen 2 (the map centred between the dials) taken", settings(c) == "1 0 60 0 0 0 2");
+    ok("fullscreen 2 (the centred small map) taken", settings(c) == "1 0 60 0 0 0 2");
     std::ofstream(path) << "hud = 1\n";
     chmod(path.c_str(), 0);
     if (access(path.c_str(), R_OK) != 0) {   /* root reads it anyway */

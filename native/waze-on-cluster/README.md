@@ -194,14 +194,17 @@ panel. The patch's high panel advertises exactly that, so `tex_size` must
 equal it. While the cluster map is fullscreen, patchd advertises 1632x720
 instead, with the safe area 840x570+396+40 (Cockpit+'s, on the same
 cluster): the phone lays its map out for that width, and those pictures are
-decoded at their own size (`wide_size`) and shown 1:1, centred, inside the
-KOMBI4 bezel's outline (`fullscreen_holes = kombi4`, `fullscreen = 1`) or
-centred between the dials (`fullscreen_center_holes = center`,
-`fullscreen = 2`; a change between the two swaps the holes only), so a
-fullscreen frame
-costs up to about 2.25 times the upload of the slot's. Until CarPlay
-restarts after fullscreen goes off, the map slot shows their `wide_crop`
-(the central map area's place, 1:1).
+decoded at their own size (`wide_size`). With `fullscreen = 1` they are
+shown 1:1, centred, inside the KOMBI4 bezel's outline (`fullscreen_holes =
+kombi4`), so a fullscreen frame costs up to about 2.25 times the upload of
+the slot's. With `fullscreen = 2`, the centred small map, the whole picture
+is scaled on the head unit to the map slot (two thirds), under the
+cluster's own gauges: the upload of the slot's frame, and the cluster's
+right-side widget, which it takes off the screen while the whole-cluster
+panel shows, stays. A change between the two moves the map between the
+panel and its slot; CarPlay is not restarted. Until CarPlay restarts after
+`fullscreen` goes to 0, the map slot shows their `wide_crop` (the central
+map area's place, 1:1).
 `src_crop` takes part of a picture of one size and scales it to `tex_size`
 (Android Auto's 1280x720 stream has its map in the top 1280x564).
 `map_rect` draws the map stretched into a rect of the map slot.

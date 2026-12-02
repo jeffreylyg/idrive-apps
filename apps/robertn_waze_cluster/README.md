@@ -66,19 +66,23 @@ The app is in the head unit's display language.
     gauges' outline. **The dial faces are covered**; the speed scale, the
     outer readouts, the bottom bar with the gear indicator and the warning
     lights stay visible.
-  - **Centred small map:** the map centred between the two dials, the
-    dials and the speed readout left of the map visible.
+  - **Centred small map:** the map in the central map area again, under
+    BMW's own gauges, showing the phone's whole-cluster picture scaled down
+    to it (two thirds, so its text is smaller than in Native). BMW's
+    right-side widget, the one the BC button pages, stays: the cluster takes
+    it off the screen whenever a map covers the whole cluster.
 
-  In both whole-cluster layouts CarPlay's patch gives the phone the whole
-  cluster's layout (1632x720, as Cockpit+ does on this cluster), so the
-  map, the turn card and the arrival-time card are laid out for it; in
-  Native the patch is the central map area's, as before. Switching between
-  the two whole-cluster layouts is immediate; switching to or from Native
-  restarts CarPlay (the phone reconnects), or waits for a head-unit restart
-  where CarPlay cannot be restarted. The layout shown is the one the map is
-  actually in; the drop-down is greyed while the map is off the cluster or
-  the installed tool is an older one. In a whole-cluster layout a theme
-  hosting the map is ignored.
+  In Fullscreen with dials and Centred small map CarPlay's patch gives the
+  phone the whole cluster's layout (1632x720, as Cockpit+ does on this
+  cluster), so the map, the turn card and the arrival-time card are laid
+  out for it; in Native the patch is the central map area's, as before.
+  Switching between those two is immediate (the map moves between the
+  whole cluster and the central map area; CarPlay keeps running); switching
+  to or from Native restarts CarPlay (the phone reconnects), or waits for a
+  head-unit restart where CarPlay cannot be restarted. The layout shown is
+  the one the map is actually in; the drop-down is greyed while the map is
+  off the cluster or the installed tool is an older one. In Fullscreen with
+  dials a theme hosting the map is ignored.
 - **Own settings for this driver:** ticked, the current driver profile
   keeps its own Show on, Cluster map layout, HUD size and HUD position.
   Show on and the HUD settings are greyed for a moment while the page loads

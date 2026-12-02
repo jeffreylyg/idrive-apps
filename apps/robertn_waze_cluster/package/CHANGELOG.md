@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Centred small map keeps BMW's right-side widget, the one the BC button
+pages. The cluster takes that widget off the screen whenever a map covers
+the whole cluster, which this layout did. It now shows the map in the
+central map area, under BMW's own gauges, as Native does, with the phone's
+whole-cluster picture scaled down to it (two thirds, so the map's text is
+smaller than in Native). Switching between it and Fullscreen with dials
+still does not restart CarPlay. The menu is unchanged; the change is in
+waze-on-cluster. Requires the next waze-on-cluster.
+
 ## 0.6.20.1
 
 Upstream's 0.6.20 (below) with this fork's Cluster map layout. Requires the

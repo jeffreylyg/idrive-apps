@@ -93,9 +93,9 @@ public:
 
     /* cluster and hud turn the map on each off or on ("on"), hud also sizes
      * and places the HUD's; the map itself comes and goes with the stream.
-     * fullscreen moves the cluster map between its slot (0) and the whole
-     * cluster, with the dials (1) or centred (2) (map_feeds.h
-     * "Fullscreen"). guide is the app's switch for
+     * fullscreen is the cluster map's layout: its slot (0), the whole
+     * cluster (1) or its slot from the whole cluster's pictures (2)
+     * (map_feeds.h "Fullscreen"). guide is the app's switch for
      * BMW's turn box (guide_setting.h). */
     void on_command(const std::map<std::string, std::string> &msg) override
     {
@@ -304,9 +304,6 @@ int serve(Config cfg)
         std::string why;
         if (parse_holes(cfg.str("fullscreen_holes"), &fc.holes, &why))
             log_warn("fullscreen_holes is ignored: %s; the fullscreen map covers the gauges whole", why.c_str());
-        if (parse_holes(cfg.str("fullscreen_center_holes"), &fc.center_holes, &why))
-            log_warn("fullscreen_center_holes is ignored: %s; the centred fullscreen map covers the gauges whole",
-                     why.c_str());
         fc.hole_feather = (unsigned)cfg.num("fullscreen_hole_feather");
     }
     if (vc.wide_width) {
@@ -639,7 +636,6 @@ void define_keys(Config *cfg)
     cfg->define("fullscreen_stretch", "0");
     cfg->define("fullscreen_full_res", "1");
     cfg->define("fullscreen_holes", "kombi4");
-    cfg->define("fullscreen_center_holes", "center");
     cfg->define("fullscreen_hole_feather", "12");
     cfg->define("wide_size", "1632x720");
     cfg->define("wide_crop", "278,134,1088,480");

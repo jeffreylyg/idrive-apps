@@ -568,7 +568,7 @@ async function main() {
         await until('saved', () => patch.received.some((m) => m.cmd === 'fullscreen' && m.on === 1) && patch.map.fullscreen === 1);
         await sleep(450);
         full.pick(2);
-        await until('centred between the dials', () => render.fullscreen === 2 && full.shown() === 'Cluster map layout: Centred small map' &&
+        await until('the centred small map', () => render.fullscreen === 2 && full.shown() === 'Cluster map layout: Centred small map' &&
             patch.map.fullscreen === 2);
         await sleep(450);
         render.received.length = 0;

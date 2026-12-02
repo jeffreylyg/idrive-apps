@@ -528,7 +528,7 @@ async (render, patch) => {
     await until('under the dial faces', () => c.fullscreenMode() === 1 && render.fullscreen === 1);
     await until('saved', () => patch.map.fullscreen === 1);
     c.setFullscreen(2);
-    await until('centred between the dials', () => c.fullscreenMode() === 2 && render.fullscreen === 2);
+    await until('the centred small map', () => c.fullscreenMode() === 2 && render.fullscreen === 2);
     await until('saved', () => patch.map.fullscreen === 2);
     c.setFullscreen(0);
     await until('in its slot again', () => c.fullscreenMode() === 0 && patch.map.fullscreen === 0);

@@ -164,10 +164,22 @@ void MapFeed::make_layer()
         shape_.h = src_h_;
         shape_.dw = dw;
         shape_.dh = dh;
-        shape_.crop_x = mp.x + crop.x;   /* the host's part of the map, in the picture */
-        shape_.crop_y = mp.y + crop.y;
-        shape_.crop_w = crop.w;
-        shape_.crop_h = crop.h;
+        if (mp.w == cfg_.video.w && mp.h == cfg_.video.h) {
+            shape_.crop_x = mp.x + crop.x;   /* the host's part of the map, in the picture */
+            shape_.crop_y = mp.y + crop.y;
+            shape_.crop_w = crop.w;
+            shape_.crop_h = crop.h;
+        } else {
+            /* the map is a larger part of the picture, scaled to the map's
+             * frame (wide_whole): the host's part of that, at even places */
+            const auto in_pic = [](uint32_t v, uint32_t part, uint32_t frame) {
+                return (uint32_t)((uint64_t)v * part / frame) & ~1u;
+            };
+            shape_.crop_x = mp.x + in_pic(crop.x, mp.w, cfg_.video.w);
+            shape_.crop_y = mp.y + in_pic(crop.y, mp.h, cfg_.video.h);
+            shape_.crop_w = in_pic(crop.w, mp.w, cfg_.video.w);
+            shape_.crop_h = in_pic(crop.h, mp.h, cfg_.video.h);
+        }
         shape_.level_bits = cfg_.video.level_bits;
         if (cfg_.vpp_scale && !wide)
             part_ = OutputPart{crop.x, crop.y, crop.w, crop.h, dw, dh};
@@ -213,7 +225,8 @@ void MapFeed::make_layer()
         shape_.black = cfg_.hud_black_background;
     } else if (wide) {
         /* the map slot (or the HUD unscaled): the map's part of the wide
-         * picture, cut out 1:1 */
+         * picture, cut out 1:1, or the whole of it scaled to the map's
+         * frame (wide_whole) */
         scaling_ = true;
         shape_ = ScaleShape();
         shape_.w = src_w_;
@@ -291,6 +304,9 @@ MapRect MapFeed::map_part() const
 {
     const uint32_t w = cfg_.video.w, h = cfg_.video.h;
     if (!wide_source() || src_w_ < w || src_h_ < h)
+        return MapRect{0, 0, src_w_, src_h_};
+    /* the whole picture, where it has the frame's shape */
+    if (cfg_.wide_whole && (uint64_t)src_w_ * h == (uint64_t)src_h_ * w)
         return MapRect{0, 0, src_w_, src_h_};
     const MapRect &c = cfg_.wide_crop;
     if (c.set() && c.w == w && c.h == h && c.fits(src_w_, src_h_) && !(c.x % 2) && !(c.y % 2))
@@ -416,22 +432,13 @@ bool MapFeed::write_mask(const MapRect &at)
     return true;
 }
 
-void MapFeed::set_holes(const std::vector<Hole> &holes)
+void MapFeed::set_wide_whole(bool whole)
 {
-    if (holes == cfg_.holes)
+    if (whole == cfg_.wide_whole)
         return;
-    cfg_.holes = holes;
-    if (!layer_)
-        return;
-    /* the same layer, its mask written again: only where the map is
-     * see-through changes */
-    if (masked_ && wants_mask()) {
-        write_mask(mask_at_);
-        return;
-    }
-    /* a mask where there was none, or none where there was: a layer made
-     * again (a bind is never taken back) */
-    if (masked_ || (wants_mask() && client_.takes_video_mask()))
+    cfg_.wide_whole = whole;
+    /* off the panel a wide picture's layer shows another part of it now */
+    if (layer_ && wide_source() && cfg_.target != "panel")
         remake_layer();
 }
 

@@ -13,6 +13,7 @@ MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_
       src_w_(base.video.w), src_h_(base.video.h)
 {
     base_.target = "map";
+    base_.wide_whole = fullscreen_ == 2;
     if (base_.hud_width_pct > kHudMaxPct)
         base_.hud_width_pct = kHudMaxPct;
     follow();
@@ -21,10 +22,9 @@ MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_
 FeedConfig MapFeeds::cluster_config() const
 {
     FeedConfig fc = base_;
-    if (fullscreen_) {
+    if (fullscreen_ == 1) {
         fc.target = "panel";
         fc.rect = MapRect();   /* map_rect is the map slot's */
-        fc.holes = holes();
     }
     return fc;
 }
@@ -80,7 +80,7 @@ void MapFeeds::follow()
             cluster_.reset();
         }
         log_info("cluster: %s", cluster_on_ ? "on" : "off");
-    } else if (cluster_ && cluster_->target() != (fullscreen_ ? "panel" : "map")) {
+    } else if (cluster_ && cluster_->target() != (fullscreen_ == 1 ? "panel" : "map")) {
         /* The fullscreen setting moved the cluster's feed to the other
          * target: the new feed first, started from the newest picture, then
          * the old one goes with its connection (the renderer draws the map
@@ -91,10 +91,6 @@ void MapFeeds::follow()
         if (cluster_->latest(&copy_) || (hud_ && hud_->latest(&copy_)))
             next->hold(&copy_, id_);
         cluster_ = std::move(next);
-        log_info("cluster: the map %s", look());
-    } else if (cluster_ && fullscreen_ && cluster_->holes() != holes()) {
-        /* from one fullscreen look to the other: the holes only */
-        cluster_->set_holes(holes());
         log_info("cluster: the map %s", look());
     }
     if (!hud_on_ && hud_) {
@@ -124,13 +120,22 @@ void MapFeeds::set_fullscreen(unsigned mode)
         log_warn("fullscreen: %u is not 0, 1 or 2; left as it is", mode);
         return;
     }
+    const unsigned was = fullscreen_;
     fullscreen_ = mode;
+    /* the centred small map: the whole wide picture is the map, in the slot
+     * and on the HUD; a feed follow() makes has it from base_ */
+    base_.wide_whole = mode == 2;
     follow();
+    for (MapFeed *f : {cluster_.get(), hud_.get()})
+        if (f)
+            f->set_wide_whole(base_.wide_whole);
+    if (was != mode && was != 1 && mode != 1 && cluster_)   /* in its slot before and after: follow() said nothing */
+        log_info("cluster: the map %s", look());
 }
 
 const char *MapFeeds::look() const
 {
-    return fullscreen_ == 2 ? "over the whole cluster (panel), centred between the dials"
+    return fullscreen_ == 2 ? "in its map slot, the whole cluster's pictures scaled to it (the centred small map)"
            : fullscreen_    ? "over the whole cluster (panel), under the dial faces"
                             : "in its map slot";
 }
@@ -332,8 +337,8 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.hud_width_pct = base_.hud_width_pct;
     s.hud_keep_shown = base_.hud_keep_shown;
-    /* achieved: the look only while the cluster's feed is on the panel */
-    s.fullscreen = cluster_ && cluster_->target() == "panel" ? fullscreen_ : 0;
+    /* achieved: 1 only while the cluster's feed is on the panel; 2 in its slot */
+    s.fullscreen = !cluster_ ? 0u : fullscreen_ == 1 ? (cluster_->target() == "panel" ? 1u : 0u) : fullscreen_;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

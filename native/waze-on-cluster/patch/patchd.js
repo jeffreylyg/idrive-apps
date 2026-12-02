@@ -61,9 +61,10 @@
  *                                   (0: the default box), where it is moved from
  *                                   the centre (HUD pixels), whether it stays
  *                                   shown over BMW's pop-ups and whether the
- *                                   cluster map covers the whole cluster (0 in
- *                                   its slot, 1 under the dial faces, 2 centred
- *                                   between the dials), saved
+ *                                   cluster map's layout (0 in its slot, 1 over
+ *                                   the whole cluster under the dial faces, 2
+ *                                   the centred small map: in its slot from the
+ *                                   whole cluster's pictures), saved
  *                                   for the render's
  *                                   next start as "cluster", "hud", "hud_width_pct",
  *                                   "hud_offset_x", "hud_offset_y",
@@ -505,9 +506,10 @@ function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] =
 /* The geometry CarPlay's patch advertises for the map settings in effect:
  * the high panel's, as upstream (the central map area's 1088x480 and its
  * default safe area: res and safe null), unless the cluster map is
- * fullscreen (under the dial faces or centred alike), then the high panel at
- * FULL_RES with the safe area FULL_SAFE, the whole width the fullscreen map
- * shows, which Cockpit+
+ * fullscreen or the centred small map (the setting 1 or 2 alike: both show
+ * the phone's whole-cluster picture), then the high panel at FULL_RES with
+ * the safe area FULL_SAFE, the whole width the fullscreen map shows, which
+ * Cockpit+
  * (github.com/Hyperionism/idrive7-cockpit-plus) runs on a G20's KOMBI4: the
  * phone lays its map out for the whole cluster. The phone takes its
  * geometry at connection: a change takes a CarPlay restart. */
@@ -517,7 +519,7 @@ function wantedGeometry() {
 }
 /* The fullscreen setting, for the log. */
 function fullscreenText(n) {
-    return n === 2 ? 'centred between the dials' : n ? 'under the dial faces' : 'off';
+    return n === 2 ? 'the centred small map' : n ? 'under the dial faces' : 'off';
 }
 
 /* The arguments of an enabled plan of CarPlay's (null without one) as

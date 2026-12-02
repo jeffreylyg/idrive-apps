@@ -184,7 +184,7 @@ function ok(name, cond) {
     r = await ask({ cmd: 'fullscreen', on: 0 });
     ok('the map slot again replaces it', r.ok && r.fullscreen === 0 && /fullscreen = 0\n$/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'fullscreen', on: 2 });
-    ok('the map centred between the dials is saved as 2', r.ok && r.fullscreen === 2 && /fullscreen = 2\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    ok('the centred small map is saved as 2', r.ok && r.fullscreen === 2 && /fullscreen = 2\n$/.test(fs.readFileSync(STATE, 'utf8')));
     await ask({ cmd: 'fullscreen', on: 0 });
     state = fs.readFileSync(STATE, 'utf8');
     r = await ask({ cmd: 'fullscreen', on: 3 });

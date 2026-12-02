@@ -18,9 +18,9 @@
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
  *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown","fullscreen"}
- *                   (hud_keep_shown 0|1, absent from a tool before it; fullscreen 0|1|2, achieved
- *                    - 1 under the dial faces, 2 centred between the dials, only while the map
- *                    covers the whole cluster -, absent from a tool before it)
+ *                   (hud_keep_shown 0|1, absent from a tool before it; fullscreen 0|1|2, the layout
+ *                    achieved - 1 only while the map covers the whole cluster; 2 the centred small
+ *                    map, in the map slot -, absent from a tool before it)
  *                   (unsupported: the head unit refuses the tool, which stays idle)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
@@ -356,8 +356,10 @@ function shownOnOf(rs) {
 }
 
 /* The cluster map's layouts (the setting fullscreen): 0 its map slot,
- * as upstream; 1 over the whole cluster under the dial faces; 2 over the
- * whole cluster, centred between the dials. */
+ * as upstream; 1 over the whole cluster under the dial faces; 2 the centred
+ * small map: its map slot again, showing the phone's whole-cluster picture
+ * scaled to it, so BMW's right-side widget stays (the cluster takes it off
+ * the screen while a map covers the whole cluster). */
 const FULLSCREEN_MODES = [0, 1, 2];
 
 /* The render's commands for map settings as patchd keeps them: fullscreen
@@ -803,8 +805,8 @@ class WazeClusterControl extends EventEmitter {
 
     /* ---- the cluster map's layout ---- */
     /* The layout the map is in (FULLSCREEN_MODES; achieved: the render's
-     * status says so, 1 or 2 only once the map covers the whole cluster);
-     * null while the render has not said, or is an older one without it. */
+     * status says so, 1 only once the map covers the whole cluster); null
+     * while the render has not said, or is an older one without it. */
     fullscreenMode() {
         if (this._loading()) {
             return null;
@@ -817,9 +819,9 @@ class WazeClusterControl extends EventEmitter {
         return this.canChooseShownOn() && this.clusterOn() === true && this.fullscreenMode() !== null;
     }
     /* Another layout: the render at once, patchd saves it; the choice
-     * follows the render's status. Between the map slot and either whole-
-     * cluster layout patchd restarts CarPlay for the phone's other geometry;
-     * between the two whole-cluster ones nothing restarts. */
+     * follows the render's status. To or from Native patchd restarts CarPlay
+     * for the phone's other geometry; between Fullscreen with dials and
+     * Centred small map, which share one, nothing restarts. */
     setFullscreen(mode) {
         if (this.canChooseFullscreen() && FULLSCREEN_MODES.includes(mode) && mode !== this.fullscreenMode()) {
             this._write([[{ cmd: 'fullscreen', on: String(mode) }, { cmd: 'fullscreen', on: mode }]]);

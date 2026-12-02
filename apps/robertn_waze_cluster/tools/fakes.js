@@ -146,7 +146,7 @@ class FakeRender extends LineServer {
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
         /* the cluster map's layout, achieved: 0 its slot, 1 under the dial
-         * faces, 2 centred (null: a tool without it) */
+         * faces, 2 the centred small map (null: a tool without it) */
         this.fullscreen = 0;
         this._showTimer = null;
     }
