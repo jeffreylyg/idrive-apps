@@ -194,9 +194,16 @@ panel. The patch's high panel advertises exactly that, so `tex_size` must
 equal it. While the cluster map is fullscreen, patchd advertises 1632x720
 instead, with the safe area 840x570+396+40 (Cockpit+'s, on the same
 cluster): the phone lays its map out for that width, and those pictures are
-decoded at their own size (`wide_size`). With `fullscreen = 1` they are
+decoded at their own size (`wide_size`). It also asks the phone for its map
+alone then, without the phone's own turn card and arrival-time card
+(PATCH.md, Edit 6), as Cockpit+ 0.9.22 does: over a whole-cluster map the
+Cockpit widgets app (`apps/jeffreylyg_cockpit`) draws both, and without
+that app nothing does; the central map area keeps the phone's. With
+`fullscreen = 1` the pictures are
 shown 1:1, centred, inside the KOMBI4 bezel's outline (`fullscreen_holes =
-kombi4`), so a fullscreen frame costs up to about 2.25 times the upload of
+kombi4`: Cockpit+ 0.9.22's, a band from y 86 to 606 in the middle of the
+cluster, its edge fading over 52 pixels), so a fullscreen frame costs up to
+about 2.25 times the upload of
 the slot's. With `fullscreen = 2`, the windowed map, the whole picture
 is scaled on the head unit to the map slot (two thirds), under the
 cluster's own gauges: the upload of the slot's frame, and the cluster's

@@ -189,12 +189,18 @@ show the phone's whole-cluster picture, so a change between the two
 restarts nothing), `patchd` gives it `--res 1632x720 --safe 840x570+396+40`, the
 geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on a
 G20's KOMBI4, so the phone lays its map out for the whole width the
-fullscreen map shows (waze-on-cluster.conf `wide_size`). A change of the
+fullscreen map shows (waze-on-cluster.conf `wide_size`), and `--showui map`
+(Edit 6): the phone's map without its own turn card and arrival-time card,
+as Cockpit+ 0.9.22 asks for it. Over a whole-cluster map those two are
+drawn by the Cockpit widgets app (`apps/jeffreylyg_cockpit`), and the
+phone's own would show beside them; in the central map area the phone's
+page keeps them, as upstream. A change of the
 setting, or of the driver profile, plans an enabled patch again for the
 geometry it wants (`followPanel`), carplay restarted where it can be; its
 status names that size and safe area (`res_wanted`, `safe_wanted`). A fresh
 install plans it too; boot recovery plans the default. An earlier fork
-release's IC_MID plan is planned again at the next change.
+release's IC_MID plan is planned again at the next change, and so is a
+whole-cluster plan made without `--showui map`.
 
 ## Edit 2 — sink (where the stream goes)
 
@@ -489,6 +495,18 @@ loads the URL in place of calling the getter:
 | log text | `0x2908a0` (first 64 B) | `mCinemoCarPlay->ShowUI( ::carplay::CarPlayConstantsRepository::a` | `mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster?showETA=yes\0` (URL at `0x2908b8`) |
 | ShowUI's URL | `0x18188a` (11 B) | `e8 51 cd 07 00 4c 89 e7 48 8b 30` → `call 0x1fe5e0 ; mov rdi,r12 ; mov rsi,[rax]` | `4c 89 e7 48 8d 35 24 f0 10 00 90` → `mov rdi,r12 ; lea rsi,[0x2908b8] ; nop` |
 
+`plan --showui map` writes `maps:/car/instrumentcluster/map` (Edit 5's
+URL) there instead: the cluster page's map alone, without the phone's turn
+card and arrival-time card, for a cluster where another program draws them
+over the map. `patchd` asks for it with the whole cluster's geometry (Edit
+1), where the Cockpit widgets app draws both; Cockpit+ 0.9.22 changes this
+same URL for its whole-cluster map. The log text then holds
+`mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster/map\0` and NULs to
+the same 64 bytes; the URL starts at the same byte, so the call site's 11
+bytes are the same. `--showui eta`, and a plan without the option, write
+the URL with `showETA=yes`. CAR-ONLY: what each navigation app draws for
+the map's URL sent by ShowUI.
+
 The rest of the log text (`lternateDisplayUrl().c_str(), …`) stays in place,
 read by nothing. The getter only returns the global's address, so leaving
 its call out changes nothing else; `rax` is not read before ShowUI's call
@@ -506,7 +524,7 @@ already asks for the card.
 
 - The log text: the one string starting `mCinemoCarPlay->ShowUI(`, reading
   as `mCinemoCarPlay->ShowUI( ::…CarPlayConstantsRepository::alternateDisplayUrl().c_str(), `
-  and more (stock) or as the patched 64 bytes. One `lea`, in requestStream,
+  and more (stock) or as the patched 64 bytes of either URL. One `lea`, in requestStream,
   loads it; nothing else loads any byte of its first 64 but, patched, the
   call site's `lea` at the URL; no RELA addend points into them.
 - The URL getter: `maps:/car/instrumentcluster` found once as its own
@@ -533,17 +551,21 @@ reports `mapurl: "map"` for a patch holding Edit 5 alone.
 
 One site patched and the other not, or a site holding the patched bytes up
 to some byte and the stock bytes after it, or the reverse (a write cut
-short; in the log text, a NUL at either of the patched form's NULs, where
-the stock text has none), reads as unrecognised (`ShowUI URL: partly
+short; in the log text, a NUL after `ShowUI(` or at the last of the 64
+bytes, where the stock text has none), reads as unrecognised (`ShowUI URL: partly
 patched`): `apply` refuses it and `revert` writes the whole backup. A
 region-wise `revert` also restores the backup's ShowUI URL sites wherever
 the target holds the patched bytes there. Every mode and both panels apply
 it. An apply over a patch without it adds its sites, and Edit 5's where
 they are stock or hold the URL with ETA. `status` shows `showui: ORIGINAL
-(…)` or `PATCHED (…)`, and `verify` `ShowUI URL stock` or `with ETA`.
-`patchd` reports `mapurl: "eta"` when it is in place; `"no-eta"`, for which
+(…)`, `PATCHED (…)` or, for the map's URL, `PATCHED MAP ONLY (…)`, and
+`verify` `ShowUI URL stock`, `with ETA` or `map only`.
+`patchd` reports `mapurl: "eta"` when it is in place, with either URL;
+`"no-eta"`, for which
 the app shows `Status: Update needed`, when Edit 5 holds the URL with ETA,
-or one of Edits 5 and 6 is in place and the other stock; `"off"` when both
+one of Edits 5 and 6 is in place and the other stock, or Edit 6 holds the
+other URL than the cluster map's layout goes with (the page with its cards
+on the whole cluster, the map alone in the central map area); `"off"` when both
 are stock, as in a patch of a release without Edit 5, which an update's `activate`
 brings up to date.
 

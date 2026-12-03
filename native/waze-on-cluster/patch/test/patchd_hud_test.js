@@ -16,7 +16,9 @@
  * status names the size and safe area its Patch button's high panel gets
  * (1632x720, 840x570+396+40; none in the map slot, as upstream); a change
  * of fullscreen plans an enabled plan made for another geometry (the high
- * panel's default, the whole cluster's, an earlier release's mid panel)
+ * panel's default, the whole cluster's, an earlier release's mid panel, or
+ * the whole cluster's with the phone's own cards, which an earlier release
+ * planned: the whole cluster's asks the phone for its map without them)
  * again, its capture mode kept, and nothing without a plan, with one turned
  * off, or with one of the wanted geometry already; the centred look (2)
  * wants the same geometry as the one under the dial faces (1), so a change
@@ -205,7 +207,7 @@ function ok(name, cond) {
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('a plan turned off: nothing planned', follows() === f0);
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
-        '--safe', '840x570+396+40', '--sink', 'udp://x'] }));
+        '--safe', '840x570+396+40', '--showui', 'map', '--sink', 'udp://x'] }));
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('an enabled plan with the wanted geometry already: nothing planned', follows() === f0);
     await ask({ cmd: 'fullscreen', on: 2 });
@@ -228,6 +230,16 @@ function ok(name, cond) {
     ok('fullscreen on, a mid-panel plan: planned again for the whole cluster at 1632x720',
        follows() === f1 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40/.test(out));
     for (t = 0; t < 5000 && ends() === e1; t += 50) await sleep(50);
+    /* a whole-cluster plan that asks the phone for its page with its own cards (an earlier fork release's) is planned again */
+    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
+        '--safe', '840x570+396+40'] }));
+    var f2 = follows(), e2 = ends();
+    await ask({ cmd: 'fullscreen', on: 2 });
+    for (t = 0; t < 2000 && follows() === f2; t += 50) await sleep(50);
+    ok('the windowed map, a whole-cluster plan with the phone\'s own cards: planned again for the phone\'s map without them',
+       follows() === f2 + 1 &&
+       /fullscreen the windowed map: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40, the phone's map without its cards/.test(out));
+    for (t = 0; t < 5000 && ends() === e2; t += 50) await sleep(50);
     await ask({ cmd: 'fullscreen', on: 0 });
     try { fs.unlinkSync(REC); } catch (e) {}
     state = fs.readFileSync(STATE, 'utf8');

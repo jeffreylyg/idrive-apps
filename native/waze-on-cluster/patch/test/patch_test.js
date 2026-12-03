@@ -250,6 +250,35 @@ try {
     r = plan(tgt, ['--panel', 'high', '--capture']);
     ok('--capture without a value: plan refused', r.code !== 0 && /--capture needs/.test(r.out) && !r.plan, r.out);
 
+    /* The page the ShowUI URL asks the phone for: the one with the
+     * arrival-time card unless told otherwise; with --showui map, the map
+     * alone: that plan's bytes but for the URL in the log text, read back as
+     * MAP ONLY; another word, or none, refused before any plan. */
+    var P = require('../carplay_patch.js'), STR = SHOWUI[0][0];
+    var planned = function (args) { var q = plan(tgt, args); return q.plan ? P.overlay(SRCBUF, fs.readFileSync(q.plan, 'utf8')) : { err: q.out || 'no plan' }; };
+    var etaImg = planned(['--panel', 'high', '--showui', 'eta']), mapImg = planned(['--panel', 'high', '--showui', 'map']);
+    ok('plan --showui eta: the plan without it, byte for byte', !etaImg.err &&
+        shaOf(etaImg.buf) === 'a241b0e9af9ac1eada5c5ebcf9fab06669a155376b0a5c70cd85f3c1459a88b5', etaImg.err);
+    var formDiff = etaImg.err || mapImg.err ? [] : diffs(etaImg.buf, mapImg.buf);
+    ok('plan --showui map: the log text holds the map\'s URL, NULs to the form\'s end; the call site and every other byte that plan\'s',
+        !mapImg.err && !etaImg.err &&
+        mapImg.buf.toString('latin1', STR, STR + 64) === 'mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster/map\0' + '\0'.repeat(8) &&
+        mapImg.buf.toString('hex', SHOWUI[1][0], SHOWUI[1][0] + 11) === SHOWUI[1][2] && formDiff.length > 0 &&
+        formDiff.every(function (x) { return x >= STR + 51 && x < STR + 64; }) && sha256(tgt) === ORIG_SHA, mapImg.err || JSON.stringify(formDiff.slice(0, 20)));
+    r = overlaid(tgt, ['--panel', 'high', '--res', '1632x720', '--safe', '840x570+396+40', '--showui', 'map']);
+    ok('plan for the whole cluster with --showui map: read back as the map alone, with the map URL and that geometry', r.code === 0 &&
+        /^showui:\s+PATCHED MAP ONLY \(ShowUI asks the phone for maps:\/car\/instrumentcluster\/map, the map without its turn card and arrival-time card\)$/m.test(r.out) &&
+        /^mapurl:\s+PATCHED \(the phone streams the cluster map from connect: maps:\/car\/instrumentcluster\/map\)$/m.test(r.out) &&
+        /res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 138x61mm, safe 840x570 at 396,40\)/.test(r.out) && /^overlay:\s+ok$/m.test(r.out), r.out);
+    var mapFile = path.join(dir, 'carplay.maponly');
+    if (!mapImg.err) fs.writeFileSync(mapFile, mapImg.buf);
+    r = mapImg.err ? { code: 1, out: mapImg.err } : run(['verify', '--target', mapFile]);
+    ok('verify of those bytes: the ShowUI URL map only', r.code === 0 && /map URL on, ShowUI URL map only$/m.test(r.out), r.out);
+    r = plan(tgt, ['--panel', 'high', '--showui', 'cards']);
+    ok('--showui with another word: plan refused, no plan', r.code !== 0 && /--showui must be eta or map/.test(r.out) && !r.plan && sha256(tgt) === ORIG_SHA, r.out);
+    r = plan(tgt, ['--panel', 'high', '--showui']);
+    ok('--showui without a value: plan refused', r.code !== 0 && /--showui must be eta or map/.test(r.out) && !r.plan, r.out);
+
     /* An earlier release's udp patch: status and verify read it. */
     r = run(['apply', '--target', tgt, '--panel', 'high', '--sink', udp, '--yes']);
     r = run(['status', '--target', tgt]);

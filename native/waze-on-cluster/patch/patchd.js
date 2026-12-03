@@ -80,10 +80,11 @@
  *                                   enabled plan made for another geometry is
  *                                   planned again for the one it wants
  *                                   (followPanel: the high panel at 1632x720,
- *                                   safe area 840x570+396+40, while fullscreen,
- *                                   1 or 2 alike, so a change between them
- *                                   restarts nothing; the high panel's default
- *                                   otherwise),
+ *                                   safe area 840x570+396+40, the phone asked
+ *                                   for its map without its cards, while
+ *                                   fullscreen, 1 or 2 alike, so a change
+ *                                   between them restarts nothing; the high
+ *                                   panel's default otherwise),
  *                                   carplay restarted where it can be; a
  *                                   driver profile that changes it does the
  *                                   same.
@@ -511,11 +512,18 @@ function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] =
  * the safe area FULL_SAFE, the whole width the fullscreen map shows, which
  * Cockpit+
  * (github.com/Hyperionism/idrive7-cockpit-plus) runs on a G20's KOMBI4: the
- * phone lays its map out for the whole cluster. The phone takes its
- * geometry at connection: a change takes a CarPlay restart. */
-var FULL_RES = '1632x720', FULL_SAFE = '840x570+396+40';
+ * phone lays its map out for the whole cluster. With the whole cluster's
+ * geometry the phone is also asked for its cluster page's map alone
+ * (showui 'map', the patcher's --showui map; Cockpit+ 0.9.22 asks for it
+ * so): the turn card and the arrival time over that map are the Cockpit
+ * widgets app's (apps/jeffreylyg_cockpit), and the phone's own would show
+ * beside them. With the central map area's, the phone's page with its
+ * arrival-time card, as upstream (showui null). The phone takes its
+ * geometry and its page at connection: a change takes a CarPlay restart. */
+var FULL_RES = '1632x720', FULL_SAFE = '840x570+396+40', FULL_SHOWUI = 'map';
 function wantedGeometry() {
-    return mapSettingsNow().fullscreen > 0 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE } : { panel: 'high', res: null, safe: null };
+    return mapSettingsNow().fullscreen > 0 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE, showui: FULL_SHOWUI }
+        : { panel: 'high', res: null, safe: null, showui: null };
 }
 /* The fullscreen setting, for the log. */
 function fullscreenText(n) {
@@ -523,8 +531,8 @@ function fullscreenText(n) {
 }
 
 /* The arguments of an enabled plan of CarPlay's (null without one) as
- * {panel, res, safe, mode}: res and safe null where the patcher's defaults
- * apply; mode its capture (avb, udp or fifo). */
+ * {panel, res, safe, showui, mode}: res, safe and showui null where the
+ * patcher's defaults apply; mode its capture (avb, udp or fifo). */
 function plannedGeometry() {
     var r = inmem.readRecord('carplay');
     if (!r || r.enabled !== true || !Array.isArray(r.args)) return null;
@@ -533,10 +541,13 @@ function plannedGeometry() {
 function argsGeometry(args) {
     var at = function (k) { var i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
     var mode = args.indexOf('--sink') >= 0 ? 'udp' : args.indexOf('--capture') >= 0 ? 'fifo' : 'avb';
-    return { panel: at('--panel'), res: at('--res'), safe: at('--safe'), mode: mode };
+    return { panel: at('--panel'), res: at('--res'), safe: at('--safe'), showui: at('--showui'), mode: mode };
 }
-function sameGeometry(a, b) { return a.panel === b.panel && a.res === b.res && a.safe === b.safe; }
-function geometryText(g) { return g.res ? 'the whole cluster, ' + g.res + ', safe area ' + g.safe : 'the central map area, 1088x480'; }
+function sameGeometry(a, b) { return a.panel === b.panel && a.res === b.res && a.safe === b.safe && (a.showui || null) === (b.showui || null); }
+function geometryText(g) {
+    return g.res ? 'the whole cluster, ' + g.res + ', safe area ' + g.safe + (g.showui === 'map' ? ', the phone\'s map without its cards' : '')
+        : 'the central map area, 1088x480';
+}
 
 /* CarPlay's patch planned again for the geometry the settings in effect want
  * (wantedGeometry), when an enabled plan was made for another one, as its
@@ -866,13 +877,18 @@ function editState(text, known) {
     var resMatch = /res:\s+PATCHED \(IC_HIGH advertises (\d+x\d+)/.exec(text);
     var safeMatch = /res:\s+PATCHED \(IC_HIGH advertises [^,\n]*, safe (\d+x\d+) at (\d+),(\d+)\)/.exec(text);
     var resOriginal = /res:\s+ORIGINAL/.test(text);
-    /* The URL edits (map URL, ShowUI URL): 'eta' (the ShowUI URL with
-     * the arrival-time card), 'map' (the map URL alone, on a build
+    /* The URL edits (map URL, ShowUI URL): 'eta' (the ShowUI URL
+     * patched: the phone's page with the arrival-time card or, for the
+     * whole cluster, its map alone), 'map' (the map URL alone, on a build
      * without the ShowUI URL edit), 'no-eta' (either in a form CarPlay's
      * Patch button replaces or completes), 'off', or null where the
-     * build lacks both or the status says neither. */
-    var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED) /m.exec(text);
+     * build lacks both or the status says neither. showui: which page the
+     * ShowUI URL patched asks the phone for, 'eta' or 'map' (the map
+     * alone); null otherwise. */
+    var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED MAP ONLY|PATCHED) /m.exec(text);
     var e5 = m5 ? m5[1] : null, e6 = m6 ? m6[1] : null;
+    var showui = e6 === 'PATCHED MAP ONLY' ? 'map' : e6 === 'PATCHED' ? 'eta' : null;
+    if (showui) e6 = 'PATCHED';
     var mapurl = e5 === 'PATCHED WITH ETA' || (e5 === 'PATCHED' && e6 === 'ORIGINAL') || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'no-eta'
         : e6 === 'PATCHED' ? 'eta' : e5 === 'PATCHED' ? 'map' : e5 === 'ORIGINAL' || e6 === 'ORIGINAL' ? 'off' : null;
     var state, mode = null, reason = null;
@@ -898,7 +914,7 @@ function editState(text, known) {
     }
     else if (/variant:\s+ORIGINAL/.test(text) && sinkOriginal) state = 'original';
     else state = 'unknown';
-    return { state: state, mode: mode, reason: reason, res: res, safe: safe, mapurl: mapurl, panel: variant ? variant[1].toLowerCase() : null,
+    return { state: state, mode: mode, reason: reason, res: res, safe: safe, mapurl: mapurl, showui: showui, panel: variant ? variant[1].toLowerCase() : null,
              ours: !!(variant || selfstart || resMatch || sinkRedirected) };
 }
 
@@ -990,7 +1006,7 @@ function readState(cb, fresh) {
         var carplay = null, binary = state;
         var pending = readPending(CP);
         if (pending) { state = 'unknown'; mode = null; reason = pending.reason; carplay = 'deferred'; }
-        var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, mapurl: mapurl, reason: reason, carplay: carplay,
+        var st = { state: state, panel: es.panel, mode: mode, res: res, safe: safe, mapurl: mapurl, showui: es.showui, reason: reason, carplay: carplay,
                         pending: pending ? pending.action || 'apply' : null, pendingBy: pending ? pending.by : null,
                         conflict: conflict, coding: coding ? Number(coding[1]) : null, binary: binary, known: known, backup: hasBackup, restorable: restorable, recovered: recovered(TARGET),
                         otherBuild: !!other, replaced: replaced,
@@ -1092,7 +1108,7 @@ function inmemOverlay(t, st, cb) {
  * the status shows. */
 function cpOverlayState(text) {
     var es = editState(text, true);
-    return { state: es.state, mode: es.mode, reason: es.reason, show: { panel: es.panel, res: es.res, safe: es.safe, mapurl: es.mapurl } };
+    return { state: es.state, mode: es.mode, reason: es.reason, show: { panel: es.panel, res: es.res, safe: es.safe, mapurl: es.mapurl, showui: es.showui } };
 }
 
 /* aapd's: every site patched and the geometry of the copy it reads. */
@@ -1283,6 +1299,10 @@ function status(extra, aaExtra, opts) {
          * panel's default (fullscreen) */
         var gw = wantedGeometry();
         if (gw.res) { msg.res_wanted = gw.res; msg.safe_wanted = gw.safe; }
+        /* the phone asked for another page than this geometry goes with
+         * (the cards on the whole cluster, the map alone in the central
+         * map area): a form the Patch button replaces */
+        if (st.mapurl === 'eta' && st.showui && st.showui !== (gw.showui || 'eta')) msg.mapurl = 'no-eta';
         if (sock) reply(sock, msg); else send(msg);
     }
     readState(function (s) { st = s; done(); }, fresh);
@@ -2011,10 +2031,12 @@ function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBac
 /* The plan's arguments for the patcher: the panel, the coding it checks,
  * the sink of the mode (avb: the stock sink; udp: the stream sink this
  * tool receives; fifo: the file:// FIFO) and, for the high panel while the
- * cluster map is fullscreen, its size and safe area (wantedGeometry). */
+ * cluster map is fullscreen, its size, its safe area and the phone's map
+ * without its cards (wantedGeometry). */
 function planArgs(panel, mode) {
     var g = wantedGeometry();
-    var args = ['--panel', panel, '--coding', CODING].concat(panel === 'high' && g.res ? ['--res', g.res, '--safe', g.safe] : []);
+    var args = ['--panel', panel, '--coding', CODING].concat(panel === 'high' && g.res ? ['--res', g.res, '--safe', g.safe] : [],
+        panel === 'high' && g.res && g.showui ? ['--showui', g.showui] : []);
     if (mode === 'udp') args.push('--sink', 'udp://127.0.0.1:' + UDP_PORT + '?mime_type=video/H264');
     else if (mode !== 'avb') args.push('--capture', FIFO);
     return args;

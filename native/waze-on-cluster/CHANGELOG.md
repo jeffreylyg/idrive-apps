@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+Fullscreen with dials looks as Cockpit+ 0.9.22's fullscreen does (it had
+the look of Cockpit+ 0.9.15):
+
+- The map shows in a band between the cluster's top and its bottom bar,
+  from y 86 to 606 in the middle (it reached from 20 to 664), and its edge
+  fades over 52 pixels at the sides and 44 above and below (it faded over
+  up to 115). `kombi4`, the shape `fullscreen_holes` has by default, is
+  that version's outline and fade; `kombi4:F` still sets another fade (28
+  to 160; Cockpit+'s "tight" is 36, its "wide" 84). Cockpit+ also widens
+  the fade where the map's picture is bright (a day map): this mask is
+  made once, for a dark map.
+- In Fullscreen with dials and Windowed map the phone is asked for its map
+  alone: Apple Maps no longer draws its own turn card and arrival-time card
+  into the picture (CarPlay's patch sends ShowUI
+  `maps:/car/instrumentcluster/map` with the whole cluster's geometry;
+  `carplay_patch.js plan --showui map`). The Cockpit widgets app draws both
+  over the map in those two layouts. **Without that app the cluster then
+  shows the map and no turn card**; Upstream small map keeps the phone's
+  own cards, as before. A plan made for the whole cluster by an earlier
+  release is planned again at the update and runs from CarPlay's next
+  start (the next head-unit start), as any change of the patch at an
+  update does.
+
+Not tried on a car: what each navigation app draws for the map's URL, and
+the new outline over BMW's gauges.
+
 ## 0.14.25.2
 
 The windowed map (`fullscreen = 2`; the app's Windowed map, until now its

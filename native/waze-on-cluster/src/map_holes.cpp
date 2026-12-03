@@ -72,41 +72,49 @@ float smin(float a, float b, float k)
     return b + (a - b) * h - k * h * (1 - h);
 }
 
+float clampf(float v, float lo, float hi)
+{
+    return std::min(hi, std::max(lo, v));
+}
+
 /* How much of the panel pixel at x, y is outside the KOMBI4 bezel's
- * outline (map_holes.h kombi4, after Cockpit+'s calibration): 0 well inside,
- * rising to 1 at the outline over the fade f (wider towards the sides). The
- * outline: its half width about the panel's centre line (960) as a curve of
- * the height above and below the middle (360), the top at 20 over the
- * centre rising to a brow from 104 at the sides, the bottom at 664 over the
- * centre and 599 at the sides; corners joined smoothly. */
+ * outline (map_holes.h kombi4): Cockpit+ 0.9.22's fullscreen mask (the
+ * mask_mode 1 its native/fullview-patch.js puts into cluster-render's video
+ * shaders), sum for sum, as it is over a dark map. 0 well inside, rising to
+ * 1 at the outline over the fade f at the sides and 0.85 f above and below
+ * (24-92 and 28-64 pixels). The outline: its half width about the panel's
+ * centre line (960) as a curve of the height above and below the middle
+ * (360), 808 there; the top at 86 over the centre, falling to 112 at 560
+ * either side; the bottom at 606 over the centre, 598 from 560 either side;
+ * the three joined smoothly, each measured in its own fade.
+ *
+ * Cockpit+'s shader also widens the fade over a bright (day) map, by the
+ * brightness of each pixel of the picture: a mask made once for every
+ * picture cannot, and keeps the dark map's. */
 float kombi4_cover(float f, float x, float y)
 {
     const float ax = std::fabs(x - 960);
-    float half, dhalf;
+    /* well inside (the shader's early out) */
+    if (ax < 620 - f * 1.4f && y > 112 + f * 1.2f && y < 598 - f)
+        return 0;
+    float half, inv_sec;
     if (y <= 360) {
-        const float u = std::min(1.4f, std::max(0.0f, (360 - y) / 237)), su = std::sqrt(std::max(u, 0.0001f)), u2 = u * u;
-        half = 808 - 191.2f * u * su + 41.3f * u2 * su - 108.2f * u2 * u2;
-        dhalf = (191.2f * 1.5f * su - 41.3f * 2.5f * u * su + 108.2f * 4 * u2 * u) / 237;
+        const float u = clampf((360 - y) / 237, 0, 1.4f);
+        half = 808 + u * (-42.11f + u * (-230.84f + u * (172.68f - 157.64f * u)));
+        inv_sec = clampf(0.9935f + u * (-0.4654f - 0.1617f * u), 0.25f, 1);
     } else {
-        const float v = std::min(1.4f, std::max(0.0f, (y - 360) / 239)), sv = std::sqrt(std::max(v, 0.0001f));
-        half = 808 - 121.7f * v * sv - 34.6f * v * v * sv;
-        dhalf = (-121.7f * 1.5f * sv - 34.6f * 2.5f * v * sv) / 239;
+        const float v = clampf((y - 360) / 239, 0, 1.4f);
+        half = 808 + v * (-30.44f + v * (-144.06f + 18.44f * v));
+        inv_sec = clampf(1.0045f + v * (-0.3488f + 0.0061f * v), 0.60f, 1);
     }
-    const float side = (ax - half) / std::sqrt(1 + dhalf * dhalf);
-    const float tb = std::min(1.4f, std::max(0.0f, (ax - 265) / 283));
-    const float brow = 104 + 19 * tb * tb, dbrow = 38 * tb / 283;
-    const float kc = smoothstep(155, 265, ax), tc = std::min(1.0f, std::max(0.0f, (ax - 155) / 110));
-    const float dkc = 6 * tc * (1 - tc) / 110;
-    const float top_y = 20 + (brow - 20) * kc, dtop = (brow - 20) * dkc + dbrow * kc;
-    const float top = (top_y - y) / std::sqrt(1 + dtop * dtop);
-    const float kb = smoothstep(320, 490, ax), tbt = std::min(1.0f, std::max(0.0f, (ax - 320) / 170));
-    const float dkb = 6 * tbt * (1 - tbt) / 170;
-    const float bot_y = 664 - 65 * kb, dbot = -65 * dkb;
-    const float bot = (y - bot_y) / std::sqrt(1 + dbot * dbot);
-    float sd = -smin(-side, -top, 28);
-    sd = -smin(-sd, -bot, 32);
-    const float fe = f * (0.50f + 0.42f * smoothstep(160, 290, ax) + 0.28f * smoothstep(290, 560, ax));
-    return smoothstep(-fe, 0, sd);
+    const float side = (ax - half) * inv_sec;
+    const float tt = clampf(ax / 560, 0, 1.4f), top = (86 + 26 * tt * tt) - y;
+    const float tb = clampf(ax / 560, 0, 1), bot = y - (606 - 8 * tb * tb);
+    const float f_top = clampf(f * 0.85f, 24, 92), f_bot = clampf(f * 0.85f, 28, 64);
+    /* each distance in its own fade, the largest of the three, smoothly */
+    float nd = -smin(-(side / f), -(top / f_top), 0.45f);
+    nd = -smin(-nd, -(bot / f_bot), 0.45f);
+    return smoothstep(-1, 0, nd);
 }
 
 /* How much of the panel pixel at x, y is outside the centred map's outline
@@ -167,7 +175,7 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
         const char *err = nullptr;
         if (kind == "kombi4" || kind == "center") {
             h.kind = kind == "kombi4" ? Hole::Kombi4 : Hole::Center;
-            h.r = 96;
+            h.r = kind == "kombi4" ? 52 : 96;
             if (colon != std::string::npos && (!numbers(item.substr(colon + 1), &v) || v.size() != 1))
                 err = kind == "kombi4" ? "must be kombi4 or kombi4:F" : "must be center or center:F";
             else if (colon != std::string::npos && (v[0] < 28 || v[0] > 160))

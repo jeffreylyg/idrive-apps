@@ -8,8 +8,10 @@
  * a fade and the fade's width linear across it, sharp without; overlapping
  * shapes the larger cover; the mask half the panel's size, sampled at each
  * 2x2's centre; kombi4, the KOMBI4 bezel outline: the map under the middle
- * and the dial faces, the corners, outer scale, bottom bar and gear window
- * clear, its outline fading inwards over its fade, symmetric; center, the
+ * and the dial faces in a band, the corners, outer scale, the cluster's top,
+ * its bottom bar and gear window clear, each pixel what Cockpit+ 0.9.22's
+ * shader makes it, its outline fading inwards over its fade, symmetric;
+ * center, the
  * map centred between the dials: the middle covered by the map, the dials,
  * top, bottom, gear window and the speed readout's pocket left of it clear,
  * its outline fading inwards, the pocket on the left only. */
@@ -139,16 +141,16 @@ int main()
         zero = zero && b == 0;
     ok("mask without holes: all map", zero);
 
-    /* kombi4: the KOMBI4 bezel outline (Cockpit+'s calibration). */
+    /* kombi4: the KOMBI4 bezel outline, Cockpit+ 0.9.22's fullscreen mask. */
     std::vector<Hole> k = parsed("kombi4");
-    ok("kombi4: read, its fade 96 by default", k.size() == 1 && k[0].kind == Hole::Kombi4 && k[0].r == 96);
+    ok("kombi4: read, its fade 52 by default", k.size() == 1 && k[0].kind == Hole::Kombi4 && k[0].r == 52);
     ok("kombi4:68: its fade", parsed("kombi4:68").size() == 1 && parsed("kombi4:68")[0].r == 68);
     ok("kombi4 with a fade out of 28-160, or more numbers, refused",
        refused("kombi4:20") && refused("kombi4:200") && refused("kombi4:96,1") && refused("kombi4:x"));
     ok("kombi4 beside other shapes", parsed("kombi4;rect:0,0,10,10").size() == 2);
     ok("kombi4: the map under the middle and the dial faces",
        hole_cover(k, 0, 960, 360) == 0 && hole_cover(k, 0, 400, 360) == 0 && hole_cover(k, 0, 1520, 360) == 0 &&
-           hole_cover(k, 0, 960, 120) == 0);
+           hole_cover(k, 0, 960, 250) == 0 && hole_cover(k, 0, 960, 540) == 0);
     ok("kombi4: the corners, the outer scale and the far sides clear",
        hole_cover(k, 0, 10, 10) == 1 && hole_cover(k, 0, 1910, 710) == 1 && hole_cover(k, 0, 40, 360) == 1 &&
            hole_cover(k, 0, 1880, 360) == 1 && hole_cover(k, 0, 500, 40) == 1);
@@ -157,9 +159,42 @@ int main()
         for (float gy = 656; gy < 720; gy += 8)
             gear = gear && hole_cover(k, 0, gx, gy) == 1;
     ok("kombi4: the gear window (x 1380-1460 from y 656) wholly clear", gear);
-    ok("kombi4: the bottom bar clear, the map down to about 640 in the middle",
-       hole_cover(k, 0, 300, 700) == 1 && hole_cover(k, 0, 960, 600) == 0 && hole_cover(k, 0, 960, 700) == 1);
-    const float soft = hole_cover(k, 0, 960, 650), tight = hole_cover(parsed("kombi4:28"), 0, 960, 650);
+    ok("kombi4: a band: clear down to 86 and from 606 in the middle, the map half there at about 108 and 584",
+       hole_cover(k, 0, 960, 40) == 1 && near(hole_cover(k, 0, 960, 86), 1, 0.001f) &&
+           near(hole_cover(k, 0, 960, 606), 1, 0.001f) && hole_cover(k, 0, 960, 700) == 1 &&
+           hole_cover(k, 0, 300, 700) == 1 && near(hole_cover(k, 0, 960, 108), 0.5f, 0.03f) &&
+           near(hole_cover(k, 0, 960, 584), 0.5f, 0.03f));
+    /* Cockpit+ 0.9.22's shader (native/fullview-patch.js, mask_mode 1, over a
+     * dark map), its sums worked in a script at these pixels: fade, x, y, how
+     * much of the pixel is not the map's (1 less its alpha). */
+    static const struct {
+        int f;
+        float x, y, cover;
+    } kShader[] = {
+        {52, 960, 360, 0.0000f},  {52, 400, 360, 0.0000f},   {52, 1520, 360, 0.0000f},  {52, 960, 250, 0.0000f},
+        {52, 960, 120, 0.1352f},  {52, 960, 100, 0.7626f},   {52, 960, 86, 1.0000f},    {52, 960, 590, 0.7018f},
+        {52, 960, 606, 1.0000f},  {52, 960, 620, 1.0000f},   {52, 300, 200, 0.6412f},   {52, 1620, 200, 0.6412f},
+        {52, 200, 360, 0.0195f},  {52, 170, 360, 0.7265f},   {52, 152, 360, 1.0000f},   {52, 1720, 360, 0.0195f},
+        {52, 760, 150, 0.0000f},  {52, 1300, 560, 0.0020f},  {52, 500, 580, 0.5508f},   {52, 960, 540, 0.0000f},
+        {52, 700, 100, 0.9055f},  {52, 1420, 630, 1.0000f},  {52, 330, 130, 1.0000f},   {52, 1590, 590, 0.9360f},
+        {52, 240, 250, 0.6342f},  {52, 1680, 470, 0.1724f},  {28, 960, 120, 0.0000f},   {28, 960, 100, 0.3762f},
+        {28, 960, 590, 0.3936f},  {28, 300, 200, 0.1545f},   {28, 170, 360, 0.2973f},   {28, 500, 580, 0.1725f},
+        {28, 700, 100, 0.7185f},  {28, 1590, 590, 0.8017f},  {28, 240, 250, 0.1445f},   {96, 960, 120, 0.6238f},
+        {96, 960, 100, 0.9218f},  {96, 960, 590, 0.8438f},   {96, 300, 200, 0.8769f},   {96, 200, 360, 0.5049f},
+        {96, 760, 150, 0.1634f},  {96, 1300, 560, 0.2513f},  {96, 1680, 470, 0.6500f},  {160, 960, 120, 0.6912f},
+        {160, 960, 100, 0.9376f}, {160, 960, 590, 0.8438f},  {160, 300, 200, 0.9527f},  {160, 200, 360, 0.7865f},
+        {160, 760, 150, 0.2687f}, {160, 1300, 560, 0.2513f}, {160, 1680, 470, 0.8558f},
+    };
+    bool shader_same = true;
+    for (const auto &p : kShader) {
+        const float got = hole_cover(parsed("kombi4:" + std::to_string(p.f)), 0, p.x, p.y);
+        if (!near(got, p.cover, 0.002f)) {
+            std::printf("     (kombi4:%d at %g,%g: %.4f, the shader's %.4f)\n", p.f, p.x, p.y, got, p.cover);
+            shader_same = false;
+        }
+    }
+    ok("kombi4: Cockpit+ 0.9.22's shader at 51 pixels, with its fades 28, 52, 96 and 160", shader_same);
+    const float soft = hole_cover(k, 0, 960, 590), tight = hole_cover(parsed("kombi4:28"), 0, 960, 590);
     ok("kombi4: the outline fades inwards, a narrower fade keeping more map near it", soft > 0 && soft < 1 && tight < soft);
     ok("kombi4: symmetric about the centre line",
        std::fabs(hole_cover(k, 0, 300, 200) - hole_cover(k, 0, 1620, 200)) < 1e-4f);

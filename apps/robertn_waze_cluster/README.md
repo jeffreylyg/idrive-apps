@@ -63,9 +63,11 @@ The app is in the head unit's display language.
   - **Upstream small map** (the default): the central map area, as
     upstream. The phone lays its map out for that area.
   - **Fullscreen with dials:** the map fills the cluster inside the
-    gauges' outline. **The dial faces are covered**; the speed scale, the
-    outer readouts, the bottom bar with the gear indicator and the warning
-    lights stay visible.
+    gauges' outline, in a band between the cluster's top and its bottom
+    bar, its edge fading out (the outline and fade of Cockpit+ 0.9.22's
+    fullscreen). **The dial faces are covered**; the speed scale, the
+    outer readouts, the top of the cluster, the bottom bar with the gear
+    indicator and the warning lights stay visible.
   - **Windowed map:** the fullscreen picture in a window: the map in the
     central map area again, under BMW's own gauges, showing the phone's
     whole-cluster picture scaled down to it (two thirds). BMW's right-side
@@ -77,9 +79,12 @@ The app is in the head unit's display language.
 
   In Fullscreen with dials and Windowed map CarPlay's patch gives the
   phone the whole cluster's layout (1632x720, as Cockpit+ does on this
-  cluster), so the map, the turn card and the arrival-time card are laid
-  out for it; in Upstream small map the patch is the central map area's, as
-  before. Switching between those two is immediate (the map moves between
+  cluster) and asks it for its map alone: the phone draws neither its turn
+  card nor its arrival-time card there. The Cockpit widgets app (below)
+  draws both over the map in these two layouts; **without that app the
+  cluster shows the map and no turn card**, as with Cockpit+'s own
+  fullscreen. In Upstream small map the patch is the central map area's, as
+  before, with the phone's own cards. Switching between those two is immediate (the map moves between
   the whole cluster and the central map area; CarPlay keeps running);
   switching to or from Upstream small map restarts CarPlay (the phone
   reconnects), or waits for a head-unit restart where CarPlay cannot be
@@ -91,11 +96,13 @@ The app is in the head unit's display language.
 
   **Cockpit widgets**, a separate app of this repository
   ([its README](../jeffreylyg_cockpit/README.md)), draws over the map and
-  follows this layout: a digital speed readout, a turn card, the arrival
-  time and a right-side card (media, trip values, tyres) with Fullscreen
-  with dials, where the map covers BMW's digital speed and the cluster
-  takes its right-side widget off the screen; the turn card and the arrival
-  time with Windowed map; nothing with Upstream small map.
+  follows this layout: a digital speed readout, the gear, a turn card, the
+  arrival time, a right-side card (media, trip values, tyres) and readouts
+  round the gauges (brake pressure, oil and coolant temperature, cabin
+  temperature, the 12 V battery) with Fullscreen with dials, where the map
+  covers BMW's digital speed and the cluster takes its right-side widget
+  off the screen; the turn card and the arrival time with Windowed map;
+  nothing with Upstream small map.
 - **Own settings for this driver:** ticked, the current driver profile
   keeps its own Show on, Cluster map layout, HUD size and HUD position.
   Show on and the HUD settings are greyed for a moment while the page loads

@@ -136,6 +136,32 @@ ok('the shifted build moves every site', ['slot', 'sink', 'call', 'mm'].every(fu
         ok('only the ShowUI ' + (w === 'str' ? 'log text' : 'call site') + ' patched: found, one site patched', m.ok &&
             showIs(m) === (w === 'str' ? 'patched/stock' : 'stock/patched'), json(m));
     });
+    /* The ShowUI URL's two forms: the page with the arrival-time card (eta,
+     * what the edit writes unless told otherwise) and the map alone (map),
+     * in the same 64 bytes of log text, for the same call site. */
+    (function () {
+        var m0 = locator.locate(s.buf).showui, mapForm = m0.forms.filter(function (f) { return f.name === 'map'; })[0], h = Buffer.from(b);
+        ok('the ShowUI URL\'s forms: eta, the one written by default, and map, 64 bytes of log text each; stock holds neither',
+            json(m0.forms.map(function (f) { return [f.name, f.url, f.strBytes.length / 2]; })) ===
+                json([['eta', 'maps:/car/instrumentcluster?showETA=yes', 64], ['map', 'maps:/car/instrumentcluster/map', 64]]) &&
+            m0.forms[0].strBytes === m0.strBytes && m0.strForm === null && loc.showui.strForm === 'eta' &&
+            json(locator.SHOWUI_FORMS) === json([{ name: 'eta', url: 'maps:/car/instrumentcluster?showETA=yes' }, { name: 'map', url: 'maps:/car/instrumentcluster/map' }]),
+            json([m0.forms, m0.strForm, loc.showui.strForm]));
+        Buffer.from(mapForm.strBytes, 'hex').copy(h, s.at.showStr);
+        var lm = locator.locate(h), m = lm.showui;
+        ok('patched build asking for the map alone: the same sites, both patched, the map form, the lea at its URL', json(showSites(lm)) === json(showExpected(s.at)) &&
+            showIs(m) === 'patched/patched' && m.strForm === 'map' && m.url === loc.showui.url && m.callBytes === loc.showui.callBytes &&
+            h.toString('latin1', s.at.showStr, s.at.showStr + 64) === 'mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster/map\0' + '\0'.repeat(8) &&
+            h.toString('latin1', m.url, m.url + 32) === 'maps:/car/instrumentcluster/map\0', json(m));
+        [24, 40, 56, 63].forEach(function (k) {
+            var a = Buffer.from(s.buf), t2 = Buffer.from(s.buf), form = Buffer.from(mapForm.strBytes, 'hex');
+            form.copy(a, s.at.showStr, 0, k);
+            form.copy(t2, s.at.showStr + k, k, 64);
+            var m1 = locator.locate(a).showui, m2 = locator.locate(t2).showui;
+            ok('the map-only log text cut short at byte ' + k + ', either way: found, mixed', m1.ok && m2.ok && showIs(m1) === 'mixed/stock' && showIs(m2) === 'mixed/stock' &&
+                m1.strForm === null && m2.strForm === null, json([m1, m2]));
+        });
+    })();
     for (var k = 1; k < 11; k++) {
         var hc = Buffer.from(s.buf), hs = Buffer.from(s.buf);
         writeShowUi(hc, s.at, 'call', k);
@@ -315,6 +341,21 @@ try {
     ok('verify: enabled', r.code === 0 && /OK: variant IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557\?mime_type=video\/H264, self-start on, res 1088x480, map URL on, ShowUI URL with ETA$/m.test(r.out), r.out);
     r = run(['revert', '--target', tgt, '--yes']);
     ok('revert: byte-exact original', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
+
+    /* That patch with the ShowUI URL asking for the map alone, as a plan
+     * with --showui map reads laid over the file (no release wrote it into
+     * one): known, status and verify say so, revert restores the original. */
+    run(['apply', '--target', tgt, '--panel', 'high', '--unproven', '--yes']);
+    b = fs.readFileSync(tgt);
+    Buffer.from(locator.locate(b).showui.forms.filter(function (f) { return f.name === 'map'; })[0].strBytes, 'hex').copy(b, at.showStr);
+    fs.writeFileSync(tgt, b);
+    r = run(['status', '--target', tgt]);
+    ok('the ShowUI URL asking for the map alone: known, restorable, PATCHED MAP ONLY', /known:\s+yes, modified build/.test(r.out) && /^restorable:\s+yes$/m.test(r.out) &&
+        /^showui:\s+PATCHED MAP ONLY \(ShowUI asks the phone for maps:\/car\/instrumentcluster\/map, the map without its turn card and arrival-time card\)$/m.test(r.out), r.out);
+    r = run(['verify', '--target', tgt]);
+    ok('the ShowUI URL asking for the map alone: verify passes, ShowUI URL map only', r.code === 0 && /map URL on, ShowUI URL map only$/m.test(r.out), r.out);
+    r = run(['revert', '--target', tgt, '--yes']);
+    ok('the ShowUI URL asking for the map alone: revert restores the original', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
 
     /* One map URL site written and not the other: unrecognised; revert
      * writes the whole backup. */

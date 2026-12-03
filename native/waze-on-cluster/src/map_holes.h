@@ -12,10 +12,13 @@
  *   ring:X,Y,W,H,T[,A0,A1]    the band T wide inside that ellipse's edge,
  *                             from A0 to A1 degrees clockwise from the top
  *                             (0,360 by default: all of it)
- *   kombi4[:F]                everything outside the KOMBI4 cluster's bezel
- *                             (the map shown inside its outline only), the
- *                             outline fading inwards over about F pixels
- *                             (28-160, 96 by default), wider at the sides
+ *   kombi4[:F]                everything outside the KOMBI4 cluster's bezel,
+ *                             above the dials' tops and below the bottom
+ *                             bar's top (the map shown inside that outline
+ *                             only: a band, y 86-606 in the middle), the
+ *                             outline fading inwards over F pixels at the
+ *                             sides and 0.85 F above and below (F 28-160,
+ *                             52 by default)
  *   center[:F]                everything outside a map centred between the
  *                             dials (x about 492-1428 at mid-height,
  *                             narrower above and below, y 120-600) and the
@@ -26,13 +29,16 @@
  * separated by ";". The others' edges fade over `feather` pixels, centred on
  * the shape's edge.
  *
- * kombi4 is the bezel outline Cockpit+ (github.com/Hyperionism/
- * idrive7-cockpit-plus, GPL-3.0) calibrated on a G20's KOMBI4 for its
- * fullview_dials mode: the map runs under the dial faces, while the scale
- * numbers, the outer readouts, the bottom bar and the gear window (x
- * 1380-1460 from y 656, which the cluster blacks out when a scene covers it)
- * stay clear. center is its center_panel mode's outline, as it is while
- * driving: the dials, the outer readouts and the speed readout clear.
+ * kombi4 is the outline of Cockpit+'s fullview_dials mode as its 0.9.22 has
+ * it (github.com/Hyperionism/idrive7-cockpit-plus, GPL-3.0; calibrated on a
+ * G20's KOMBI4), with that version's default fade: the map runs under the
+ * dial faces in a band, while the scale numbers, the outer readouts, the
+ * cluster's top and bottom bar and the gear window (x 1380-1460 from y 656,
+ * which the cluster blacks out when a scene covers it) stay clear. Its
+ * shader also widens the fade where the map's picture is bright (a day
+ * map); this mask is the one over a dark map, at any brightness. center is
+ * its center_panel mode's outline, as it is while driving: the dials, the
+ * outer readouts and the speed readout clear.
  *
  * The mask is made on the head unit (hole_mask_in), over the map's quad at
  * half its size, one byte a pixel: 255 where the map is not drawn, 0 where

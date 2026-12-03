@@ -739,16 +739,30 @@ function locateMapUrl(im, res, sp, r, rela, inits) {
 
 /* requestStream sends the phone ShowUI(alternateDisplayUrl().c_str(), uuid):
  * the cluster display's URL, a global std::string built from ALT_URL, read
- * through its getter. The edit hands ShowUI SHOWUI_URL instead, held in the
+ * through its getter. The edit hands ShowUI another URL instead, held in the
  * bytes of the log text of that same call's result check: patched, the text
- * up to `ShowUI(`, its NUL, then the URL (SHOWUI_FORM). The call site
+ * up to `ShowUI(`, its NUL, then the URL and its NUL, to SHOWUI_LEN bytes
+ * (the longer form's; NULs after a shorter one). SHOWUI_FORMS are the
+ * patched forms: `eta`, SHOWUI_URL, the cluster page with its arrival-time
+ * card, which the patch writes unless told otherwise; `map`, MAP_URL, that
+ * page's map alone, without the phone's turn card and arrival-time card,
+ * for a cluster where another program draws those over the map (Cockpit+
+ * asks the phone for it so). The call site
  * `call getter ; mov rdi,rN ; mov rsi,[rax]` (either order of the two movs)
- * becomes `mov rdi,rN ; lea rsi,[rip+URL] ; nop`, the same 11 bytes. */
+ * becomes `mov rdi,rN ; lea rsi,[rip+URL] ; nop`, the same 11 bytes, for
+ * either form: the URL starts at the same byte. */
 var ALT_URL = 'maps:/car/instrumentcluster';
 var SHOWUI_URL = ALT_URL + '?showETA=yes';
 var SHOWUI_TEXT = 'mCinemoCarPlay->ShowUI(';
-var SHOWUI_FORM = Buffer.from(SHOWUI_TEXT + '\0' + SHOWUI_URL + '\0', 'latin1');
-var SHOWUI_LEN = SHOWUI_FORM.length, SHOWUI_AT = SHOWUI_TEXT.length + 1, SHOWUI_CALL = 11;
+var SHOWUI_LEN = SHOWUI_TEXT.length + 1 + SHOWUI_URL.length + 1, SHOWUI_AT = SHOWUI_TEXT.length + 1, SHOWUI_CALL = 11;
+function showUiForm(name, url) {
+    if (SHOWUI_AT + url.length + 1 > SHOWUI_LEN) throw new Error('ShowUI URL longer than its form');
+    var bytes = Buffer.alloc(SHOWUI_LEN);
+    bytes.write(SHOWUI_TEXT + '\0' + url + '\0', 'latin1');
+    return { name: name, url: url, bytes: bytes };
+}
+var SHOWUI_FORMS = [showUiForm('eta', SHOWUI_URL), showUiForm('map', MAP_URL)];
+var SHOWUI_FORM = SHOWUI_FORMS[0].bytes;
 /* The check's log text as built: the expression the call was written as. */
 var SHOWUI_EXPR = /^mCinemoCarPlay->ShowUI\( ::(?:\w+::)*CarPlayConstantsRepository::alternateDisplayUrl\(\)\.c_str\(\), /;
 var MOV_RSI_RAX = [0x48, 0x8b, 0x30], LEA_RSI = Buffer.from([0x48, 0x8d, 0x35]);
@@ -853,9 +867,10 @@ function branchIntoWhyNot(im, rs, a, b) {
  * URL with carplay.conf's SHOW_UI_OPTIONS itself.
  *   The log text: the one string starting `mCinemoCarPlay->ShowUI(`,
  * reading as the check of `ShowUI( …alternateDisplayUrl().c_str(), …`
- * (stock) or as SHOWUI_FORM (patched); without either, a NUL at either of
- * SHOWUI_FORM's NULs (the stock text has none in its first SHOWUI_LEN bytes)
- * is a write of ours cut short ('mixed'). It is loaded by one lea, in
+ * (stock) or as one of SHOWUI_FORMS (patched; strForm names it); without
+ * either, a NUL at the text's NUL or at the form's last byte (the stock
+ * text has none in its first SHOWUI_LEN bytes) is a write of ours cut short
+ * ('mixed'). It is loaded by one lea, in
  * requestStream (the function loading its own name at its entry), nothing
  * else loads inside it but, at the URL, the call site's lea, and no RELA
  * addend points into it.
@@ -867,13 +882,15 @@ function branchIntoWhyNot(im, rs, a, b) {
  * patched form (or, cut short, a mix of the two), followed by the ShowUI
  * call and its result's check with the log text; no branch lands inside it.
  * strIs and callIs say which form each site holds: 'stock', 'patched' or
- * 'mixed'. */
+ * 'mixed'. strBytes is what the edit writes into the log text by default
+ * (the `eta` form); forms, each form's ({ name, url, strBytes }). */
 function locateShowUi(im, str, refs, inits, rela) {
     if (!str.setShowUi.err) return { ok: false, na: true, reason: 'ShowUI URL: not applicable (the build adds carplay.conf\'s SHOW_UI_OPTIONS to it)' };
     if (!im.starts.length) return { ok: false, reason: 'ShowUI URL: no function table' };
     if (str.showUi.err) return { ok: false, reason: 'ShowUI URL: ' + str.showUi.err.replace(/^self-start: ShowUI string/, 'ShowUI log text') };
     var buf = im.buf, s = str.showUi.off;
-    var strIs = buf.slice(s, s + SHOWUI_LEN).equals(SHOWUI_FORM) ? 'patched'
+    var heldText = buf.slice(s, s + SHOWUI_LEN), strForm = SHOWUI_FORMS.filter(function (f) { return heldText.equals(f.bytes); })[0];
+    var strIs = strForm ? 'patched'
         : buf[s + SHOWUI_AT - 1] === 0 || buf[s + SHOWUI_LEN - 1] === 0 ? 'mixed'
         : SHOWUI_EXPR.test(stringAt(buf, s)) ? 'stock' : null;
     if (!strIs) return { ok: false, reason: 'ShowUI URL: ShowUI not called with the alternate display URL' };
@@ -921,7 +938,9 @@ function locateShowUi(im, str, refs, inits, rela) {
     if (rela.some(function (a) { return a >= sVa && a < sVa + SHOWUI_LEN; })) return { ok: false, reason: 'ShowUI URL: a data pointer into the log text' };
     return {
         ok: true, str: s, len: SHOWUI_LEN, call: at, callLen: SHOWUI_CALL, url: url, getter: getter.off, requestStream: rs.off,
-        strIs: strIs, callIs: win.is, strBytes: SHOWUI_FORM.toString('hex'), callBytes: win.patched.toString('hex'), callStock: win.stock.toString('hex'),
+        strIs: strIs, strForm: strForm ? strForm.name : null, callIs: win.is, strBytes: SHOWUI_FORM.toString('hex'),
+        callBytes: win.patched.toString('hex'), callStock: win.stock.toString('hex'),
+        forms: SHOWUI_FORMS.map(function (f) { return { name: f.name, url: f.url, strBytes: f.bytes.toString('hex') }; }),
     };
 }
 
@@ -1091,6 +1110,7 @@ function sha256(b) { return require('crypto').createHash('sha256').update(b).dig
 
 module.exports = {
     locate: locate, buildId: elfBuildId, SINK_STOCK: SINK_STOCK, MAP_URL: MAP_URL, MAP_URL_FORMS: FORMS, SHOWUI_URL: SHOWUI_URL, ALT_URL: ALT_URL,
+    SHOWUI_FORMS: SHOWUI_FORMS.map(function (f) { return { name: f.name, url: f.url }; }),
     stockOriginal: stockOriginal, partsDiffering: partsDiffering,
     /* both patchers' words for a file another build than its backup by its
      * build-id: a car software update replaced it */
