@@ -57,6 +57,7 @@ lacks.
 | `host` | `ref` (a scene with `layers` 1) or `into` (a target this client's layers are on, [below](#hosting-from-layers)), `target`, `x`, `y`, `w`, `h`, `src_x`, `src_y`, `src_w`, `src_h`, `shown`; optional `edge_top`, `edge_bottom`, `edge_fade`, `edge_dim`, `edge_blur` ([below](#hosting-another-target)) |
 | `unhost` | `ref` or `into`, `target`: that host of `target` ends; to a service whose hello has `host_layers` 1 |
 | `cutout` | `target`, `id` (0-255, default 0), `x`, `y`, `w`, `h`: none of the service's layers on the target draw inside the rect ([below](#cut-outs)); the same `id` again moves it; without `w` and `h`, or either 0, it goes; to a service whose hello has `cutout` 1 |
+| `give_way` | `target`, `on` (1, the default: this client asks every client to leave `target` to the stock HMI's own display; 0: no longer) ([below](#giving-way-on-request)); to a service whose hello has `give_way` 1 |
 | `drop` | `ref`: a layer, a scene, an asset no layer samples and no font is over (else refused: `asset in use`), a font no text layer draws from (else refused: `font in use`), a canvas nothing draws in or samples (else refused: `canvas in use`), or a value (its links undone) |
 | `repeat` | `ref` (a video layer): a frame whose atlas is the layer's last frame's, byte for byte, in place of that frame; to a service whose hello has `repeat` 1 |
 | `shm` | `ref` (a video layer), `slots` (1-4), with a descriptor passed on the message (SCM_RIGHTS): the layer's [shared frame buffer](#shared-frames); answered by a `shm` event; to a service whose hello has `shm_frames` 1 |
@@ -1166,17 +1167,47 @@ that tests no depth is not cut). Refused with `this display can't cut
 layers` on iDrive 8, whose hello has `cutout` 0. An error names the target
 when it is unknown.
 
+### Giving way on request
+
+Some of the stock HMI's own display shows only while a target is off the
+screen: while `panel` is shown the cluster takes its right-side widget
+(slot 0x200) off, and with it the card of a phone call. No slot says so,
+so no target can give way to it by itself (`<target>_yield_slots`). A
+client that knows of it (an app that follows the telephone's call state,
+say) asks: `give_way` with `target`, and again with `on` 0 when it is over.
+
+The service takes no layer off the target. It tells every client, with a
+`give_way` event (`target`, `on` 1, `app`: who asks), and each client
+decides what its layers there do: hide, or move to another target (a map
+back to its own slot). While a target is asked to give way it is released
+as soon as no layer wants it, after their fade-out and without its
+`<target>_linger_ms`, so the stock HMI's display is back at once; a layer
+that still wants it keeps it shown. When no client asks any more, every
+client is told with `on` 0, the layers come back as their clients decide,
+and the target lingers as before.
+
+A client learns what holds from the service's hello: `giving_way` names
+the targets asked to give way then, so it knows before it makes or shows
+a layer; the events follow for every change. A client's asks end with its
+connection; the C++ and the Node client send theirs again after a reconnect.
+The same ask twice changes nothing, and several clients may ask for one
+target: it gives way until the last of them stops (the event names one of
+them, and comes again with another's name when that one stops). An unknown
+target is refused (`unknown target T`), as is an `on` that is neither 0
+nor 1.
+
 ## Service to client
 
 Every JSON message has `ev`.
 
 | ev | Fields | When |
 |---|---|---|
-| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`), `video_mask` (1: takes a video layer's [mask](#masked-videos); absent from older services), `video_mask_day` (1: a masked video takes a second mask, for its bright pixels; absent from older services) | after the client's hello |
+| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`), `video_mask` (1: takes a video layer's [mask](#masked-videos); absent from older services), `video_mask_day` (1: a masked video takes a second mask, for its bright pixels; absent from older services), `give_way` (1: takes `give_way`; absent from older services, which answer `unknown op`), `giving_way` (the targets a client asks to give way as of this hello, their names separated by commas, `panel`; empty: none; [Giving way on request](#giving-way-on-request)) | after the client's hello |
 | `layer` | `ref`, `state`, `reason` | the layer's state changed |
 | `target` | `target`, `state`, `holder`, `reason`, `retry_in_ms`, `rendering`, `guide_disabled`, `disabled` | a target's state changed |
 | `budget` | `cap_kb_per_s`, `max_kb_per_s`, `floor_kb_per_s`, `reason` | the upload cap changed |
 | `fps_cap` | `fps` (0: not held any more), `app` (the client whose layer holds it; empty with 0) | another client's `others_fps` holds this client's video layers to `fps` updates a second, at another rate, or no longer ([above](#bandwidth-for-a-layer)) |
+| `give_way` | `target`, `on` (1: a client asks `target` to give way; 0: none does any more), `app` (a client that asks; empty with 0) | to every client, the asking one too, when a target starts or stops being asked to give way, or the client named stops while another still asks ([above](#giving-way-on-request)); what holds at a client's hello is in the hello's `giving_way` |
 | `shm` | `ref`, `ok` (1: the layer's frames may go through its shared buffer), `reason` (why not, with 0) | the answer to `shm` |
 | `error` | `op`, `ref`, `reason`; `line` for an edit line; `target` for a `host`, and `into` for one with `into` | a message was refused, or an edit line changed nothing |
 | `status` | `text` | after a status request; among its lines, one for each slot the KOMBI's latest reports name: `slot 0x203 status 2: 0x1000400 class 0 map 1, ...` (each row's content, class and map status) |

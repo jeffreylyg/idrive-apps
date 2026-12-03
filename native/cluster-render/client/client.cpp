@@ -185,6 +185,14 @@ void Client::disconnect(int64_t now_ms)
         if (on_fps_cap)
             on_fps_cap(0, "");
     }
+    give_way_ = false;
+    if (!giving_way.empty()) {
+        const std::map<std::string, std::string> was = std::move(giving_way);
+        giving_way.clear();
+        if (on_give_way)
+            for (const auto &kv : was)
+                on_give_way(kv.first, false, "");
+    }
     cur_.clear();
     cur_px_.clear();
     cur_off_ = 0;
@@ -283,8 +291,33 @@ void Client::read_events()
             scene_anim_ = j["scene_anim"] == "1";
             text_ = j["text"] == "1";
             over_order_ = j["over_order"] == "1";
+            give_way_ = j["give_way"] == "1";
+            /* the targets asked to give way as of the hello (a list of
+             * their names), known before on_ready */
+            {
+                const std::map<std::string, std::string> was = std::move(giving_way);
+                giving_way.clear();
+                const std::string names = j["giving_way"];
+                for (size_t at = 0; at < names.size();) {
+                    const size_t comma = std::min(names.find(',', at), names.size());
+                    if (comma > at)
+                        giving_way[names.substr(at, comma - at)];
+                    at = comma + 1;
+                }
+                if (on_give_way) {
+                    for (const auto &kv : was)
+                        if (!giving_way.count(kv.first))
+                            on_give_way(kv.first, false, "");
+                    for (const auto &kv : giving_way)
+                        if (!was.count(kv.first))
+                            on_give_way(kv.first, true, "");
+                }
+            }
             ready_ = true;
             backoff_ = 0;
+            if (give_way_)
+                for (const std::string &t : give_way_asks_)
+                    queue(json_object({{"op", json_quote("give_way")}, {"target", json_quote(t)}, {"on", "1"}}));
             /* after the layers, which went at connect */
             if (host_layers_)
                 for (const auto &kv : layer_hosts_)
@@ -335,6 +368,15 @@ void Client::read_events()
             fps_cap_app = fps_cap ? j["app"] : std::string();
             if (on_fps_cap)
                 on_fps_cap(fps_cap, fps_cap_app);
+        } else if (ev == "give_way") {
+            const std::string target = j["target"];
+            const bool on = j["on"] == "1";
+            if (on)
+                giving_way[target] = j["app"];
+            else
+                giving_way.erase(target);
+            if (on_give_way)
+                on_give_way(target, on, on ? j["app"] : std::string());
         } else if (ev == "status" && on_status) {
             on_status(j["text"]);
         } else if (ev == "hosting") {
@@ -1374,6 +1416,21 @@ bool Client::link(uint32_t ref, const std::string &uniform, uint32_t value, uint
     queue_for(ref, m);
     send_now();
     return true;
+}
+
+void Client::give_way(const std::string &target, bool on)
+{
+    if (target.empty() || on == (give_way_asks_.count(target) != 0))
+        return;
+    if (on)
+        give_way_asks_.insert(target);
+    else
+        give_way_asks_.erase(target);
+    /* to an older service nothing: it would answer with an error */
+    if (ready_ && give_way_) {
+        queue(json_object({{"op", json_quote("give_way")}, {"target", json_quote(target)}, {"on", on ? "1" : "0"}}));
+        send_now();
+    }
 }
 
 void Client::request_status()

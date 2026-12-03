@@ -137,6 +137,15 @@ Every client's layers on a target are drawn in that target's scene.
   `hud_yield_ms` (1500) after they go; never for route guidance. A layer
   with `yield` 0 keeps it shown over them. `hud_yield_slots = 0x321,0x322`
   also gives way to calls and other pop-ups.
+- **Giving way on request.** What the cluster shows only while a target is
+  off the screen has no slot to watch: with `panel` shown it takes its
+  right-side widget off, and a phone call's card with it. A client that
+  knows of the call asks the target to give way (`give_way`,
+  PROTOCOL.md "Giving way on request"). Every client is told and takes its
+  own layers off, or moves them (the Waze map goes back to its map slot);
+  the service takes none off, and releases the target without its linger
+  as soon as no layer wants it. The ask ends when the client says so, or
+  with its connection.
 - **Guide hold** (iDrive 7, `guide_hold = 1`, the default). While `map` is
   shown and the stock HMI's CarPlay turn box (content 0x01000310) is in its
   slot (0x105 or 0x103, found by itself with `guide_slots = auto`), the

@@ -28,6 +28,8 @@
  * - The slot is requested when at least one layer wants it and released only
  *   when none has for linger_ms, so clients coming and going, or one
  *   replacing another, never unmaps it: their layers change in the scene.
+ *   While a client asks the target to give way (leave_at_once), it is
+ *   released as soon as none wants it, with no linger.
  * - The display never takes a slot from the content it shows: a map into a
  *   slot that shows other content is accepted and parked, invisible, and
  *   the oldest parked mapping is shown when the shown one goes (VERIFIED on
@@ -520,6 +522,13 @@ public:
      * stock pop-ups (yield), and whether any of its layers, visible or
      * not, has preload 1 (Preload, above). */
     void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false);
+    /* A client asks the target to give way to the stock HMI's own display
+     * (Server, PROTOCOL.md "Giving way on request"), or none does any more:
+     * while one does, the target is released as soon as no layer wants it,
+     * without its linger, so what the stock HMI shows only with the target
+     * off the screen is back at once. A target a layer still wants is left
+     * as it is: the clients take their layers off, not the service. */
+    void leave_at_once(int target, bool on);
     /* After the compositor's wants: each hold is wanted, contending, exactly
      * while the target it follows is shown and its wanting layers let it
      * hold (none has guide_hold false), one of take_over_contents is mapped
@@ -642,6 +651,7 @@ private:
         TargetStatus status;
         bool wanted = false, contend = false, guide_hold = true;
         bool yield = true;   /* no wanting layer has yield false (popup_blocks) */
+        bool leave_at_once = false;   /* a client asks it to give way: no linger (leave_at_once()) */
         bool requested = false;
         bool refused = false;        /* a hold whose slot the display refused: not asked for again */
         bool declined = false;       /* a hold: the target it follows does not let it hold */

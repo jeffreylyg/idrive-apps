@@ -601,6 +601,7 @@ void Server::drop_client(size_t i)
     close(c.fd);
     clients_.erase(clients_.begin() + i);
     status_gen_++;
+    settle_give_way();   /* its asks end with it */
 }
 
 void Server::read_client(Client &c, int64_t now_ms)
@@ -924,6 +925,11 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
             if (t.follows.empty())
                 targets += (targets.empty() ? "" : ",") + t.name + ":" + std::to_string(t.width) + "x" +
                            std::to_string(t.height);
+        /* the targets asked to give way as of this hello; a change after
+         * it is a give_way event (report()) */
+        std::string giving_way;
+        for (const auto &kv : give_way_)
+            giving_way += (giving_way.empty() ? "" : ",") + slots_->targets()[kv.first].name;
         send(c, cr::json_object({{"ev", cr::json_quote("hello")},
                                  {"proto", std::to_string(cr::kProtocolVersion)},
                                  {"backend", cr::json_quote(backend_)},
@@ -951,6 +957,8 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"video_mask", "1"},
                                  {"video_mask_day", "1"},
                                  {"cutout", comp_->cutouts() ? "1" : "0"},
+                                 {"give_way", "1"},
+                                 {"giving_way", cr::json_quote(giving_way)},
 #ifdef __linux__
                                  {"shm_frames", "1"},
                                  {"bin_slot", "1"},
@@ -961,6 +969,8 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         c.host_sent.clear();
         c.hosting_sent.clear();
         c.host_gen = 0;
+        c.give_way_sent = give_way_;
+        c.give_way_gen = give_way_gen_;
         log_info("client %llu: %s", (unsigned long long)c.id, c.app.c_str());
         return;
     }
@@ -994,6 +1004,10 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
     }
     if (op == "cutout") {
         op_cutout(c, j);
+        return;
+    }
+    if (op == "give_way") {
+        op_give_way(c, j);
         return;
     }
     double ref_d = 0;
@@ -1390,6 +1404,75 @@ void Server::op_cutout(Client &c, const cr::Json &j)
              on ? (std::to_string(r.x) + "," + std::to_string(r.y) + " " + std::to_string(r.w) + "x" +
                    std::to_string(r.h)).c_str()
                 : "off");
+}
+
+/* {op: "give_way", target, on}: the client asks every client to leave the
+ * target to the stock HMI's own display (a phone call's card, which the
+ * cluster shows only with the panel off), or with on 0 no longer
+ * (PROTOCOL.md "Giving way on request"). The service takes no layer off:
+ * every client is told (report()), and the target goes without its linger
+ * once none of their layers wants it. */
+void Server::op_give_way(Client &c, const cr::Json &j)
+{
+    const int target = slots_->index(str(j, "target"));
+    if (target < 0 || !slots_->targets()[target].follows.empty()) {
+        error(c, "give_way", 0, "unknown target " + str(j, "target"));
+        return;
+    }
+    double on = 1;
+    std::string err;
+    if (!num(j, "on", 0, 1, &on, &err)) {
+        error(c, "give_way", 0, err);
+        return;
+    }
+    const bool asks = on != 0;
+    if (asks == (c.give_way.count(target) != 0))
+        return;
+    if (asks)
+        c.give_way.insert(target);
+    else
+        c.give_way.erase(target);
+    log_info("client %llu (%s): %s target %s to give way", (unsigned long long)c.id, c.app.c_str(),
+             asks ? "asks" : "no longer asks", slots_->targets()[target].name.c_str());
+    settle_give_way();
+}
+
+void Server::settle_give_way()
+{
+    bool changed = false;
+    for (size_t t = 0; t < slots_->targets().size(); t++) {
+        auto cur = give_way_.find((int)t);
+        const uint64_t was = cur == give_way_.end() ? 0 : cur->second;
+        uint64_t by = 0, first = 0;
+        for (const Client &c : clients_) {
+            if (c.closing || !c.give_way.count((int)t))
+                continue;
+            if (c.id == was)
+                by = was;
+            if (!first)
+                first = c.id;
+        }
+        if (!by)
+            by = first;
+        if (by == was)
+            continue;
+        if (by)
+            give_way_[(int)t] = by;
+        else
+            give_way_.erase(cur);
+        if (!by || !was) {
+            slots_->leave_at_once((int)t, by != 0);
+            log_info("target %s: %s", slots_->targets()[t].name.c_str(),
+                     by ? "a client asks it to give way: every client is told, and it goes without its linger once "
+                          "no layer wants it"
+                        : "no client asks it to give way any more");
+        }
+        changed = true;
+    }
+    if (changed) {
+        give_way_gen_++;
+        status_gen_++;
+    }
 }
 
 void Server::op_asset(Client &c, const cr::Json &j)
@@ -2035,6 +2118,21 @@ void Server::report(int64_t now_ms)
                     send(c, sent = ev);
             }
         }
+        if (c.give_way_gen != give_way_gen_) {
+            c.give_way_gen = give_way_gen_;
+            for (size_t t = 0; t < ntargets; t++) {
+                auto asked = give_way_.find((int)t);
+                const uint64_t by = asked == give_way_.end() ? 0 : asked->second;
+                uint64_t &sent = c.give_way_sent[(int)t];
+                if (sent == by)
+                    continue;
+                sent = by;
+                send(c, cr::json_object({{"ev", cr::json_quote("give_way")},
+                                         {"target", cr::json_quote(slots_->targets()[t].name)},
+                                         {"on", by ? "1" : "0"},
+                                         {"app", cr::json_quote(by ? app_of(by) : std::string())}}));
+            }
+        }
         if (c.target_sent.size() < ntargets)
             c.target_sent.resize(ntargets);
         for (size_t t = 0; t < ntargets; t++) {
@@ -2131,6 +2229,8 @@ std::string Server::format_status(int64_t now_ms, bool live) const
         s += ceiling_text();
     if (!fps_requests_.empty())
         s += "others_fps: " + fps_requests_ + "\n";
+    for (const auto &kv : give_way_)
+        s += "give_way: " + app_of(kv.second) + " asks target " + slots_->targets()[kv.first].name + " to give way\n";
     for (size_t t = 0; t < slots_->targets().size(); t++) {
         const TargetSpec &spec = slots_->targets()[t];
         const TargetStatus &st = slots_->status((int)t);

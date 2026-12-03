@@ -17,6 +17,7 @@
 #include <functional>
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,12 @@ private:
         uint64_t budget_cap_sent = 0;
         std::string budget_reason_sent;
         uint32_t fps_cap_sent = 0;   /* the fps of its last fps_cap event; 0: none or none sent */
+        /* The targets it asks to give way (op give_way); and, by target,
+         * the asking client its last give_way event (or its hello) named
+         * (0 or absent: none), as of the Server's give_way_gen_. */
+        std::set<int> give_way;
+        std::map<int, uint64_t> give_way_sent;
+        uint64_t give_way_gen = 0;
         bool closing = false;
         /* Descriptors it passed, not taken by an op yet (oldest first). */
         std::deque<int> fds;
@@ -139,6 +146,12 @@ private:
     /* A scene file on a target (PROTOCOL.md "Scene files"), and its edits. */
     void op_scene(Client &c, const cr::Json &j);
     void op_cutout(Client &c, const cr::Json &j);
+    /* A target asked to give way to the stock HMI, or no longer
+     * (PROTOCOL.md "Giving way on request"). */
+    void op_give_way(Client &c, const cr::Json &j);
+    /* give_way_ from the clients' asks as they are now: each target's
+     * asker kept while it still asks, else the first client that does. */
+    void settle_give_way();
     void op_edit(Client &c, uint32_t ref, const cr::Json &j);
     /* The scene ref, or with into the client's layers there, hosts a target
      * (PROTOCOL.md "host", "Hosting from layers"). */
@@ -169,6 +182,10 @@ private:
      * counts each time they were made again (report()). */
     std::map<std::string, std::string> hosts_;
     uint64_t hosts_serial_ = 0, hosts_gen_ = 0;
+    /* By target, the client that asks it to give way (none: absent);
+     * give_way_gen_ counts the changes, for the clients' events (report()). */
+    std::map<int, uint64_t> give_way_;
+    uint64_t give_way_gen_ = 1;
     /* The others_fps requests as last logged (report()). */
     std::vector<Compositor::FpsRequest> fps_requests_last_;
     std::string fps_requests_;

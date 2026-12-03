@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+A client can ask a target to give way to the stock HMI's own display:
+`give_way` with the target, and with `on` 0 when it is over. It is for what
+no slot shows, as a phone call's card: while `panel` is shown the cluster
+takes its right-side widget off the screen, and the card with it. The
+service takes no layer off. It tells every client (a `give_way` event with
+the target and who asks; a client that connects later reads it in the
+hello's `giving_way`), each client hides or moves its own layers, and the
+target is then released without its linger, so the cluster's own display
+is back at once. An ask ends with its client's connection. The hello says
+`give_way` 1 (PROTOCOL.md "Giving way on request"); the C++ client has
+`give_way()`, `giving_way` and `on_give_way`, the Node client `giveWay()`,
+`givingWay` and a `give_way` event. Not tried on a car.
+
 A masked video takes a second mask, for its bright pixels: `bind` an r8
 asset to its `u_mask_day` once it has a `u_mask`. Each pixel of the picture
 then takes the two masks mixed by its own brightness (the first alone up

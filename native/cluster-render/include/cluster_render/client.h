@@ -491,6 +491,23 @@ public:
     unsigned fps_cap = 0;
     std::string fps_cap_app;
     std::function<void(unsigned fps, const std::string &app)> on_fps_cap;
+    /* Asks every client to leave target to the stock HMI's own display (a
+     * phone call's card on the cluster, shown only with `panel` off), or
+     * with on false no longer (PROTOCOL.md "Giving way on request"). Kept,
+     * and sent to a service whose hello has give_way 1, at once or once
+     * one is connected. The service takes no layer off: each client does,
+     * told as below. */
+    void give_way(const std::string &target, bool on);
+    /* The targets some client asks to give way now, each with that
+     * client's name (empty for one the service's hello named, which does
+     * not say who): from the hello and the service's give_way events, so
+     * they are known once connected() is true; none while not connected.
+     * on_give_way: one changed, also to off when the connection goes. */
+    std::map<std::string, std::string> giving_way;
+    bool gives_way(const std::string &target) const { return giving_way.count(target) != 0; }
+    std::function<void(const std::string &target, bool on, const std::string &app)> on_give_way;
+    /* The service's hello takes give_way and says which targets give way. */
+    bool takes_give_way() const { return give_way_; }
     void request_status();
     /* The service's hello: its backend ("id7", "id8") and targets ("map:1088x480,..."). */
     std::string backend, targets;
@@ -670,6 +687,8 @@ private:
     bool host_layers_ = false;      /* and hosts from layers */
     bool host_hide_ = false;        /* and a host's hide */
     bool fresh_ms_ = false;         /* and a video layer's fresh_ms */
+    bool give_way_ = false;         /* and give_way */
+    std::set<std::string> give_way_asks_;   /* the targets this client asks to give way (give_way()) */
     /* Hosts from this client's layers: by hosted target, (into, message). */
     std::map<std::string, std::pair<std::string, std::string>> layer_hosts_;
     bool canvas_ = false;           /* and canvases */

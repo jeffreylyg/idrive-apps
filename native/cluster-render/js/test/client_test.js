@@ -33,7 +33,10 @@
  * that takes them; a shared value a layer's uniform follows, set and
  * animated; a pivot, a part following it and an eased animation; a font
  * and text layers drawn by the service, a line of 64 glyphs one message of
- * its string; close() and connect() in one tick making one connection. */
+ * its string; close() and connect() in one tick making one connection;
+ * giving way on request: an ask kept and sent once the service's hello
+ * takes it, every app told who asks and when it is over, a hello naming
+ * the targets that give way, and the ask ending with its app. */
 'use strict';
 
 const assert = require('assert');
@@ -380,8 +383,54 @@ async function main() {
         await until(() => et.refused.length === r0 + 3, 2000) &&
         et.refused[r0].indexOf('id must be a number from 0 to 255') >= 0 &&
         et.refused[r0 + 1].indexOf('id is a whole number') >= 0 && et.refused[r0 + 2].indexOf('unknown target') >= 0);
+    /* Giving way on request: the service takes it; an ask is kept, sent
+     * once a hello says so, told to every app, and ends with the app. */
+    ok('give way: the service\'s hello says it takes it, and that no target gives way',
+        waze.takesGiveWay === true && waze.givingWay.size === 0);
+    const wayTold = [];
+    waze.on('give_way', (target, on, app) => wayTold.push(target + (on ? ':on:' : ':off:') + app));
+    const waySent = () => sentByThm.filter((m) => m.op === 'give_way');
+    const w0 = waySent().length;
+    thm._event({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720' });
+    thm.giveWay('panel', true);
+    ok('give way: to an older service nothing sent, the ask kept',
+        thm.takesGiveWay === false && waySent().length === w0 && thm.giveWayAsks.has('panel'));
+    thm._event({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720', give_way: 1,
+        giving_way: '' });
+    ok('give way: a hello with give_way sends the kept ask, and the other app is told who asks',
+        waySent().length === w0 + 1 && waySent()[w0].target === 'panel' && waySent()[w0].on === 1 &&
+        await until(() => wayTold.join() === 'panel:on:theme', 2000) && waze.givingWay.get('panel') === 'theme');
+    thm.giveWay('panel', true);
+    ok('give way: the same ask again: nothing sent', waySent().length === w0 + 1);
+    thm.giveWay('panel', false);
+    ok('give way: taken back: sent, the other app told, none named',
+        waySent().length === w0 + 2 && waySent()[w0 + 1].on === 0 &&
+        await until(() => wayTold.join() === 'panel:on:theme,panel:off:', 2000) && !waze.givingWay.has('panel'));
+    thm.giveWay('panel', true);
+    const wayAgain = await until(() => waze.givingWay.has('panel'), 2000);
+    /* a hello that names targets: known at 'ready'; then the service's events */
+    const lone = new ClusterRender('lone', sock + '.none'), loneTold = [];
+    let loneAtReady = '';
+    lone.on('give_way', (target, on, app) => loneTold.push(target + (on ? ':on:' : ':off:') + app));
+    lone.on('ready', () => { loneAtReady = Array.from(lone.givingWay.keys()).join(); });
+    lone._event({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720', give_way: 1,
+        giving_way: 'panel,hud' });
+    lone._event({ ev: 'give_way', target: 'hud', on: 0, app: '' });
+    lone._event({ ev: 'give_way', target: 'map', on: 1, app: 'other' });
+    ok('give way: a hello naming the targets that give way: known at ready, then the events',
+        loneAtReady === 'panel,hud' && loneTold.join() === 'panel:on:,hud:on:,hud:off:,map:on:other' &&
+        lone.givingWay.get('map') === 'other' && lone.givingWay.has('panel') && !lone.givingWay.has('hud'));
+    lone._event({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720', give_way: 1,
+        giving_way: 'map' });
+    ok('give way: the next hello is the whole truth again',
+        loneTold.slice(4).join() === 'panel:off:' && Array.from(lone.givingWay.keys()).join() === 'map');
+    lone.close();
+    ok('give way: closed: none gives way any more',
+        lone.givingWay.size === 0 && loneTold[loneTold.length - 1] === 'map:off:');
     thm.close();
     ok('layer host: the theme closed: the map not hosted', await until(() => hosted[hosted.length - 1] === 'map:-', 2000));
+    ok('give way: the asking app closed: over, the other app told',
+        wayAgain && await until(() => !waze.givingWay.has('panel'), 2000) && wayTold[wayTold.length - 1] === 'panel:off:');
 
     /* others_fps: the overlay's layer asks for the others' bandwidth. */
     const caps = [];

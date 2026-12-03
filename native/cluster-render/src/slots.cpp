@@ -256,6 +256,11 @@ bool SlotManager::yields(int i, int64_t now_ms)
     return true;
 }
 
+void SlotManager::leave_at_once(int i, bool on)
+{
+    t_[i].leave_at_once = on;
+}
+
 void SlotManager::want(int i, bool wanted, bool contend, bool guide_hold, bool yield, bool preload)
 {
     t_[i].wanted = wanted && !t_[i].refused;
@@ -1754,7 +1759,7 @@ void SlotManager::tick(int64_t now_ms)
             if (t.wanted) {
                 set(i, TargetState::Shown, Holder::Us, "", now_ms);
                 verify(i, now_ms);
-            } else if (now_ms - t.since_ms >= spec.linger_ms) {
+            } else if (t.leave_at_once || now_ms - t.since_ms >= spec.linger_ms) {
                 if (!loads(i) || !unmap(i, now_ms))
                     release(i, now_ms);
             } else {
@@ -1855,7 +1860,7 @@ int64_t SlotManager::wake_in_ms(int64_t now_ms) const
                 at(t.takeover_ms);
             at(slot_poll_ms_);
             break;
-        case TargetState::Lingering: at(t.since_ms + specs_[i].linger_ms); break;
+        case TargetState::Lingering: at(t.leave_at_once ? now_ms + 1 : t.since_ms + specs_[i].linger_ms); break;
         case TargetState::Loading: at(t.since_ms + kStartTimeoutMs); break;
         case TargetState::Loaded:
             if (t.wanted)

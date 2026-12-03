@@ -49,7 +49,8 @@
  * preload, end to end (preload). A layer's others_fps holding another
  * client's video and releasing it (others_fps). Render state and samplers
  * (render_state_and_samplers). Canvases (canvases_over_socket). Eased curves
- * and part hierarchies (motion_over_socket). */
+ * and part hierarchies (motion_over_socket). A target asked to give way,
+ * every client told (give_way_over_socket). */
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -1868,6 +1869,149 @@ static void others_fps()
     k.reset();
     r.pump(100);
     ok("others_fps: its client gone: released", w.fps_cap == 0 && caps.back() == "0 " && video_clock(r) == 30);
+}
+
+/* Giving way on request, with the C++ client (PROTOCOL.md "Giving way on
+ * request"): the hello says the service takes give_way and that no target
+ * gives way; a client's ask reaches every client as a give_way event with
+ * who asks, the asker too, and the status names it; a layer that still
+ * wants the target keeps it shown; a client that connects meanwhile knows
+ * of the ask from the hello, at its ready; the same ask again tells
+ * nothing; the target's last layer hidden, it goes without its linger; the
+ * ask taken back: every client told, the linger back; an ask ends with its
+ * client's connection; of two that ask, the one left is named; an unknown
+ * target and an on that is neither 0 nor 1 are refused, no on counts as 1;
+ * the service restarted: every client told it is off as the connection
+ * goes, and the asking client asks again by itself. */
+static void give_way_over_socket()
+{
+    Rig r;
+    cr::Client w("waze", r.path);
+    std::unique_ptr<cr::Client> k(new cr::Client("cockpit", r.path));
+    Events ew, ek;
+    ew.wire(w);
+    ek.wire(*k);
+    std::vector<std::string> told_w, told_k;
+    w.on_give_way = [&](const std::string &t, bool on, const std::string &app) {
+        told_w.push_back(t + (on ? " on " : " off ") + app);
+    };
+    k->on_give_way = [&](const std::string &t, bool on, const std::string &app) {
+        told_k.push_back(t + (on ? " on " : " off ") + app);
+    };
+    r.clients = {&w, k.get()};
+    r.pump(50);
+    ok("give way: the hello says the service takes it, and that no target gives way",
+       w.takes_give_way() && k->takes_give_way() && w.giving_way.empty() && told_w.empty() && told_k.empty());
+
+    cr::LayerOptions pl;
+    pl.target = "panel";
+    pl.w = pl.h = 64;
+    cr::ImageOptions io;
+    io.w = io.h = 64;
+    const uint32_t img = w.image(pl, io);
+    std::vector<uint8_t> px(64 * 64 * 4, 200);
+    w.pixels(img, {}, px.data(), px.size());
+    for (int i = 0; i < 400 && ew.layer[img] != "shown"; i++)
+        r.pump(10);
+
+    k->give_way("panel", true);
+    r.pump(50);
+    ok("give way: asked: every client told, the asker too, with who asks",
+       told_w == std::vector<std::string>{"panel on cockpit"} && told_k == std::vector<std::string>{"panel on cockpit"} &&
+           w.gives_way("panel") && k->gives_way("panel") && !w.gives_way("map") && w.giving_way["panel"] == "cockpit");
+    ok("give way: the status names the ask",
+       r.svc->server().status_text(r.now).find("give_way: cockpit asks target panel to give way\n") != std::string::npos);
+    r.pump(5000);
+    ok("give way: a layer that still wants the target keeps it shown",
+       ew.layer[img] == "shown" && ew.target["panel"] == "shown");
+
+    cr::Client late("late", r.path);
+    bool at_ready = false;
+    std::vector<std::string> told_late;
+    late.on_ready = [&] { at_ready = late.gives_way("panel"); };
+    late.on_give_way = [&](const std::string &t, bool on, const std::string &app) {
+        told_late.push_back(t + (on ? " on " : " off ") + app);
+    };
+    r.clients.push_back(&late);
+    r.pump(50);
+    ok("give way: a client that connects meanwhile knows of it from the hello, at its ready",
+       at_ready && late.giving_way.size() == 1 && told_late == std::vector<std::string>{"panel on "});
+    k->give_way("panel", true);
+    r.pump(50);
+    ok("give way: the same ask again: nothing told", told_w.size() == 1 && told_late.size() == 1);
+
+    pl.visible = false;
+    w.set(img, pl);
+    r.pump(600);
+    ok("give way: its last layer hidden: the target goes without its linger",
+       ew.layer[img] == "hidden" && ew.target["panel"] == "idle");
+
+    k->give_way("panel", false);
+    r.pump(50);
+    ok("give way: taken back: every client told, none named, the status without it",
+       told_w.back() == "panel off " && told_k.back() == "panel off " && told_late.back() == "panel off " &&
+           !w.gives_way("panel") && !late.gives_way("panel") &&
+           r.svc->server().status_text(r.now).find("give_way:") == std::string::npos);
+    pl.visible = true;
+    w.set(img, pl);
+    for (int i = 0; i < 600 && ew.target["panel"] != "shown"; i++)
+        r.pump(10);
+    pl.visible = false;
+    w.set(img, pl);
+    r.pump(1000);
+    ok("the ask over: the target lingers again when its last layer hides", ew.target["panel"] == "lingering");
+
+    k->give_way("panel", true);
+    r.pump(50);
+    const bool on_again = w.gives_way("panel") && told_w.back() == "panel on cockpit";
+    r.clients = {&w, &late};
+    k.reset();
+    r.pump(100);
+    ok("give way: an ask ends with its client's connection",
+       on_again && !w.gives_way("panel") && told_w.back() == "panel off ");
+
+    late.give_way("panel", true);
+    r.pump(50);
+    w.give_way("panel", true);
+    r.pump(50);
+    const bool first_named = w.giving_way["panel"] == "late" && told_w.back() == "panel on late";
+    late.give_way("panel", false);
+    r.pump(50);
+    ok("give way: two ask, the first stops: still given way, the one left named",
+       first_named && late.gives_way("panel") && late.giving_way["panel"] == "waze" && told_late.back() == "panel on waze");
+    w.give_way("panel", false);
+    r.pump(50);
+    ok("give way: the last stops: over", !late.gives_way("panel") && told_late.back() == "panel off ");
+
+    {
+        Raw raw(r.path);
+        raw.send("{\"op\":\"hello\",\"app\":\"raw\",\"proto\":1}");
+        raw.send("{\"op\":\"give_way\",\"target\":\"nowhere\"}");
+        raw.send("{\"op\":\"give_way\",\"target\":\"panel\",\"on\":2}");
+        r.pump(50);
+        const std::string got = raw.events();
+        ok("give way: the hello's fields; an unknown target and an on that is neither 0 nor 1 refused",
+           got.find("\"give_way\":1") != std::string::npos && got.find("\"giving_way\":\"\"") != std::string::npos &&
+               got.find("unknown target nowhere") != std::string::npos &&
+               got.find("on must be a number from 0 to 1") != std::string::npos && !w.gives_way("panel"));
+        raw.send("{\"op\":\"give_way\",\"target\":\"panel\"}");
+        r.pump(50);
+        ok("give way: no on counts as 1", w.gives_way("panel") && w.giving_way["panel"] == "raw");
+    }
+    r.pump(100);
+    ok("give way: and that connection closed ends it", !w.gives_way("panel"));
+
+    late.give_way("panel", true);
+    r.pump(50);
+    const size_t before = told_w.size();
+    r.svc.reset();
+    r.start();
+    r.pump(10);
+    const bool off_while_gone = told_w.size() == before + 1 && told_w.back() == "panel off " && !w.gives_way("panel");
+    for (int i = 0; i < 300 && !w.gives_way("panel"); i++)
+        r.pump(10);
+    ok("give way: the service restarted: off as the connection goes, then asked again by its client",
+       off_while_gone && w.gives_way("panel") && late.gives_way("panel"));
 }
 
 /* PROTOCOL.md "Render state" and "Mipmaps", over the socket with the C++
@@ -4676,6 +4820,7 @@ int main()
     preload();
     others_fps();
     video_mask_over_socket();
+    give_way_over_socket();
     render_state_and_samplers();
     canvases_over_socket();
     canvases_to_an_older_service();

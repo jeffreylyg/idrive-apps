@@ -121,7 +121,9 @@
  * reconnect the framework, a wanted target's third stall in a row does. A
  * target with no preload layer, or a port that cannot keep a fetch, is as
  * without preload, also waiting on the ladder while another target with
- * its scene id is wanted. */
+ * its scene id is wanted. A target a client asks to give way
+ * (leave_at_once) stays shown while a layer wants it and is released with
+ * no linger once none does. */
 #include <cstdio>
 #include <map>
 #include <sstream>
@@ -313,6 +315,58 @@ static void refcount_and_linger()
     r.run(20);
     ok("released after linger_ms: released, its scene kept published", calls_are("release map") &&
            r.state(0) == TargetState::Idle && !r.m.requested(0) && r.m.published(0));
+}
+
+/* A client asks the panel to give way to the stock HMI (leave_at_once,
+ * PROTOCOL.md "Giving way on request"): a layer that still wants it keeps
+ * it shown, the service takes nothing off; once none does, it is released
+ * at the next pass, with no linger; wanted again while the ask stands, it
+ * is asked for and shown as ever; the ask over, its linger is back; the
+ * other targets keep theirs throughout. */
+static void leaves_at_once()
+{
+    Rig r;
+    r.m.want(1, true, false);
+    r.m.tick(r.now);
+    r.m.on_shown(kPanelScene, r.now);
+    joined();
+    r.m.leave_at_once(1, true);
+    r.run(5000);
+    ok("give way: a target a layer still wants stays shown, nothing reaches the display",
+       r.state(1) == TargetState::Shown && calls_are(""));
+    r.m.want(1, false, false);
+    r.m.tick(r.now);
+    ok("give way: no layer wants it: lingering, and the loop woken for the next pass",
+       r.state(1) == TargetState::Lingering && r.m.wake_in_ms(r.now) == 1);
+    r.run(10);
+    ok("give way: released at the next pass, with no linger, its scene kept published",
+       calls_are("release panel") && r.state(1) == TargetState::Idle && !r.m.requested(1) && r.m.published(1));
+    r.run(10000);
+    ok("give way: nothing asked for while no layer wants it", calls_are(""));
+    r.m.want(1, true, false);
+    r.run(3000);
+    const bool asked = calls_are("request panel");
+    r.m.on_shown(kPanelScene, r.now);
+    ok("give way: wanted again while the ask stands: asked for and shown as ever",
+       asked && r.state(1) == TargetState::Shown);
+    r.m.leave_at_once(1, false);
+    r.m.want(1, false, false);
+    r.run(2990);
+    ok("the ask over: its linger is back", r.state(1) == TargetState::Lingering && calls_are(""));
+    r.run(20);
+    ok("the ask over: released after linger_ms", calls_are("release panel") && r.state(1) == TargetState::Idle);
+
+    Rig o;   /* another target's linger is its own */
+    o.m.leave_at_once(1, true);
+    o.m.want(0, true, false);
+    o.m.tick(o.now);
+    o.m.on_shown(kMapScene, o.now);
+    joined();
+    o.m.want(0, false, false);
+    o.run(1990);
+    ok("give way: the panel's ask leaves the map its linger", o.state(0) == TargetState::Lingering && calls_are(""));
+    o.run(20);
+    ok("give way: and the map released after it", calls_are("release map"));
 }
 
 static void timeout_and_ladder()
@@ -4527,6 +4581,7 @@ int main()
 {
     incident_lines();
     refcount_and_linger();
+    leaves_at_once();
     timeout_and_ladder();
     stock_yield();
     stock_contend();
