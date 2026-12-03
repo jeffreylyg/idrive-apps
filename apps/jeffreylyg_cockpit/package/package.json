@@ -1,6 +1,6 @@
 {
   "name": "jeffreylyg_cockpit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Draws the cluster widgets of Cockpit+ over the cluster map of Maps on cluster: a digital speed readout, a turn card, an arrival-time capsule, a right-side card (media, trip, tyres) and outer readouts (gear, temperatures, 12 V, brake bar). Follows its Cluster map layout: every widget with Fullscreen with dials, the turn card and arrival time with Windowed map. Some readouts come from read-only diagnostic (UDS) requests. From Cockpit+ 0.9.22.",
   "main": "javascript/app.js",
   "private": false,

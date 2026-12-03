@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.1
+
 The widgets are now those of Cockpit+ 0.9.22 (0.1.0 had 0.9.15's), still
 without its HUD ones, so Fullscreen with dials looks as Cockpit+'s
 fullscreen does:

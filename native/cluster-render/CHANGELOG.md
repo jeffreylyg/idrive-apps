@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.19.3
+
 A client can ask a target to give way to the stock HMI's own display:
 `give_way` with the target, and with `on` 0 when it is over. It is for what
 no slot shows, as a phone call's card: while `panel` is shown the cluster

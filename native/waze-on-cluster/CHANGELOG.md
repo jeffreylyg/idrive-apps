@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.25.3
+
 Fullscreen with dials looks as Cockpit+ 0.9.22's fullscreen does (it had
 the look of Cockpit+ 0.9.15):
 
