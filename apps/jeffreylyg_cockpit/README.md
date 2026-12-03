@@ -47,6 +47,17 @@ A change of layout is followed within about a second. Without a route the
 turn card and the arrival time are not drawn; the turn card shows from 350 m
 before a turn (a setting). Each widget and readout has its own switch.
 
+**During a phone call** (ringing, dialling, talking or on hold, and two
+seconds after it ends) Fullscreen with dials gives the whole cluster back,
+as Cockpit+ does: the widgets go, the map shrinks to the central map area
+(the part of it that was there stays as it is), and the cluster shows its
+own digital speed and its right-side widget, where the call's card is.
+After the call the map and the widgets come back
+by themselves. The app asks the Cluster renderer for it, and Maps on
+cluster's service moves the map; with the widgets switched off (General)
+nothing is asked and the map stays over the whole cluster. Windowed map
+never covers the right-side widget, so its two cards stay through a call.
+
 ## Install
 
 In the Store, install **Cockpit widgets** (仪表盘部件). It needs **Cluster
@@ -104,6 +115,7 @@ them from the car and from CarPlay, Android Auto or BMW's navigation:
 | Gear, oil, coolant and gearbox temperature | `VehicleInformation`, `MDrive`, `CDS`, `CDS2`, `BasicDataSet` |
 | Cabin temperature | `Climate2`, `ClimateMaster` |
 | Brake bar | `VehicleStabilizationManagement` (pedal, ABS), and the brake pressure below |
+| Phone call, for giving the cluster back | `ConnectivityAggregator.aggregatedCallState` |
 
 The speed is the car's own speed signal (its centre of gravity's), so it can
 read a little lower than BMW's dial, which shows a margin; **Nav cards and
@@ -156,12 +168,18 @@ Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
   only the two cards are drawn, in the map slot.
 - **No HUD widgets.** Cockpit+'s HUD layers (its own HUD navigation, three
   lines of readouts, the distance to the car ahead) are fixed off and have
-  no page (`app.js`, `FIXED_SETTINGS`); the two services only they read are
-  not asked for.
-- **A phone call changes nothing.** Cockpit+ gives the whole-cluster panel
-  back to the cluster during a call, its map with it. Here the map is
-  waze-on-cluster's and stays, over BMW's digital speed, so the widgets
-  stay too.
+  no page (`app.js`, `FIXED_SETTINGS`); the service only they read (the
+  distance to the car ahead) is not asked for.
+- **A phone call gives the cluster back, through the renderer.** Cockpit+
+  stops hosting the map and hides its layers, so the whole-cluster panel
+  goes. Here the map is waze-on-cluster's: the app hides its layers and
+  asks cluster-render for the panel to give way (`give_way`,
+  `overlay_renderer.js` `_syncGiveWay`), which tells waze-on-cluster to
+  take the map to its slot for as long. When and how long are Cockpit+'s
+  (the head unit's call state, held two seconds after the call). In the
+  map slot the map keeps its size and place (the part of the picture that
+  was there); Cockpit+'s own waze-on-cluster shows the picture's middle,
+  a twentieth smaller.
 - **Demo data is off** unless chosen; Cockpit+ shows it until the first
   value arrives from the car.
 - The renderer's client is this repository's

@@ -854,6 +854,7 @@ class OverlayRenderer {
         this.standbyRescue = false;
         this.wazeStatus = null;
         this.bezelMaskMode = 'off';
+        this.giveWayAsked = false;   // the panel asked to give way, for a phone call (_syncGiveWay)
         this.lastSummary = {};
     }
 
@@ -900,6 +901,21 @@ class OverlayRenderer {
         this.hostModeActive = (layout === 'panel' && panelAllowed) ? 'fullview_dials' : 'native';
     }
 
+    /**
+     * Asks cluster-render for the whole-cluster panel to give way to the KOMBI's own display, or no
+     * longer (its PROTOCOL.md "Giving way on request"): every app with layers there is told, and
+     * waze-on-cluster takes its fullscreen map to the map slot for as long. The client keeps the
+     * ask and sends it once a renderer that takes it is connected; it ends with the connection.
+     * Returns whether the panel gives way for it: asked, and not of a renderer that cannot pass it
+     * on (an older cluster-render: the map stays on the panel, and the widgets with it).
+     */
+    _syncGiveWay(on) {
+        this.giveWayAsked = Boolean(on);
+        if (!this.cr) return this.giveWayAsked;
+        if (typeof this.cr.giveWay === 'function') this.cr.giveWay('panel', this.giveWayAsked);
+        return this.giveWayAsked && (!this.ready || this.cr.takesGiveWay === true);
+    }
+
     canUsePanel() {
         return this.isBench || this.slotStatus.safe;
     }
@@ -930,6 +946,8 @@ class OverlayRenderer {
                 error: st.error ? String(st.error) : '',
                 // the cluster map's layout, achieved: 0 upstream small map, 1 fullscreen with dials, 2 windowed map
                 fullscreen: Number(st.fullscreen) || 0,
+                // the fullscreen map is in its slot meanwhile: the panel gives way (a phone call)
+                gaveWay: Number(st.gave_way) === 1,
             } : null;
             this.wazeShowing = Boolean(st && st.state === 'showing' && (st.target === 'map' || st.target === 'panel'));
         } catch (e) {
@@ -1056,7 +1074,7 @@ class OverlayRenderer {
             for (let i = 0; i < keys.length; i++) {
                 this.layers[keys[i]].prevBuf = null;
             }
-            this.log.info('cluster-render ready (panelSlot=' + this.slotStatus.panelSlot + ', canPanel=' + this.canUsePanel() + ', hostLayers=' + this.crHostLayers + ', hostMask=' + this.crHostMask + ', texts=' + this.crTexts + ')');
+            this.log.info('cluster-render ready (panelSlot=' + this.slotStatus.panelSlot + ', canPanel=' + this.canUsePanel() + ', hostLayers=' + this.crHostLayers + ', hostMask=' + this.crHostMask + ', texts=' + this.crTexts + ', giveWay=' + Boolean(cr.takesGiveWay) + ')');
         });
         cr.on('hosting', (target, ev) => {
             if (target !== 'map') return;
@@ -1173,17 +1191,19 @@ class OverlayRenderer {
         this._standbyRescueActive = false;
         this.standbyRescue = false;
         const nativePanelReleased = Boolean(basePanelAvailable && isPureNativeMode);
-        // Cockpit+ gives the panel back for a phone call, its map with it, so the KOMBI's own call
-        // display and speed show. Here the map is waze-on-cluster's and stays on the panel through a
-        // call, over the KOMBI's speed, so the widgets stay too.
-        const phoneCallYield = false;
+        // A phone call (ringing, dialling, active or held, and 2 s after it ends): Cockpit+ gives the
+        // panel back, its map with it, so the KOMBI shows its own right-side widget, where the call's
+        // card is, and its own speed. Here the map is waze-on-cluster's, so this app asks
+        // cluster-render for the panel to give way (_syncGiveWay): waze-on-cluster takes the map to
+        // its slot for as long, and the widgets go at once, as Cockpit+'s do.
+        const phoneCallYield = this._syncGiveWay(wantCluster && Boolean(t.callHoldActive || t.callActive));
         const hudCallYield = Boolean(
             t.callRinging ||
             (typeof t.callEndedAt === 'number' && t.callEndedAt > 0 && now >= t.callEndedAt && (now - t.callEndedAt) < 2000)
         );
         // The panel only while the map is on it: these layers never bring the panel up, or keep it
         // up, by themselves (the KOMBI takes its own right-side widget off while the panel shows).
-        const panelAllowed = Boolean(wantCluster && canPanel && mapLayout === 'panel');
+        const panelAllowed = Boolean(wantCluster && canPanel && mapLayout === 'panel' && !phoneCallYield);
         // The windowed map: the turn card and the arrival capsule go into the map slot.
         const slotCards = Boolean(wantCluster && mapLayout === 'slot');
         const showMapOverlay = false;
@@ -1484,7 +1504,9 @@ class OverlayRenderer {
             isParked, isCharging, showBrakeRail, brakeHold,
             belowSpeedLine1, belowSpeedLine2, showBelowSpeed,
             iceChargeActive, iceChargeKw, iceChargeLit,
-            panelAllowed, phoneCallYield, hudCallYield,
+            panelAllowed, phoneCallYield, hudCallYield, giveWayAsked: this.giveWayAsked,
+            // the fullscreen layout's widgets are off for a phone call, the map on its way to its slot or in it
+            callYielding: Boolean(phoneCallYield && (mapLayout === 'panel' || (this.wazeStatus && this.wazeStatus.gaveWay))),
             showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
             showHvSocGauge, showCabinTemp,
             showClusterSpeed, showClusterTurnCard, showClusterEtaPill, turnDistMeters,
@@ -3395,9 +3417,10 @@ class OverlayRenderer {
 
     close() {
         if (this.cr) {
-            this.cr.close();
+            this.cr.close();   // an ask for the panel to give way ends with the connection
             this.cr = null;
         }
+        this.giveWayAsked = false;
         this.connected = false;
         this.ready = false;
         this.hostConfigKey = '';

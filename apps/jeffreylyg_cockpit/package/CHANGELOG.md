@@ -32,8 +32,20 @@ With Fullscreen with dials and Windowed map the turn card and the arrival
 time on the cluster are now this app's alone: the next waze-on-cluster,
 which this release requires, asks the phone for its map without its own
 cards there, and shows the fullscreen map inside Cockpit+ 0.9.22's outline.
-During a phone call the widgets stay (Cockpit+ takes its map and widgets
-off the cluster for a call). Not tried on a car yet.
+
+During a phone call (ringing, dialling, talking or on hold, and two seconds
+after it ends) Fullscreen with dials gives the whole cluster back, as
+Cockpit+ does: the widgets go and the app asks the Cluster renderer for the
+map to move to the central map area, so the cluster shows its own speed and
+its right-side widget with the call's card. After the call both come back.
+It needs the next Cluster renderer and waze-on-cluster, which this release
+requires, and the app now asks the head unit for one more service, the
+phone's call state (`ConnectivityAggregator.aggregatedCallState`), as
+Cockpit+ 0.9.22 does. While the head unit gives no call state, nothing
+changes during a call. Windowed map keeps its two cards through a call: it
+never covers the call's card.
+
+Not tried on a car yet.
 
 ## 0.1.0
 

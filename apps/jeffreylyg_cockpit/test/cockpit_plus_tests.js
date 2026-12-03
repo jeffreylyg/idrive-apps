@@ -3340,17 +3340,16 @@ function inBox(x, y, box) {
         assert.deepStrictEqual(callTransitions, [[0, 1], [1, 2], [2, 0]]);
         callHub.stop();
 
-        // Renderer behavior during a call. Cockpit+ gives the panel back, its map with it, for the KOMBI's
-        // call card; in this fork the map is waze-on-cluster's and stays on the panel through a call, over
-        // the KOMBI's speed, so the widgets stay too (overlay_renderer.js phoneCallYield). The HUD part is
-        // Cockpit+'s, unused here: ringing yields the HUD, an active call gives it back.
+        // Renderer behavior during ringing (yields panel + HUD) vs active call (yields panel, keeps HUD)
+        // As Cockpit+'s; in this fork the map is waze-on-cluster's, which the renderer asks to leave the
+        // panel through cluster-render (overlay_renderer.js _syncGiveWay; test/fork_tests.js has that).
         const hudOnCfg = { enabled: true, hudLine1: 'efficiency_gear' };
         const ringModel = Object.assign({}, baseModel, {
             telemetry: Object.assign({}, baseModel.telemetry, { callState: 1, callActive: true, callRinging: true, callHoldActive: true }),
         });
         rClean.render(ringModel, hudOnCfg, 6000);
-        assert.strictEqual(rClean.lastSummary.phoneCallYield, false);
-        assert.strictEqual(rClean.lastSummary.panelAllowed, true, 'the widgets stay over the map through an incoming call');
+        assert.strictEqual(rClean.lastSummary.phoneCallYield, true);
+        assert.strictEqual(rClean.lastSummary.panelAllowed, false, 'Incoming call must yield panel 0x203 to BMW Call Card');
         assert.strictEqual(rClean.lastSummary.hudYieldedToNav, true, 'Incoming/dialing call must yield HUD 0x323');
         assert.strictEqual(rClean.lastSummary.hudYieldReason, 'phone_call');
 
@@ -3358,8 +3357,8 @@ function inBox(x, y, box) {
             telemetry: Object.assign({}, baseModel.telemetry, { callState: 2, callActive: true, callRinging: false, callHoldActive: true }),
         });
         rClean.render(activeCallModel, hudOnCfg, 7000);
-        assert.strictEqual(rClean.lastSummary.phoneCallYield, false);
-        assert.strictEqual(rClean.lastSummary.panelAllowed, true, 'the widgets stay over the map through a call');
+        assert.strictEqual(rClean.lastSummary.phoneCallYield, true);
+        assert.strictEqual(rClean.lastSummary.panelAllowed, false, 'Active call must keep panel 0x203 yielded so Call Card stays visible instead of BC Music');
         assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false, 'Active call allows HUD telemetry back');
         rClean.close();
     });

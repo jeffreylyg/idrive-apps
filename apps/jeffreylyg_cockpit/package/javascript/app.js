@@ -11,6 +11,9 @@
  *     (overlay_renderer.js, _mapLayout). The map-mode and bezel-fade rows are not in its menus.
  *   - It draws on the cluster only, never on the HUD (FIXED_SETTINGS): the HUD page and the
  *     HUD rows are not in its menus.
+ *   - During a phone call it asks cluster-render for the whole-cluster panel to give way, so
+ *     waze-on-cluster takes the fullscreen map to its slot and BMW's call card shows, as
+ *     Cockpit+ gives its own panel and map back (overlay_renderer.js, _syncGiveWay).
  * As in Cockpit+, some readouts come from read-only UDS requests (signals.js, kit/readonly-diag).
  *
  * Uses BMW's native full-screen-width RHMI list (`LT_State_Wide`):
@@ -484,6 +487,7 @@ mgu.run({
 
         /* What is drawn right now, in words: it follows the cluster map's layout. */
         function layoutNote(sum) {
+            if (sum.callYielding) return tr('Phone call: map in its small slot, widgets hidden');
             if (sum.mapLayout === 'panel') return tr('Fullscreen with dials: all widgets');
             if (sum.mapLayout === 'slot') return tr('Windowed map: turn card and arrival time');
             return tr('Nothing drawn: no fullscreen or windowed map on the cluster');
@@ -560,8 +564,9 @@ mgu.run({
                 ? (renderer.slotStatus.panelSlot + ' (BLOCKS POWER GAUGE - revert local.conf!)')
                 : (renderer.slotStatus.conflictScene
                     ? (renderer.slotStatus.sceneId + ' (CONFLICTS WITH MAP - set 0x010004f8!)')
-                    : (sum.mapLayout === 'panel' ? ('panel ' + renderer.slotStatus.panelSlot + ' [RW:' + (sum.rightWidgetPage || 'off') + ']')
-                        : (sum.mapLayout === 'slot' ? 'map slot 0x100 (cards only)' : 'idle (no layout to draw over)')));
+                    : (sum.callYielding ? ('panel ' + renderer.slotStatus.panelSlot + ' given back for a phone call')
+                        : (sum.mapLayout === 'panel' ? ('panel ' + renderer.slotStatus.panelSlot + ' [RW:' + (sum.rightWidgetPage || 'off') + ']')
+                            : (sum.mapLayout === 'slot' ? 'map slot 0x100 (cards only)' : 'idle (no layout to draw over)'))));
             const fSt = getFontStatus();
             const fontTag = fSt.source === 'bmw_stock_ttf'
                 ? 'BMW TTF'

@@ -35,6 +35,8 @@
  *   cr.host('panel', { target: 'map', x: 600, y: 120, w: 720, h: 480, shown: false, hide: true });   // hidden, not on its own slot
  *   cr.on('host', (target, ev) => { ... });   // ev.into: where target is drawn now ('' : its own slot)
  *   cr.on('hosting', (target, ev) => { ... });   // this app's host: ev.state 'live' or 'waiting', ev.reason
+ *   cr.giveWay('panel', true);   // every app asked to leave the panel to the stock HMI (a phone call); false: no longer
+ *   cr.on('give_way', (target, on, app) => { ... });   // some app asks target to give way, or none does any more
  *   cr.close();
  *
  * Nothing blocks and nothing queues without bound. The client reconnects
@@ -208,6 +210,8 @@ class ClusterRender extends EventEmitter {
         this.hostHide = false;
         this.layerHosts = new Map();   /* hosts from this app's layers: hosted target -> { into, msg } */
         this.cutouts = new Map();   /* this app's cut-outs: target and id -> message */
+        this.giveWayAsks = new Set();   /* the targets this app asks to give way (giveWay()) */
+        this.givingWay = new Map();   /* the targets some app asks to give way now -> that app ('' from the hello) */
     }
 
     connect() {
@@ -223,6 +227,7 @@ class ClusterRender extends EventEmitter {
         this.sock = null;
         this.ready = false;
         this._releaseFpsCap();
+        this._setGivingWay(new Map());
     }
 
     _open() {
@@ -251,6 +256,7 @@ class ClusterRender extends EventEmitter {
             this.connected = false;
             this.pendingFrames.clear();
             this._releaseFpsCap();
+            this._setGivingWay(new Map());
             if (wasReady) this.emit('disconnected');
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
@@ -344,11 +350,17 @@ class ClusterRender extends EventEmitter {
             this.texts = ev.text === 1;   /* takes fonts and text layers (font(), text()) */
             this.overOrder = ev.over_order === 1;   /* takes a scene's over_order */
             this.cuts = ev.cutout === 1;   /* takes cut-outs (cutout()) */
+            this.takesGiveWay = ev.give_way === 1;   /* takes giveWay(), and says which targets give way */
+            /* the targets asked to give way as of the hello, known before 'ready' */
+            const asked = new Map();
+            String(ev.giving_way || '').split(',').forEach((t) => { if (t) asked.set(t, ''); });
+            this._setGivingWay(asked);
             this.ready = true;
             this.backoff = 0;
             /* after the layers, which went at connect */
             if (this.hostLayers) this.layerHosts.forEach((h) => this._send(h.msg));
             if (this.cuts) this.cutouts.forEach((m) => this._send(m));
+            if (this.takesGiveWay) this.giveWayAsks.forEach((t) => this._send({ op: 'give_way', target: t, on: 1 }));
             if (this.canvases || this.texts) this._replay(true);
             this._pump();
             this.emit('ready');
@@ -362,6 +374,11 @@ class ClusterRender extends EventEmitter {
             this.fpsCap = ev.fps || 0;
             this.fpsCapApp = this.fpsCap ? ev.app || '' : '';
             this.emit('fps_cap', this.fpsCap, this.fpsCapApp);
+        } else if (ev.ev === 'give_way') {
+            const on = ev.on === 1;
+            if (on) this.givingWay.set(ev.target, ev.app || '');
+            else this.givingWay.delete(ev.target);
+            this.emit('give_way', ev.target, on, on ? ev.app || '' : '');
         } else if (ev.ev === 'error') {
             /* a host refused is not sent again after a reconnect */
             const l = ev.op === 'host' && !ev.into ? this.layers.get(ev.ref) : null;
@@ -386,6 +403,15 @@ class ClusterRender extends EventEmitter {
         this.fpsCap = 0;
         this.fpsCapApp = '';
         this.emit('fps_cap', 0, '');
+    }
+
+    /* The targets asked to give way are now's (target -> app): 'give_way'
+     * for each that started or stopped; all stop when the connection goes. */
+    _setGivingWay(now) {
+        const was = this.givingWay;
+        this.givingWay = now;
+        was.forEach((app, t) => { if (!now.has(t)) this.emit('give_way', t, false, ''); });
+        now.forEach((app, t) => { if (!was.has(t)) this.emit('give_way', t, true, app); });
     }
 
     _send(obj) {
@@ -753,6 +779,20 @@ class ClusterRender extends EventEmitter {
             this.cutouts.delete(target + ' ' + id);
         }
         if (this.ready && this.cuts) this._send(m);
+    }
+
+    /* Asks every app to leave target to the stock HMI's own display (a
+     * phone call's card on the cluster, which shows only with `panel` off),
+     * or with on false no longer (PROTOCOL.md "Giving way on request").
+     * The service takes no layer off: each app does, told by 'give_way',
+     * this one included (givingWay has the targets asked now). Kept, and
+     * sent to a service whose hello has give_way 1, now or once one is
+     * connected; an app's asks end with its connection. */
+    giveWay(target, on) {
+        if (!target || Boolean(on) === this.giveWayAsks.has(target)) return;
+        if (on) this.giveWayAsks.add(target);
+        else this.giveWayAsks.delete(target);
+        if (this.ready && this.takesGiveWay) this._send({ op: 'give_way', target: target, on: on ? 1 : 0 });
     }
 
     _hostMsg(m, opts) {

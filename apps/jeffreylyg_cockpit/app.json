@@ -179,6 +179,10 @@
       "_instances": "HMI_CID",
       "currentTimeZone": "rs"
     },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "_optional": "detect active / incoming / dialing / held phone calls so the fullscreen map and the widgets leave cluster 0x203 to BMW's native call card",
+      "aggregatedCallState": "rs"
+    },
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "_optional": "active media title, artist, playback position, and JPEG/PNG album art across CarPlay/Bluetooth/USB/Radio",
       "_instances": "HMI_CID",

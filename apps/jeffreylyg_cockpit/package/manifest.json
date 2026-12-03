@@ -300,6 +300,12 @@
         "currentTimeZone": "rs"
       }
     },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "instances": "1",
+      "attributes": {
+        "aggregatedCallState": "rs"
+      }
+    },
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "instances": "HMI_CID",
       "attributes": {

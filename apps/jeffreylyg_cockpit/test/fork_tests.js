@@ -11,6 +11,8 @@
  *     card and the arrival capsule in the map slot with Windowed map, nothing otherwise; never
  *     a host, never a layer that asks for a slot, never the HUD. The speed readout is
  *     cluster-render's text where it has text layers, a picture where it has not.
+ *     During a phone call the panel is asked to give way (cluster-render's give_way) and the
+ *     fullscreen layout's widgets go, as Cockpit+ gives its panel back; they return with the map.
  *  2. Its diagnostics are Cockpit+'s, read-only, and no value is made up by default.
  *  3. The staged tree (package/) is what the Store installs and what tools/gen.js makes; the
  *     package is that tree and a text file for each display language (tools/build.js).
@@ -391,6 +393,125 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
+    await test('Phone call: the panel is asked to give way and the widgets go at once, as Cockpit+ gives its panel back; they return with the map', async () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-call-'));
+        const confDir = path.join(tmp, 'conf');
+        fs.mkdirSync(confDir);
+        const waze = path.join(tmp, 'status.json');
+        const say = (st) => fs.writeFileSync(waze, JSON.stringify(Object.assign({ ev: 'status', page: '', reason: '', cluster: 1, hud: 0 }, st)));
+        const settings = defaultSettings();
+        /* the hub's call fields (signals.js snapshot): none, or as given */
+        const drive = (callFields) => {
+            const m = drivingModel();
+            Object.assign(m.telemetry, { callState: 0, callActive: false, callRinging: false, callEndedAt: 0, callHoldActive: false }, callFields);
+            return m;
+        };
+        const RINGING = { callState: 1, callActive: true, callRinging: true, callHoldActive: true };
+        const TALKING = { callState: 2, callActive: true, callRinging: false, callHoldActive: true };
+        let now = 10000;
+        const visible = (r) => Object.keys(r.layers).filter((n) => r.layers[n].visible).sort();
+        const asks = (env) => env.ops.filter((m) => m.op === 'give_way').map((m) => m.target + ':' + m.on);
+
+        // a cluster-render that takes the ask (its hello says give_way 1)
+        const env = fakeClusterRender({ give_way: 1, giving_way: '' });
+        const r = new OverlayRenderer({ ClusterRender: env.Client, confDir, wazeStatusPath: waze });
+        const frame = async (model, st) => {
+            if (st) say(st);
+            now += 600;   // past the 500 ms the status is kept for
+            r.render(model, settings, now);
+            await wait(30);
+        };
+        say({ state: 'showing', target: 'panel', fullscreen: 1 });
+        r.connect();
+        await wait(40);
+        await frame(drive());
+        assert.deepStrictEqual(visible(r), FULLSCREEN, 'no call: every widget over the fullscreen map');
+        assert.deepStrictEqual(asks(env), [], 'and nothing asked of the renderer');
+        assert.strictEqual(r.lastSummary.phoneCallYield, false);
+
+        // An incoming call: asked once, and the widgets hidden at once, before the map has moved
+        await frame(drive(RINGING));
+        assert.deepStrictEqual(asks(env), ['panel:1'], 'the panel asked to give way');
+        assert.strictEqual(r.lastSummary.phoneCallYield, true);
+        assert.strictEqual(r.lastSummary.giveWayAsked, true);
+        assert.strictEqual(r.lastSummary.panelAllowed, false, 'Cockpit+: an incoming call must yield panel 0x203 to BMW\'s call card');
+        assert.strictEqual(r.lastSummary.mapLayout, 'panel', 'waze-on-cluster\'s status still has the map on the panel');
+        assert.strictEqual(r.lastSummary.callYielding, true);
+        assert.deepStrictEqual(visible(r), [], 'no widget stays');
+        assert.strictEqual(env.shown().length, 0, 'none shown to the renderer, so the panel can go');
+
+        // waze-on-cluster has taken the map to its slot (still fullscreen 1, gave_way): nothing drawn there
+        // either, as Cockpit+ draws nothing during a call; the ask is not sent twice
+        await frame(drive(TALKING), { state: 'showing', target: 'map', fullscreen: 1, gave_way: 1 });
+        assert.strictEqual(r.lastSummary.mapLayout, 'none');
+        assert.strictEqual(r.lastSummary.slotCards, false, 'no cards in the map slot: that is the windowed map\'s');
+        assert.strictEqual(r.lastSummary.callYielding, true);
+        assert.strictEqual(r.lastSummary.panelAllowed, false, 'Cockpit+: an active call keeps panel 0x203 yielded');
+        assert.deepStrictEqual(visible(r), []);
+        assert.deepStrictEqual(asks(env), ['panel:1']);
+
+        // Hung up: the ask held 2 s more (the hub's callHoldActive), then taken back; the widgets return
+        // only with the map, once waze-on-cluster's status has it on the panel again
+        await frame(drive({ callEndedAt: now, callHoldActive: true }));
+        assert.deepStrictEqual(asks(env), ['panel:1'], 'held through the 2 s after the call');
+        assert.strictEqual(r.lastSummary.phoneCallYield, true);
+        await frame(drive({ callEndedAt: now - 2500 }));
+        assert.deepStrictEqual(asks(env), ['panel:1', 'panel:0'], 'the ask taken back');
+        assert.strictEqual(r.lastSummary.phoneCallYield, false);
+        assert.strictEqual(r.lastSummary.callYielding, false);
+        assert.deepStrictEqual(visible(r), [], 'the map is still in its slot: nothing drawn yet');
+        await frame(drive(), { state: 'showing', target: 'panel', fullscreen: 1 });
+        assert.deepStrictEqual(visible(r), FULLSCREEN, 'the map back on the panel: every widget again');
+        assert.strictEqual(env.shown('panel').length, FULLSCREEN.length);
+
+        // Windowed map: the panel is not up, so BMW's call card shows anyway and the two cards stay in the
+        // map slot through a call; the ask goes all the same (the layout may change during the call)
+        await frame(drive(), { state: 'showing', target: 'map', fullscreen: 2 });
+        assert.deepStrictEqual(visible(r), SLOT_CARD_LAYERS.slice().sort());
+        await frame(drive(TALKING));
+        assert.deepStrictEqual(asks(env), ['panel:1', 'panel:0', 'panel:1']);
+        assert.strictEqual(r.lastSummary.phoneCallYield, true);
+        assert.strictEqual(r.lastSummary.callYielding, false, 'nothing of the windowed map gives way');
+        assert.deepStrictEqual(visible(r), SLOT_CARD_LAYERS.slice().sort(), 'the cards stay');
+        assert.strictEqual(env.shown('map').length, SLOT_CARD_LAYERS.length);
+
+        // the widgets switched off during a call: the ask is taken back with them
+        settings.enabled = false;
+        await frame(drive(TALKING));
+        assert.deepStrictEqual(asks(env), ['panel:1', 'panel:0', 'panel:1', 'panel:0']);
+        assert.strictEqual(r.lastSummary.phoneCallYield, false);
+        assert.strictEqual(env.shown().length, 0);
+        settings.enabled = true;
+        await frame(drive(TALKING));
+        assert.deepStrictEqual(asks(env).slice(-1), ['panel:1'], 'and asked again when they are switched on');
+        r.close();
+
+        // A cluster-render that does not take the ask (an older one): nothing is sent, the map stays on the
+        // panel, and the widgets with it, as before
+        const old = fakeClusterRender();
+        const ro = new OverlayRenderer({ ClusterRender: old.Client, confDir, wazeStatusPath: waze });
+        say({ state: 'showing', target: 'panel', fullscreen: 1 });
+        ro.connect();
+        await wait(40);
+        now += 600;
+        ro.render(drive(TALKING), settings, now);
+        await wait(30);
+        assert.deepStrictEqual(asks(old), [], 'an older renderer is not asked');
+        assert.strictEqual(ro.lastSummary.giveWayAsked, true, 'the ask is kept for a renderer that takes it');
+        assert.strictEqual(ro.lastSummary.phoneCallYield, false);
+        assert.strictEqual(ro.lastSummary.panelAllowed, true);
+        assert.deepStrictEqual(visible(ro), FULLSCREEN, 'the widgets stay over the map that stays');
+        ro.close();
+
+        // Without a renderer (headless, as Cockpit+'s own tests run it): the widgets yield as Cockpit+'s do
+        const rh = new OverlayRenderer({ confDir, wazeStatusPath: waze });
+        now += 600;
+        rh.render(drive(RINGING), settings, now);
+        assert.strictEqual(rh.lastSummary.phoneCallYield, true);
+        assert.strictEqual(rh.lastSummary.panelAllowed, false);
+        rh.close();
+    });
+
     await test('Speed: cluster-render\'s text layers where it has them; a change of speed sends the digits alone', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-speed-'));
         const waze = path.join(tmp, 'status.json');
@@ -477,9 +598,16 @@ function appFixed() {
         const TASU = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
         assert(spec.signals[TASU] && manifest.proxies[TASU], 'app.json and the SOME/IP manifest ask for the diagnostic service');
         ['powerSign', 'sme', 'dme', 'egs'].forEach((k) => assert(spec.config.dids[k], 'Cockpit+\'s identifiers: ' + k));
-        // not asked for: the HUD's headway, and the call state Cockpit+ gives its panel back on
-        ['de.bmw.dass.GapVehicleAhead', 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator']
+        // not asked for: the HUD's headway
+        ['de.bmw.dass.GapVehicleAhead']
             .forEach((i) => assert(!spec.signals[i] && !manifest.proxies[i], 'app.json does not ask for ' + i));
+        // asked for as Cockpit+ 0.9.22 asks: the phone's call state, which the panel gives way on
+        const CALLS = 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator';
+        assert.strictEqual(spec.signals[CALLS].aggregatedCallState, 'rs');
+        assert(spec.signals[CALLS]._optional, 'marked optional, as Cockpit+ marks it');
+        assert.deepStrictEqual(manifest.proxies[CALLS], { instances: '1', attributes: { aggregatedCallState: 'rs' } });
+        assert(/watch\('de\.bmw\.infotainment\.connectivity\.telephony\.ConnectivityAggregator', \{\s*aggregatedCallState:/.test(hubSrc),
+            'signals.js follows the call state');
         ['de.bmw.infotainment.vehicle.Vehicle2', 'de.bmw.infotainment.navigation.guiding.Guidance',
             'de.bmw.infotainment.navigation.guiding.GuidanceEventList', 'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState',
             'de.bmw.infotainment.KombiIF', 'de.bmw.body.Light', 'de.bmw.infotainment.climate.Climate2',
