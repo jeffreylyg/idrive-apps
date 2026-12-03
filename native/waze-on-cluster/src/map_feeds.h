@@ -52,6 +52,21 @@
  * events name the target), and BMW's turn box does not follow the panel
  * (cluster-render holds the map slot only).
  *
+ * Giving way: while the renderer says a client asks `panel` to give way
+ * (cluster-render PROTOCOL.md "Giving way on request": the Cockpit widgets
+ * app during a phone call, whose card the KOMBI shows in its right-side
+ * widget, off the screen while the panel shows), a fullscreen 1 map leaves
+ * the panel for its map slot, as with 0: a wide picture's wide_crop, by
+ * default the part of it that was in the slot's place on the panel, at its
+ * own size, so the map there keeps its size and place (Cockpit+ shows the
+ * picture's middle, a twentieth smaller). It goes back when no client asks
+ * any more, each way as a switch of the setting does it. The setting is
+ * untouched: the status keeps fullscreen
+ * 1, its target `map` and gave_way 1 saying where the map is and why.
+ * With 0 and 2 the map is in its slot anyway. What the renderer says
+ * counts from its hello to the cluster's feed, so a feed just made for
+ * the other target keeps the answer of the one before until its own.
+ *
  * Wide pictures (MapFeed "Wide pictures"): the pictures' size goes to every
  * feed (set_source), and to each made later, before any picture. */
 #ifndef WOC_MAP_FEEDS_H
@@ -146,10 +161,16 @@ public:
 private:
     /* Each feed made or dropped to match its setting. */
     void follow();
+    /* After the feeds' polls: a renderer without a panel, and the panel
+     * asked to give way or no longer (the header's "Giving way"); true when
+     * the cluster's feed was made again for it. */
+    bool settle();
+    /* The cluster's feed is the panel's: fullscreen 1 and not giving way. */
+    bool on_panel() const { return fullscreen_ == 1 && !give_way_; }
     /* The HUD's copy of the newest picture, when it is due. */
     void feed_hud(int64_t now_ms);
     /* The cluster feed's config: base_, on `panel` with fullscreen 1
-     * (map_rect is the map slot's). */
+     * unless the panel gives way (map_rect is the map slot's). */
     FeedConfig cluster_config() const;
     /* Where the cluster map is, for the log. */
     const char *look() const;
@@ -158,6 +179,7 @@ private:
     unsigned hud_fps_;
     bool cluster_on_, hud_on_;
     unsigned fullscreen_;
+    bool give_way_ = false;   /* the renderer says the panel is asked to give way */
     std::unique_ptr<MapFeed> cluster_, hud_;
     uint32_t src_w_, src_h_;   /* the pictures' size (set_source) */
     /* A feed of fc, told the pictures' size and the stream's state. */

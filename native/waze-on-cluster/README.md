@@ -214,6 +214,22 @@ panel shows, stays. A change between the two moves the map between the
 panel and its slot; CarPlay is not restarted. Until CarPlay restarts after
 `fullscreen` goes to 0, the map slot shows their `wide_crop` (the central
 map area's place, 1:1).
+
+**During a phone call** the `fullscreen = 1` map leaves the panel, as
+Cockpit+'s does: the cluster shows a call's card in its right-side widget,
+which is off the screen while the panel shows. The render does not know of
+calls. The Cockpit widgets app does, and asks cluster-render for the panel
+to give way (its PROTOCOL.md "Giving way on request"); cluster-render tells
+every client, and the render moves the map to the map slot until no
+client asks any more (the app holds its ask two seconds past the call),
+then back, each way as a change of the layout does it. In the slot it
+shows the pictures' `wide_crop`, by default the part that was in the
+slot's place, at its own size: the map there keeps its size and place, and
+only what lay outside the central map area goes (Cockpit+ shows the
+picture's middle, a twentieth smaller). The setting is untouched: the
+status keeps `fullscreen` 1, with `target` `map` and `gave_way` 1 for as
+long. Without that app, or with a cluster-render that has no `give_way`,
+the map stays on the panel through a call, as before.
 `src_crop` takes part of a picture of one size and scales it to `tex_size`
 (Android Auto's 1280x720 stream has its map in the top 1280x564).
 `map_rect` draws the map stretched into a rect of the map slot.

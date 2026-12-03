@@ -81,6 +81,12 @@
  *   wide_crop cut out 1:1; 2 with 1088x480 pictures the map's frame as it
  *   is; 2 from the start, and beside the HUD, which shows the whole picture
  *   scaled too;
+ * - giving way (giving_way; map_feeds.h "Giving way"): another app asks the
+ *   panel to give way (a phone call): the fullscreen map in its slot with
+ *   the picture's wide_crop 1:1, the panel left without its linger, the status
+ *   fullscreen 1 with gave_way; a layout picked meanwhile; the ask over,
+ *   back on the panel; the windowed and the upstream small map untouched;
+ *   an ask standing when the feed starts; the asking app gone;
  * - hosted by another app's scene (hosting): the map in its scene at the
  *   host's rect with the host's part of the picture, its own slot released;
  *   hidden by the host, no layer and nothing sent; shown again; the host
@@ -2050,11 +2056,222 @@ static void wide_map()
     (void)removed;
 }
 
+/* Giving way (map_feeds.h "Giving way"): another app of the renderer asks
+ * the panel to give way, as the Cockpit widgets do during a phone call. The
+ * fullscreen map leaves the panel for its map slot, the picture's
+ * wide_crop cut out 1:1 as with fullscreen 0 (the part that was in the
+ * slot's place, at its own size), and the panel goes without its
+ * linger; the status keeps fullscreen 1, with the map's target and
+ * gave_way, and is due at once; a layout picked meanwhile stays in the
+ * slot; the ask over, the map is back on the panel under its mask with the
+ * newest picture. The windowed map and the upstream small map are in the
+ * slot anyway: nothing moves, and the status never says gave_way. An ask
+ * that stands when the map's feed starts takes it to the slot once the
+ * renderer's hello says so; the asking app gone, it is over. As the
+ * service's loop polls the feeds: with their sockets' events. */
+static void giving_way()
+{
+    std::vector<uint8_t> spare;
+    cr::Client *asker = nullptr;
+    bool moved = false;   /* a poll said the status is due */
+    const auto pump = [&](Rig &b, MapFeeds &feeds, int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0 && feeds.wants_frames()) {
+                feeds.set_source(1632, 720);
+                spare.assign(frame->begin(), frame->end());
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0, waits = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = (feeds.cluster() && feeds.cluster()->wants_write()) ||
+                                     (feeds.hud_feed() && feeds.hud_feed()->wants_write()) ||
+                                     (asker && asker->wants_write());
+                std::vector<pollfd> ffds;
+                const size_t ffirst = feeds.poll_fds(&ffds);
+                const int fn = ::poll(ffds.data(), ffds.size(), 0);
+                const std::string was = feeds.cluster() ? feeds.cluster()->target() : std::string();
+                const bool due = feeds.poll(b.now, ffds, ffirst);
+                if ((feeds.cluster() ? feeds.cluster()->target() : std::string()) != was)
+                    moved = due;
+                if (asker)
+                    asker->poll(b.now);
+                const bool wait = feeds.scaling_busy() && waits < 2000;
+                if (wait) {
+                    usleep(1000);
+                    waits++;
+                    round--;
+                }
+                if (round > 0 && n <= 0 && fn <= 0 && !pending && !wait)
+                    break;
+            }
+        }
+    };
+    const auto on = [](Rig &b, int target, const char *kind) {
+        std::vector<const crs::Layer *> out;
+        for (const crs::Layer *l : b.svc->compositor().layers())
+            if (l->target() == target && std::string(l->kind()) == kind)
+                out.push_back(l);
+        return out;
+    };
+    const auto video_of = [](const crs::Layer *l) -> const crs::VideoParams * {
+        return l && std::string(l->kind()) == "video" ? &static_cast<const crs::VideoLayer *>(l)->video() : nullptr;
+    };
+    /* the mask the map's quads sample on the panel; empty: none */
+    const auto panel_mask = [](crs::FakeGpu &gpu) -> std::vector<uint8_t> {
+        std::vector<uint8_t> out;
+        if (crs::FakeGraph *pg = gpu.graph("panel"))
+            for (const auto &kv : pg->shown.quads) {
+                auto m = kv.second.textures.find("u_mask");
+                if (kv.second.textures.count("u_image") && m != kv.second.textures.end())
+                    out = pg->shown.buffers.at(m->second).px;
+            }
+        return out;
+    };
+    std::vector<uint8_t> n1((size_t)1632 * 1080), n2;
+    for (size_t i = 0; i < n1.size(); i++)
+        n1[i] = (uint8_t)((i * 5 / 3 + 11) & 0xff);
+    n2 = n1;
+    for (size_t i = 0; i < n2.size(); i += 7)
+        n2[i] = (uint8_t)(n2[i] + 90);
+    bool with = false;
+
+    Rig q;
+    q.feed.reset();
+    q.start();
+    FeedConfig fc;
+    fc.socket = q.path;
+    fc.video.level_bits = 0;
+    fc.wide_crop = MapRect{416, 136, 1088, 480};
+    std::string why;
+    parse_holes("kombi4", &fc.holes, &why);
+    const std::vector<uint8_t> kombi = hole_mask_in(fc.holes, 12, 144, 0, 1632, 720, 816, 360);
+    MapFeeds feeds(fc, true, false, 10, 1);
+    feeds.set_stream(true, false, Picture::Shown);
+    cr::Client cockpit("cockpit", q.path);
+    asker = &cockpit;
+    pump(q, feeds, 2000, &n1);
+    FeedStatus st = feeds.status("decode");
+    ok("give way: before any ask, the fullscreen map on the panel under its mask, the status without gave_way",
+       on(q, 1, "video").size() == 1 && on(q, 0, "video").empty() && panel_mask(q.gpu) == kombi && st.fullscreen == 1 &&
+           !st.gave_way && st.target == "panel" && st.state == "showing" && cockpit.takes_give_way());
+
+    moved = false;
+    cockpit.give_way("panel", true);
+    pump(q, feeds, 600, &n1);
+    ok("give way: asked: nothing of the map left on the panel, which goes without its 3 s linger",
+       on(q, 1, "video").empty() && q.svc->slots().status(1).state == crs::TargetState::Idle);
+    ok("give way: the poll that moved the map says the status is due", moved);
+    pump(q, feeds, 1400, &n1);
+    std::vector<const crs::Layer *> slot = on(q, 0, "video");
+    const crs::VideoParams *sv = slot.size() == 1 ? video_of(slot[0]) : nullptr;
+    st = feeds.status("decode");
+    ok("give way: the map in its slot, the 1632x720 picture's wide_crop cut out 1:1 (not scaled), shown",
+       sv && sv->w == 1088 && sv->h == 480 && slot[0]->params.rect.w == 1088 && slot[0]->params.rect.h == 480 &&
+           slot[0]->params.visible && q.svc->compositor().layers().size() == 1 &&
+           q.drawing("map", part_of(n1, 1632, 720, 416, 136, 1088, 480), &with) && with &&
+           part_of(n1, 1632, 720, 416, 136, 1088, 480) != scaled_of(n1, 1632, 720, 1088, 480));
+    ok("give way: the status still fullscreen 1, showing in the map's target, with gave_way",
+       st.fullscreen == 1 && st.gave_way && st.target == "map" && st.state == "showing");
+    pump(q, feeds, 1000, &n2);
+    ok("give way: the next picture's wide_crop too", q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
+
+    /* a layout picked during the call: in the slot whichever it is */
+    feeds.set_fullscreen(2);
+    pump(q, feeds, 1000, &n2);
+    st = feeds.status("decode");
+    ok("give way, the windowed map picked meanwhile: the same slot, the whole picture scaled, the status 2 without gave_way",
+       on(q, 0, "video").size() == 1 && on(q, 1, "video").empty() && st.fullscreen == 2 && !st.gave_way &&
+           q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
+    feeds.set_fullscreen(0);
+    pump(q, feeds, 1000, &n2);
+    st = feeds.status("decode");
+    ok("give way, the upstream small map picked meanwhile: the picture's wide_crop cut out 1:1, the status 0",
+       on(q, 0, "video").size() == 1 && on(q, 1, "video").empty() && st.fullscreen == 0 && !st.gave_way &&
+           q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
+    feeds.set_fullscreen(1);
+    pump(q, feeds, 1000, &n2);
+    st = feeds.status("decode");
+    ok("give way, fullscreen picked meanwhile: still in the slot, the wide_crop 1:1, the status 1 with gave_way",
+       on(q, 0, "video").size() == 1 && on(q, 1, "video").empty() && st.fullscreen == 1 && st.gave_way &&
+           st.target == "map" && q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
+
+    moved = false;
+    cockpit.give_way("panel", false);
+    pump(q, feeds, 2000, &n2);
+    st = feeds.status("decode");
+    ok("the ask over: back on the panel under its mask with the newest picture, nothing in the slot, gave_way gone",
+       on(q, 1, "video").size() == 1 && on(q, 0, "video").empty() && panel_mask(q.gpu) == kombi && st.fullscreen == 1 &&
+           !st.gave_way && st.target == "panel" && st.state == "showing" && q.drawing("panel", n2, &with) && with && moved);
+
+    /* in the slot anyway: nothing moves */
+    feeds.set_fullscreen(2);
+    pump(q, feeds, 1500, &n2);
+    const crs::Layer *windowed = on(q, 0, "video").size() == 1 ? on(q, 0, "video")[0] : nullptr;
+    const uint32_t windowed_id = windowed ? windowed->id() : 0;
+    cockpit.give_way("panel", true);
+    pump(q, feeds, 1000, &n2);
+    st = feeds.status("decode");
+    ok("give way: the windowed map stays as it is, the same layer, the status 2 without gave_way",
+       on(q, 0, "video").size() == 1 && on(q, 0, "video")[0]->id() == windowed_id && on(q, 1, "video").empty() &&
+           st.fullscreen == 2 && !st.gave_way && st.state == "showing" &&
+           q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
+    cockpit.give_way("panel", false);
+    feeds.set_fullscreen(0);
+    pump(q, feeds, 1500, &n2);
+    const crs::Layer *small = on(q, 0, "video").size() == 1 ? on(q, 0, "video")[0] : nullptr;
+    const uint32_t small_id = small ? small->id() : 0;
+    cockpit.give_way("panel", true);
+    pump(q, feeds, 1000, &n2);
+    st = feeds.status("decode");
+    ok("give way: the upstream small map stays as it is, the same layer, the status 0 without gave_way",
+       small_id && on(q, 0, "video").size() == 1 && on(q, 0, "video")[0]->id() == small_id && on(q, 1, "video").empty() &&
+           st.fullscreen == 0 && !st.gave_way && st.state == "showing" &&
+           q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
+    cockpit.give_way("panel", false);
+    feeds.set_fullscreen(1);
+    pump(q, feeds, 2000, &n2);
+    ok("give way: over, and fullscreen picked: on the panel again",
+       on(q, 1, "video").size() == 1 && on(q, 0, "video").empty() && !feeds.status("decode").gave_way);
+
+    /* An ask that stands when the map's feed starts (the service started
+     * during a call): its renderer's hello says so. */
+    Rig s;
+    s.feed.reset();
+    s.start();
+    std::unique_ptr<cr::Client> early(new cr::Client("cockpit", s.path));
+    asker = early.get();
+    early->give_way("panel", true);
+    FeedConfig sf = fc;
+    sf.socket = s.path;
+    MapFeeds late(sf, true, false, 10, 1);
+    late.set_stream(true, false, Picture::Shown);
+    pump(s, late, 2500, &n1);
+    st = late.status("decode");
+    ok("give way: an ask standing when the feed starts: the map in its slot once the hello says so, never shown on "
+       "the panel",
+       on(s, 0, "video").size() == 1 && on(s, 1, "video").empty() && st.fullscreen == 1 && st.gave_way &&
+           st.target == "map" && st.state == "showing" && s.gpu.graph("panel") == nullptr &&
+           s.drawing("map", part_of(n1, 1632, 720, 416, 136, 1088, 480), &with) && with);
+    asker = nullptr;
+    early.reset();
+    pump(s, late, 2000, &n1);
+    st = late.status("decode");
+    ok("give way: the asking app gone: over, the map on the panel",
+       on(s, 1, "video").size() == 1 && on(s, 0, "video").empty() && st.fullscreen == 1 && !st.gave_way &&
+           st.target == "panel" && s.drawing("panel", n1, &with) && with);
+}
+
 int main()
 {
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, nullptr, _IONBF, 0);
     wide_map();
+    giving_way();
     fullscreen_map();
     hosting();
     layers_hosting();

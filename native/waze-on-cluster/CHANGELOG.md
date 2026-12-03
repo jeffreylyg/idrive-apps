@@ -36,8 +36,25 @@ the look of Cockpit+ 0.9.15):
   start (the next head-unit start), as any change of the patch at an
   update does.
 
+- During a phone call the fullscreen map leaves the whole cluster, as
+  Cockpit+'s does, so the cluster shows its own speed and its right-side
+  widget, where the call's card is (the cluster takes that widget off the
+  screen while a map covers it). The map moves to the central map area for
+  as long and goes back when the call is over. There it keeps its size and
+  place: the part of the picture that was in the central map area stays,
+  what lay outside it goes (the pictures' `wide_crop`, as `fullscreen = 0`
+  shows them). The Cockpit widgets app says when: it
+  asks cluster-render for the whole-cluster panel to give way, and the
+  render follows what cluster-render then tells every client (`give_way`,
+  in the next cluster-render, which this release requires). Meanwhile the
+  status keeps `fullscreen` 1 and says `target` `map` and `gave_way` 1.
+  **Without that app the map stays over the whole cluster during a call**,
+  as before. Windowed map and Upstream small map are in the map area
+  anyway.
+
 Not tried on a car: what each navigation app draws for the map's URL, the
-new outline over BMW's gauges, and the fade over a day map.
+new outline over BMW's gauges, the fade over a day map, and the cluster
+showing its call card once the map has left the panel.
 
 ## 0.14.25.2
 

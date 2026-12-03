@@ -216,6 +216,9 @@ struct FeedStatus {
      * the whole cluster (fullscreen_holes), 2 in its slot from the whole
      * cluster's pictures (the windowed map) */
     unsigned fullscreen = 0;
+    /* fullscreen 1 and the map in its slot meanwhile: a client asks the
+     * panel to give way (MapFeeds "Giving way": a phone call) */
+    bool gave_way = false;
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -287,6 +290,10 @@ public:
      * cluster-render. */
     bool takes_frames() const { return layer_ && !disabled(); }
     bool connected() const { return client_.connected(); }
+    /* The renderer says a client asks target to give way to the stock
+     * HMI's own display (cluster-render PROTOCOL.md "Giving way on
+     * request"): from its hello on, so it counts once connected(). */
+    bool gives_way(const std::string &target) const { return client_.gives_way(target); }
     int fd() const { return client_.fd(); }
     int scale_fd() const { return worker_.done_fd(); }
     bool scaling_busy() const { return scaling_ && layer_ && !worker_.idle(); }

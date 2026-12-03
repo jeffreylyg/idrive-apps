@@ -22,7 +22,7 @@ MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_
 FeedConfig MapFeeds::cluster_config() const
 {
     FeedConfig fc = base_;
-    if (fullscreen_ == 1) {
+    if (on_panel()) {
         fc.target = "panel";
         fc.rect = MapRect();   /* map_rect is the map slot's */
     }
@@ -80,8 +80,9 @@ void MapFeeds::follow()
             cluster_.reset();
         }
         log_info("cluster: %s", cluster_on_ ? "on" : "off");
-    } else if (cluster_ && cluster_->target() != (fullscreen_ == 1 ? "panel" : "map")) {
-        /* The fullscreen setting moved the cluster's feed to the other
+    } else if (cluster_ && cluster_->target() != (on_panel() ? "panel" : "map")) {
+        /* The fullscreen setting, or the panel giving way, moved the
+         * cluster's feed to the other
          * target: the new feed first, started from the newest picture, then
          * the old one goes with its connection (the renderer draws the map
          * and the panel apart, so both up for a moment is fine). */
@@ -129,15 +130,18 @@ void MapFeeds::set_fullscreen(unsigned mode)
     for (MapFeed *f : {cluster_.get(), hud_.get()})
         if (f)
             f->set_wide_whole(base_.wide_whole);
-    if (was != mode && was != 1 && mode != 1 && cluster_)   /* in its slot before and after: follow() said nothing */
+    /* in its slot before and after: follow() said nothing */
+    if (was != mode && cluster_ && (give_way_ || (was != 1 && mode != 1)))
         log_info("cluster: the map %s", look());
 }
 
 const char *MapFeeds::look() const
 {
     return fullscreen_ == 2 ? "in its map slot, the whole cluster's pictures scaled to it (the windowed map)"
-           : fullscreen_    ? "over the whole cluster (panel), under the dial faces"
-                            : "in its map slot";
+           : !fullscreen_   ? "in its map slot"
+           : give_way_      ? "in its map slot, the part of the whole cluster's pictures that is there, while the "
+                              "panel gives way (a phone call)"
+                            : "over the whole cluster (panel), under the dial faces";
 }
 
 bool MapFeeds::wants_frames() const
@@ -218,6 +222,13 @@ void MapFeeds::poll(int64_t now_ms)
         cluster_->poll(now_ms);
     if (hud_)
         hud_->poll(now_ms);
+    settle();
+    feed_hud(now_ms);
+}
+
+bool MapFeeds::settle()
+{
+    const std::string was = cluster_ ? cluster_->target() : std::string();
     /* A renderer whose hello has no panel (its hello is the truth): the map
      * back in its slot; the saved setting is untouched and tried again at
      * the next start. */
@@ -226,7 +237,17 @@ void MapFeeds::poll(int64_t now_ms)
         fullscreen_ = 0;
         follow();
     }
-    feed_hud(now_ms);
+    /* The panel asked to give way, or no longer, as the cluster feed's
+     * renderer says from its hello on: a fullscreen 1 map moves to its
+     * slot and back (follow), any other stays where it is. */
+    if (cluster_ && cluster_->connected() && cluster_->gives_way("panel") != give_way_) {
+        give_way_ = !give_way_;
+        if (fullscreen_ != 1)
+            log_info("cluster: the panel %s; the map is in its map slot anyway",
+                     give_way_ ? "is asked to give way (a phone call)" : "no longer has to give way");
+        follow();
+    }
+    return (cluster_ ? cluster_->target() : std::string()) != was;
 }
 
 bool MapFeeds::poll(int64_t now_ms, const std::vector<pollfd> &fds, size_t first)
@@ -250,6 +271,8 @@ bool MapFeeds::poll(int64_t now_ms, const std::vector<pollfd> &fds, size_t first
         if ((rev & (POLLIN | POLLHUP | POLLERR)) || f->connected() != was_conn)
             renderer_ev = true;
     }
+    if (settle())
+        renderer_ev = true;   /* the cluster's feed on another target: the status at once */
     feed_hud(now_ms);
     return renderer_ev;
 }
@@ -337,8 +360,12 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.hud_width_pct = base_.hud_width_pct;
     s.hud_keep_shown = base_.hud_keep_shown;
-    /* achieved: 1 only while the cluster's feed is on the panel; 2 in its slot */
-    s.fullscreen = !cluster_ ? 0u : fullscreen_ == 1 ? (cluster_->target() == "panel" ? 1u : 0u) : fullscreen_;
+    /* achieved: 1 only while the cluster's feed is on the panel, or has
+     * left it for a client that asks the panel to give way (gave_way, its
+     * target then the map's); 2 in its slot */
+    s.gave_way = cluster_ && fullscreen_ == 1 && give_way_ && cluster_->target() == "map";
+    s.fullscreen =
+        !cluster_ ? 0u : fullscreen_ == 1 ? (cluster_->target() == "panel" || s.gave_way ? 1u : 0u) : fullscreen_;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

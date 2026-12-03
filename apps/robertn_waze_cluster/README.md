@@ -103,6 +103,12 @@ The app is in the head unit's display language.
   covers BMW's digital speed and the cluster takes its right-side widget
   off the screen; the turn card and the arrival time with Windowed map;
   nothing with Upstream small map.
+  During a phone call that app also has the Fullscreen with dials map
+  give the cluster back, as Cockpit+ does: the map moves to the central
+  map area until the call is over, so the cluster shows its own speed and
+  its right-side widget, where the call's card is. The layout chosen here
+  stays as it is. Without that app the map stays over the whole cluster
+  during a call.
 - **Own settings for this driver:** ticked, the current driver profile
   keeps its own Show on, Cluster map layout, HUD size and HUD position.
   Show on and the HUD settings are greyed for a moment while the page loads
