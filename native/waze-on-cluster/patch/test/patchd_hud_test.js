@@ -240,7 +240,13 @@ function ok(name, cond) {
        follows() === f2 + 1 &&
        /fullscreen the windowed map: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40, the phone's map without its cards/.test(out));
     for (t = 0; t < 5000 && ends() === e2; t += 50) await sleep(50);
+    /* The log line of a save comes on patchd's own pipe, apart from its
+     * reply: the burst below counts those lines, so this save's is waited
+     * for (a count taken before it arrived made the burst seem to write
+     * twice, on a busy machine). */
+    var back = function () { return out.split('fullscreen 0 (saved for the next start)').length - 1; }, b0 = back();
     await ask({ cmd: 'fullscreen', on: 0 });
+    for (t = 0; t < 5000 && back() === b0; t += 10) await sleep(10);
     try { fs.unlinkSync(REC); } catch (e) {}
     state = fs.readFileSync(STATE, 'utf8');
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);
