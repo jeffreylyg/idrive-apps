@@ -5,17 +5,23 @@ Draws the cluster widgets of
 cluster map of [Maps on cluster](../robertn_waze_cluster), on a BMW with
 iDrive 7 and the KOMBI4 cluster:
 
-- a **digital speed readout**,
+- a **digital speed readout**, with the gear under it,
 - a **turn card** (arrow, distance, road) before each turn of the phone's
   or the car's route,
 - an **arrival-time capsule** (arrival time, time and distance left),
 - a **right-side card** with pages for media (cover, title, artist,
-  progress), trip values and tyre pressures, paged with the BC button.
+  progress), trip values and tyre pressures, paged with the BC button,
+- **readouts round the gauges**: a brake bar, oil and coolant temperature,
+  the cabin temperature, the 12 V battery, and a plug-in hybrid's or
+  electric car's battery charge in its gauge.
 
-It is Cockpit+'s own app (GPL-3.0-only), changed to work beside this
-repository's tools instead of Cockpit+'s builds of them
-([What is changed](#what-is-changed-from-cockpit)). Its menus and the
-widgets' texts are in Simplified Chinese.
+It is Cockpit+'s own app (GPL-3.0-only), its 0.9.22, changed to work beside
+this repository's tools instead of Cockpit+'s builds of them and without
+its HUD widgets ([What is changed](#what-is-changed-from-cockpit)). Its
+menus are in Chinese: Simplified, or Cockpit+'s Traditional Chinese on a
+head unit set to that (the dozen texts this repository added are English
+there). The widgets' texts follow **Display language**: Simplified Chinese
+unless Traditional Chinese or English is chosen.
 
 ![Every widget, with Fullscreen with dials](docs/cockpit-fullscreen-with-dials.png)
 
@@ -33,13 +39,13 @@ chosen in Maps on cluster, and only while the map is on the cluster.
 
 | Cluster map layout | Drawn | BMW's own |
 |---|---|---|
-| **Fullscreen with dials** | All four widgets, over the whole cluster. The speed readout is where the map covers BMW's digital speed; the right-side card is where the cluster takes its own right-side widget off the screen while a map covers the whole cluster. | The dial rings, the outer readouts, the bottom bar, the warning lights. |
+| **Fullscreen with dials** | Every widget, over the whole cluster. The speed readout is where the map covers BMW's digital speed; the right-side card is where the cluster takes its own right-side widget off the screen while a map covers the whole cluster; the readouts sit in the free corners and beside BMW's own: the brake bar under the right dial (not in Park), oil and coolant temperature bottom left, the 12 V battery bottom right, the cabin temperature in the bottom bar. | The dial rings, BMW's outer readouts, the bottom bar, the warning lights. |
 | **Windowed map** | The turn card and the arrival time, inside the central map area. | Everything else, the digital speed and the right-side widget (the one the BC button pages) among them. |
 | **Upstream small map**, or no map on the cluster | Nothing. | The whole cluster. |
 
 A change of layout is followed within about a second. Without a route the
 turn card and the arrival time are not drawn; the turn card shows from 350 m
-before a turn (a setting).
+before a turn (a setting). Each widget and readout has its own switch.
 
 ## Install
 
@@ -48,32 +54,40 @@ renderer** and **Maps on cluster** from this repository, which the Store
 installs with it. It starts with the head unit and needs no further step;
 its tile opens its settings.
 
-**The phone's own cards.** Maps on cluster asks the phone for its full
-cluster page, so Apple Maps and Google Maps draw a turn card and an arrival
-card of their own inside the map picture, and this app's then show as well.
-Until this repository can ask the phone for the map alone (Cockpit+ does:
-a change to CarPlay's patch, not made here yet), pick one pair in
-**Turn card, arrival time and speed**: turn this app's two off and keep the
-phone's, or keep these and accept the phone's under them.
+**The phone's own cards.** With Fullscreen with dials and Windowed map,
+Maps on cluster asks the phone for its map alone (CarPlay's patch, since
+the waze-on-cluster this app requires; Cockpit+ does the same), so the turn
+card and the arrival time on the cluster are this app's and no other.
+Turned off here, there are none in those two layouts. With Upstream small
+map the phone draws its own, and this app nothing.
 
 ## Settings
 
-- **Turn card, arrival time and speed:** each on or off; how far before a
-  turn the card shows; a translucent plate or none behind each; the speed
-  readout is on with Fullscreen with dials.
-- **Right-side card:** which pages the BC button goes through (media, trip
-  values, tyres; a charging page shows by itself while a plug-in hybrid
-  charges), and whether a tyre, gearbox or 12 V warning brings its page up.
-  The warnings can be previewed.
-- **General:** the widgets on or off; the units (as the car's, or metric,
-  US, UK, and each one on its own); the vehicle type (as detected, plug-in
-  hybrid, petrol or diesel); **Demo data**, which draws made-up values, a
-  route and a song among them, for a look at the widgets. Leave it off when
-  driving: the speed shown is made up too.
-- **Adjust widget positions:** moves the turn card, the arrival time and the
-  speed readout in steps of 2, 10 or 30 pixels.
+The menus are Cockpit+'s, without its HUD page and its map settings.
+
+- **General:** the widgets on or off; the display language; the units (as
+  the car's, or metric, US, UK, and each one on its own) and the oil
+  temperature below which the engine counts as cold; the vehicle type (as
+  detected, electric, plug-in hybrid, petrol or diesel); **Demo data**,
+  which draws made-up values, a route and a song among them, for a look at
+  the widgets. Leave it off when driving: the speed shown is made up too.
+- **Cluster:** which pages the BC button takes the right-side card through
+  (media, trip values, tyres; a charging page shows by itself while a
+  plug-in hybrid charges) and the album cover behind the media page; the
+  readouts round the gauges, each on or off, and what the two bottom
+  corners show; the gear's place; two optional lines under the speed
+  (consumption, power; off unless chosen); whether a tyre, gearbox or 12 V
+  warning brings its page up. The warnings can be previewed.
+- **Nav cards and speed:** the turn card, the arrival time and the speed
+  readout, each on or off, with its size and a translucent plate or none
+  behind it; how far before a turn the card shows and how its text is
+  aligned; the speed's digits (Cockpit+'s or BMW's) and an offset added to
+  the speed shown.
+- **Widget positions:** moves the turn card, the arrival time, the speed
+  readout and the gear in steps of 2, 10 or 30 pixels.
 - **Live data:** what the app receives right now, for a report when a
-  widget shows nothing.
+  widget shows nothing; **read the diagnostic values now**, and a 30-second
+  recording of the brake values to a file (below).
 
 ## Where the values come from
 
@@ -87,35 +101,66 @@ them from the car and from CarPlay, Android Auto or BMW's navigation:
 | Media page | `HmiMediaState`, `MediaPlayer` |
 | BC button | `KombiIF.statusKombiSelection`, `Light` (the stalk) |
 | Trip and tyre pages | `KombiIF`, `CDS`, `CDS2`, `BasicDataSet`, `TPMS`, `Vehicle`, `Charging` |
+| Gear, oil, coolant and gearbox temperature | `VehicleInformation`, `MDrive`, `CDS`, `CDS2`, `BasicDataSet` |
+| Cabin temperature | `Climate2`, `ClimateMaster` |
+| Brake bar | `VehicleStabilizationManagement` (pedal, ABS), and the brake pressure below |
 
-The app sends nothing to the car: no diagnostic (UDS) request, no setting.
 The speed is the car's own speed signal (its centre of gravity's), so it can
-read a little lower than BMW's dial, which shows a margin.
+read a little lower than BMW's dial, which shows a margin; **Nav cards and
+speed** has an offset for it.
+
+### Diagnostic reads
+
+A few values no service carries are read from control units with
+diagnostic requests, sent through the head unit's `InternalTasu` service,
+as Cockpit+ reads them (0.1.0 of this app sent none):
+
+| Value | Control unit |
+|---|---|
+| Brake pressure, for the brake bar: about four times a second while the bar is on | DSC (0x29) |
+| Fuel rate, 12 V voltage, intake-air and oil temperature | engine, DME (0x12) |
+| Gearbox oil temperature | gearbox, EGS (0x18) |
+| High-voltage voltage, current, charge and cell temperature (plug-in hybrid, electric) | battery, SME (0x07) |
+
+They are reads only: UDS ReadDataByIdentifier (service 0x22, at most eight
+identifiers of one unit in a request) and OBD modes 01 and 09. The kit's
+gate, `package/javascript/kit/readonly-diag.js`, refuses to send anything
+else: no write, no routine, no session change, no coding; it sends one
+request at a time, at least 25 ms apart. Nothing is read while the car is
+locked or Demo data is on. `test/fork_tests.js` holds the gate to that.
+
+While it reads, the app writes `/tmp/mgu-edrive-wanted.json` every 1.5 s: a
+note that asks the eDrive app of idrive7-apps, where that is installed, to
+publish power and charge (`/dev/shm/cluster-info`, which this app reads).
+The brake recording in Live data writes `/tmp/cluster-metrics-probe.log`.
+It changes no setting of the car.
 
 ## What is changed from Cockpit+
 
-Cockpit+ 0.9.15 (commit 0ba2af6) is the base; `git log` of this folder has
-each change.
+Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
+`git log` of this folder has each change.
 
 - **The map is not this app's.** Cockpit+ hosts the map on the whole-cluster
   panel itself, with a mask its own build of cluster-render draws, and
-  offers the layouts in its menu. Here waze-on-cluster shows the map and
-  Maps on cluster offers the layouts; this app reads the layout from
+  offers the layouts and the mask's fade in its menu. Here waze-on-cluster
+  shows the map, inside Cockpit+ 0.9.22's outline with its standard fade,
+  and Maps on cluster offers the layouts; this app reads the layout from
   waze-on-cluster's status and draws over the map
   (`overlay_renderer.js`, `_mapLayout`). Its layers never ask for a display
   slot, so they cannot bring the whole-cluster panel up, or keep it up, by
-  themselves.
+  themselves. Another fade is waze-on-cluster's `fullscreen_holes =
+  kombi4:F`. Cockpit+'s fade also widens over a bright (day) map; this
+  one does not.
 - **Windowed map** keeps BMW's digital speed and right-side widget, so
   only the two cards are drawn, in the map slot.
-- **No diagnostic requests.** Cockpit+ reads some values (high-voltage
-  power, fuel rate, 12 V voltage, intake temperature, brake pressure) from
-  control units over UDS. This build never does (`noDiag`), asks for no
-  such service, and writes no file for other apps; pages show `--` for a
-  value only UDS had.
-- **Cluster only, four widgets.** Cockpit+'s HUD widgets and its outer
-  readouts (below the speed, the corners, the gear digit, the brake bar,
-  the cabin temperature) are fixed off and have no settings
-  (`app.js`, `FIXED_SETTINGS`).
+- **No HUD widgets.** Cockpit+'s HUD layers (its own HUD navigation, three
+  lines of readouts, the distance to the car ahead) are fixed off and have
+  no page (`app.js`, `FIXED_SETTINGS`); the two services only they read are
+  not asked for.
+- **A phone call changes nothing.** Cockpit+ gives the whole-cluster panel
+  back to the cluster during a call, its map with it. Here the map is
+  waze-on-cluster's and stays, over BMW's digital speed, so the widgets
+  stay too.
 - **Demo data is off** unless chosen; Cockpit+ shows it until the first
   value arrives from the car.
 - The renderer's client is this repository's
@@ -139,7 +184,7 @@ test/                    Cockpit+'s tests, adapted, and this repository's own
 
 ```sh
 node test/cockpit_plus_tests.js   # Cockpit+'s tests of what is unchanged
-node test/fork_tests.js           # the layouts, no UDS, the package, the menus
+node test/fork_tests.js           # the layouts, the speed's text layers, read-only UDS, the package, the menus
 node tools/gen.js                 # after changing app.json or the locale (needs python3)
 node tools/preview.js docs        # the pictures above
 ```
@@ -149,10 +194,11 @@ against the oap-sdk on the unit (mgu-store, "Packages built elsewhere"). The
 version is `package/package.json`'s, set by a release.
 
 The package has a menu text file for each of the head unit's 33 display
-languages, as the kit's build writes them. They hold the same Chinese
-menus and differ in the app's name alone: Chinese in `zh_CN.json`, English
-in the others. `package/` keeps `zh_CN.json` and `en_GB.json`;
-`tools/build.js` writes the other 31, each `en_GB.json` byte for byte, into
+languages, as the kit's build writes them: `zh_CN.json` (Simplified
+Chinese), `zh_TW.json` (Traditional Chinese, Cockpit+'s) and 31 that hold
+the Simplified Chinese menus under the app's English name. `package/`
+keeps those two and `en_GB.json`;
+`tools/build.js` writes the other 30, each `en_GB.json` byte for byte, into
 the copy of the tree it packs, and `tools/gen.js` checks the list in
 `tools/texts.js` against the kit's build.
 

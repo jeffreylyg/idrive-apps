@@ -16,23 +16,18 @@
     ],
     [
      "tworow",
-     "TAB_NAV",
-     "转向卡片、到达时间和车速"
-    ],
-    [
-     "tworow",
-     "TAB_CLUSTER",
-     "右侧卡片"
-    ],
-    [
-     "tworow",
      "TAB_GENERAL",
      "通用设置"
     ],
     [
+     "tworow",
+     "TAB_CLUSTER",
+     "仪表盘"
+    ],
+    [
      "button",
      "BTN_DIAG",
-     "实时数据"
+     "实时数据与诊断"
     ]
    ]
   },
@@ -44,11 +39,18 @@
    "settings": [
     "enabled",
     "vehicle",
+    "uiLanguage",
     "unitSystem",
     [
      "button",
      "BTN_UNITS_MENU",
-     "Fine-tune units..."
+     "Fine-tune units & oil threshold..."
+    ],
+    "smartAlerts",
+    [
+     "button",
+     "BTN_ALERTS_MENU",
+     "Preview smart alerts..."
     ],
     "demo"
    ]
@@ -56,13 +58,14 @@
   {
    "name": "UNITS",
    "kind": "menu",
-   "title": "单位",
+   "title": "单位与温度阈值",
    "repoLink": false,
    "settings": [
     "tempUnit",
     "fuelEffUnit",
     "evEffUnit",
-    "pressUnit"
+    "pressUnit",
+    "coldOilC"
    ]
   },
   {
@@ -108,6 +111,11 @@
     ],
     [
      "button",
+     "ALERT_12V_VOLT",
+     "12V 蓄电池电压过低 (红色警报)"
+    ],
+    [
+     "button",
      "ALERT_CLEAR",
      "清除模拟报警"
     ]
@@ -116,10 +124,21 @@
   {
    "name": "CLUSTER",
    "kind": "menu",
-   "title": "右侧卡片",
+   "title": "仪表盘",
    "repoLink": false,
    "settings": [
+    [
+     "button",
+     "BTN_COCKPIT_NAV",
+     "Nav cards & speed..."
+    ],
+    [
+     "button",
+     "BTN_LAYOUT_POS",
+     "Adjust widget positions (free X/Y)..."
+    ],
     "widgetMedia",
+    "mediaBackdrop",
     "widgetTrip",
     "widgetTpms",
     [
@@ -127,26 +146,37 @@
      "WIDGET_CHARGING",
      "Right widget: Charging finish time (auto)"
     ],
-    "smartAlerts",
-    [
-     "button",
-     "BTN_ALERTS_MENU",
-     "Preview smart alerts..."
-    ]
+    "belowSpeedLine1",
+    "belowSpeedLine2",
+    "belowSpeedPlate",
+    "gearDisplay",
+    "cabinTempDisplay",
+    "brakeIndicator",
+    "cornerLeftDisplay",
+    "cornerRightDisplay",
+    "hvSocGauge",
+    "iceChargeBar"
    ]
   },
   {
    "name": "COCKPIT_NAV",
    "kind": "menu",
-   "title": "转向卡片、到达时间和车速",
+   "title": "地图模式与导航卡片设置",
    "repoLink": false,
    "settings": [
     "clusterTurnCard",
     "turnCardTriggerM",
+    "turnCardAlign",
+    "turnCardScale",
+    "turnCardTextOffsetX",
     "turnCardPlate",
     "clusterEtaPill",
+    "etaPillScale",
     "etaPillPlate",
     "clusterSpeedOverlay",
+    "speedDisplayOffset",
+    "speedFontStyle",
+    "speedScale",
     "speedPlate",
     [
      "button",
@@ -203,9 +233,19 @@
   {
    "name": "DIAG",
    "kind": "menu",
-   "title": "实时数据",
+   "title": "实时数据与诊断",
    "repoLink": false,
    "items": [
+    [
+     "button",
+     "BTN_READ_NOW",
+     "立即读取 UDS 传感器"
+    ],
+    [
+     "button",
+     "BTN_PROBE_BRAKE",
+     "录制 30 秒刹车与 HUD 导航探针"
+    ],
     [
      "tworow",
      "DIAG_RENDER",
@@ -228,18 +268,33 @@
     ],
     [
      "tworow",
+     "DIAG_BRAKE_ECU",
+     "制动 ECU (DSC 0x29 液压与动能回收)"
+    ],
+    [
+     "tworow",
      "DIAG_POWERTRAIN",
      "动力总成与瞬时能耗"
     ],
     [
      "tworow",
      "DIAG_BATTERY",
-     "高压电池（电量 / 温度）"
+     "高压动力电池 (电量 / 功率 / 温度)"
     ],
     [
      "tworow",
      "DIAG_TEMPS",
-     "温度、12V 与报警"
+     "发动机与变速箱温度"
+    ],
+    [
+     "tworow",
+     "DIAG_CHASSIS",
+     "变速箱与机械刹车"
+    ],
+    [
+     "tworow",
+     "DIAG_UDS",
+     "只读 UDS 与辅助车况数据"
     ]
    ]
   }
@@ -252,8 +307,38 @@
    "default": true
   },
   {
+   "key": "uiLanguage",
+   "label": "界面语言",
+   "type": "choice",
+   "default": "auto",
+   "options": [
+    [
+     "auto",
+     "跟随编译默认语言"
+    ],
+    [
+     "zh-CN",
+     "简体中文"
+    ],
+    [
+     "zh-TW",
+     "繁体中文"
+    ],
+    [
+     "en",
+     "English"
+    ]
+   ]
+  },
+  {
    "key": "widgetMedia",
    "label": "右侧卡片：媒体播放信息",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "mediaBackdrop",
+   "label": "多媒体卡片弧形封面背景",
    "type": "bool",
    "default": true
   },
@@ -266,6 +351,188 @@
   {
    "key": "widgetTpms",
    "label": "右侧卡片：胎压与车辆报警",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "cabinTempDisplay",
+   "label": "车内温度 (自动避让原车外温)",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "hvSocGauge",
+   "label": "仪表右下高压电池电量 % (混动)",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "cornerRightDisplay",
+   "label": "右下角指示数据",
+   "type": "choice",
+   "default": "auto",
+   "reset": 2,
+   "options": [
+    [
+     "auto",
+     "自动 (12V 电量 / 电压 / 进气温度)"
+    ],
+    [
+     "soc12",
+     "12V 蓄电池电量 %"
+    ],
+    [
+     "batt",
+     "高压电池温度"
+    ],
+    [
+     "gbx",
+     "变速箱油温"
+    ],
+    [
+     "v12",
+     "12V 蓄电池电压"
+    ],
+    [
+     "iat",
+     "进气温度"
+    ],
+    [
+     "soc",
+     "高压电池电量 % (底角)"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "cornerLeftDisplay",
+   "label": "左下角温度显示",
+   "type": "choice",
+   "default": "oil_cool",
+   "options": [
+    [
+     "oil_cool",
+     "机油 + 冷却液"
+    ],
+    [
+     "oil_gbx",
+     "机油 + 变速箱油"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "belowSpeedLine1",
+   "label": "车速下方第 1 行",
+   "type": "choice",
+   "default": "off",
+   "reset": 1,
+   "options": [
+    [
+     "efficiency",
+     "瞬时能耗 / 充电功率"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "belowSpeedLine2",
+   "label": "车速下方第 2 行",
+   "type": "choice",
+   "default": "off",
+   "reset": 1,
+   "options": [
+    [
+     "power",
+     "功率 / 转速与涡轮压力"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "belowSpeedPlate",
+   "label": "车速下方数据底板样式",
+   "type": "choice",
+   "default": "none",
+   "options": [
+    [
+     "none",
+     "透明无背景 (仅显示文字)"
+    ],
+    [
+     "glass_light",
+     "轻透半透明玻璃底板"
+    ],
+    [
+     "glass_frost",
+     "磨砂烟熏玻璃底板"
+    ],
+    [
+     "glass",
+     "深色半透明玻璃底板"
+    ],
+    [
+     "outline_only",
+     "仅细边框线 (透明背景)"
+    ]
+   ]
+  },
+  {
+   "key": "gearDisplay",
+   "label": "当前档位 (D1-D8)",
+   "type": "choice",
+   "default": "below_speed",
+   "reset": 2,
+   "options": [
+    [
+     "below_speed",
+     "车速下方"
+    ],
+    [
+     "next_to_d",
+     "底部栏 D 档旁"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "brakeIndicator",
+   "label": "机械刹车指示条",
+   "type": "choice",
+   "default": "bar_num",
+   "options": [
+    [
+     "bar_num",
+     "分段进度 + 压力 / G值"
+    ],
+    [
+     "bar_only",
+     "仅分段进度条"
+    ],
+    [
+     "off",
+     "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "iceChargeBar",
+   "label": "发动机充电状态条 (混动)",
    "type": "bool",
    "default": true
   },
@@ -399,7 +666,11 @@
    "options": [
     [
      "auto",
-     "自动识别 (混动 / 燃油)"
+     "自动识别 (纯电 / 混动 / 燃油)"
+    ],
+    [
+     "bev",
+     "纯电动 (i4 / iX / iX3 / BEV)"
     ],
     [
      "phev",
@@ -412,8 +683,54 @@
    ]
   },
   {
+   "key": "coldOilC",
+   "label": "机油暖机阈值",
+   "type": "number",
+   "unit": "degC",
+   "default": 75,
+   "steps": [
+    65,
+    70,
+    75,
+    80,
+    85
+   ]
+  },
+  {
+   "key": "clusterNudgeX",
+   "label": "仪表数据 X 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -12,
+    -8,
+    -4,
+    0,
+    4,
+    8,
+    12
+   ]
+  },
+  {
+   "key": "clusterNudgeY",
+   "label": "仪表数据 Y 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -12,
+    -8,
+    -4,
+    0,
+    4,
+    8,
+    12
+   ]
+  },
+  {
    "key": "clusterTurnCard",
-   "label": "转向卡片",
+   "label": "顶部居中转向提示卡",
    "type": "bool",
    "default": true
   },
@@ -446,14 +763,87 @@
    ]
   },
   {
+   "key": "turnCardAlign",
+   "label": "转向卡对齐方式",
+   "type": "choice",
+   "default": "auto_fit",
+   "options": [
+    [
+     "auto_fit",
+     "底板自适应文字并居中 (默认)"
+    ],
+    [
+     "center",
+     "底板内文字居中对齐"
+    ],
+    [
+     "left",
+     "传统左对齐"
+    ]
+   ]
+  },
+  {
+   "key": "turnCardScale",
+   "label": "转向卡尺寸大小",
+   "type": "choice",
+   "default": "standard",
+   "options": [
+    [
+     "compact",
+     "紧凑 (85%)"
+    ],
+    [
+     "standard",
+     "标准 (100%)"
+    ],
+    [
+     "large",
+     "大号 (115%)"
+    ],
+    [
+     "xlarge",
+     "超大号 (130%)"
+    ]
+   ]
+  },
+  {
+   "key": "turnCardTextOffsetX",
+   "label": "转向卡文字独立水平偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -80,
+    -40,
+    -20,
+    0,
+    20,
+    40,
+    80
+   ]
+  },
+  {
    "key": "turnCardPlate",
    "label": "转向卡背景样式",
    "type": "choice",
-   "default": "glass",
+   "default": "glass_light",
+   "reset": 2,
    "options": [
     [
+     "glass_light",
+     "轻透半透明玻璃底板"
+    ],
+    [
+     "glass_frost",
+     "磨砂烟熏玻璃底板"
+    ],
+    [
      "glass",
-     "半透明毛玻璃背景"
+     "深色半透明玻璃底板"
+    ],
+    [
+     "outline_only",
+     "仅细边框线 (透明背景)"
     ],
     [
      "none",
@@ -463,19 +853,56 @@
   },
   {
    "key": "clusterEtaPill",
-   "label": "到达时间条",
+   "label": "底部预计到达 ETA 胶囊",
    "type": "bool",
    "default": true
+  },
+  {
+   "key": "etaPillScale",
+   "label": "ETA 胶囊尺寸大小",
+   "type": "choice",
+   "default": "standard",
+   "options": [
+    [
+     "compact",
+     "紧凑 (85%)"
+    ],
+    [
+     "standard",
+     "标准 (100%)"
+    ],
+    [
+     "large",
+     "大号 (115%)"
+    ],
+    [
+     "xlarge",
+     "超大号 (130%)"
+    ]
+   ]
   },
   {
    "key": "etaPillPlate",
    "label": "ETA 胶囊背景样式",
    "type": "choice",
-   "default": "glass",
+   "default": "glass_light",
+   "reset": 2,
    "options": [
     [
+     "glass_light",
+     "轻透半透明玻璃底板"
+    ],
+    [
+     "glass_frost",
+     "磨砂烟熏玻璃底板"
+    ],
+    [
      "glass",
-     "半透明毛玻璃背景"
+     "深色半透明玻璃底板"
+    ],
+    [
+     "outline_only",
+     "仅细边框线 (透明背景)"
     ],
     [
      "none",
@@ -485,17 +912,110 @@
   },
   {
    "key": "clusterSpeedOverlay",
-   "label": "数字车速",
+   "label": "重绘数字车速显示",
    "type": "choice",
    "default": "auto",
+   "reset": 2,
    "options": [
     [
      "auto",
-     "开启（全屏双表盘时）"
+     "自动 (仅全屏模式下显示)"
+    ],
+    [
+     "on",
+     "始终显示"
     ],
     [
      "off",
      "关闭"
+    ]
+   ]
+  },
+  {
+   "key": "speedDisplayOffset",
+   "label": "重绘车速显示偏移补偿",
+   "type": "choice",
+   "default": "0",
+   "options": [
+    [
+     "0",
+     "原车真实车速 (+0，默认)"
+    ],
+    [
+     "oem",
+     "匹配原厂欢乐表 (+2.5% +1.5 km/h)"
+    ],
+    [
+     "1",
+     "+1 码"
+    ],
+    [
+     "2",
+     "+2 码"
+    ],
+    [
+     "3",
+     "+3 码"
+    ],
+    [
+     "4",
+     "+4 码"
+    ],
+    [
+     "5",
+     "+5 码"
+    ],
+    [
+     "6",
+     "+6 码"
+    ],
+    [
+     "-1",
+     "-1 码"
+    ],
+    [
+     "-2",
+     "-2 码"
+    ]
+   ]
+  },
+  {
+   "key": "speedFontStyle",
+   "label": "数字车速字体风格",
+   "type": "choice",
+   "default": "sport",
+   "options": [
+    [
+     "sport",
+     "运动字体 (优设标题黑)"
+    ],
+    [
+     "oem",
+     "经典 BMW 原厂字体"
+    ]
+   ]
+  },
+  {
+   "key": "speedScale",
+   "label": "数字车速尺寸大小",
+   "type": "choice",
+   "default": "standard",
+   "options": [
+    [
+     "compact",
+     "紧凑 (85%)"
+    ],
+    [
+     "standard",
+     "标准 (100%)"
+    ],
+    [
+     "large",
+     "大号 (115%)"
+    ],
+    [
+     "xlarge",
+     "超大号 (130%)"
     ]
    ]
   },
@@ -506,12 +1026,24 @@
    "default": "none",
    "options": [
     [
-     "glass",
-     "半透明毛玻璃背景"
-    ],
-    [
      "none",
      "透明无背景 (仅显示文字)"
+    ],
+    [
+     "glass_light",
+     "轻透半透明玻璃底板"
+    ],
+    [
+     "glass_frost",
+     "磨砂烟熏玻璃底板"
+    ],
+    [
+     "glass",
+     "深色半透明玻璃底板"
+    ],
+    [
+     "outline_only",
+     "仅细边框线 (透明背景)"
     ]
    ]
   },
@@ -615,6 +1147,40 @@
    ]
   },
   {
+   "key": "gearNudgeX",
+   "label": "档位数字 X 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -200,
+    -100,
+    -40,
+    0,
+    20,
+    40,
+    80,
+    120
+   ]
+  },
+  {
+   "key": "gearNudgeY",
+   "label": "档位数字 Y 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -200,
+    -100,
+    -40,
+    -10,
+    0,
+    10,
+    40,
+    100
+   ]
+  },
+  {
    "key": "posTarget",
    "label": "选择要调整的组件",
    "type": "choice",
@@ -622,15 +1188,27 @@
    "options": [
     [
      "turn_card",
-     "转向卡片"
+     "顶部居中 iOS 转向提示卡"
+    ],
+    [
+     "turn_card_text",
+     "转向卡文字水平偏移"
     ],
     [
      "eta_pill",
-     "到达时间条"
+     "底部预计到达 ETA 胶囊"
     ],
     [
      "speed_overlay",
-     "数字车速"
+     "重绘数字车速显示"
+    ],
+    [
+     "gear_d",
+     "当前档位显示"
+    ],
+    [
+     "cluster_all",
+     "仪表外圈车况读数 (整体)"
     ]
    ]
   },
@@ -656,13 +1234,13 @@
   },
   {
    "key": "demo",
-   "label": "演示数据（仅用于预览部件）",
+   "label": "离线演示数据",
    "type": "choice",
    "default": "off",
    "options": [
     [
-     "off",
-     "关闭"
+     "auto",
+     "自动 (离线测试时)"
     ],
     [
      "phev",
@@ -675,6 +1253,10 @@
     [
      "ice",
      "演示：燃油行驶 (B48 / B58)"
+    ],
+    [
+     "off",
+     "关闭"
     ]
    ]
   }
@@ -731,17 +1313,207 @@
     "offset": -1023.5,
     "invalidFrom": 4095
    }
+  },
+  "dids": {
+   "powerSign": -1,
+   "sme": {
+    "ecu": 7,
+    "hvV": [
+     {
+      "did": "DDB4",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.01,
+      "min": 150,
+      "max": 500,
+      "timeoutMs": 800
+     },
+     {
+      "did": "DD68",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.01,
+      "min": 150,
+      "max": 500,
+      "timeoutMs": 800
+     },
+     {
+      "did": "DD66",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.01,
+      "min": 150,
+      "max": 500,
+      "timeoutMs": 800
+     },
+     {
+      "did": "DDEF",
+      "bytes": 2,
+      "at": 0,
+      "factor": 1,
+      "min": 150,
+      "max": 500,
+      "timeoutMs": 800
+     }
+    ],
+    "hvI": [
+     {
+      "did": "DD69",
+      "bytes": 4,
+      "at": 0,
+      "factor": 0.01,
+      "signed": true,
+      "min": -800,
+      "max": 800,
+      "timeoutMs": 800
+     }
+    ],
+    "soc": [
+     {
+      "did": "DDBC",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.1,
+      "min": 0,
+      "max": 100,
+      "timeoutMs": 1200
+     }
+    ],
+    "cellT": [
+     {
+      "did": "DDC0",
+      "at": 4,
+      "bytes": 2,
+      "factor": 0.01,
+      "signed": true,
+      "min": -40,
+      "max": 80,
+      "timeoutMs": 1200
+     }
+    ]
+   },
+   "dme": {
+    "ecu": 18,
+    "fuelRate": [
+     {
+      "did": "5656",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.00429153,
+      "min": 0,
+      "max": 150,
+      "timeoutMs": 900
+     },
+     {
+      "obd": "5E",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.05,
+      "min": 0,
+      "max": 150,
+      "timeoutMs": 900
+     },
+     {
+      "did": "4521",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.134228,
+      "min": 0,
+      "max": 150,
+      "timeoutMs": 900
+     }
+    ],
+    "v12": [
+     {
+      "did": "F442",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.001,
+      "min": 5,
+      "max": 18,
+      "timeoutMs": 1000
+     },
+     {
+      "ecu": 7,
+      "did": "F442",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.001,
+      "min": 5,
+      "max": 18,
+      "timeoutMs": 1000
+     },
+     {
+      "obd": "42",
+      "bytes": 2,
+      "at": 0,
+      "factor": 0.001,
+      "min": 5,
+      "max": 18,
+      "timeoutMs": 1000
+     }
+    ],
+    "iat": [
+     {
+      "did": "F40F",
+      "bytes": 1,
+      "at": 0,
+      "factor": 1,
+      "offset": -40,
+      "min": -40,
+      "max": 150,
+      "timeoutMs": 1000
+     },
+     {
+      "obd": "0F",
+      "bytes": 1,
+      "at": 0,
+      "factor": 1,
+      "offset": -40,
+      "min": -40,
+      "max": 150,
+      "timeoutMs": 1000
+     }
+    ],
+    "oil": [
+     {
+      "obd": "5C",
+      "bytes": 1,
+      "at": 0,
+      "factor": 1,
+      "offset": -40,
+      "min": -40,
+      "max": 170,
+      "timeoutMs": 1000
+     }
+    ]
+   },
+   "egs": {
+    "ecu": 24,
+    "gearboxOil": [
+     {
+      "did": "6000",
+      "bytes": 1,
+      "at": 0,
+      "factor": 1,
+      "offset": -40,
+      "min": -40,
+      "max": 160,
+      "timeoutMs": 1000
+     }
+    ]
+   }
   }
  },
  "startWidget": null,
  "stateIds": {
   "MAIN": 1,
-  "GENERAL": 10,
-  "UNITS": 20,
-  "ALERTS": 28,
-  "CLUSTER": 40,
-  "COCKPIT_NAV": 50,
-  "LAYOUT_POS": 62,
-  "DIAG": 75
+  "GENERAL": 9,
+  "UNITS": 22,
+  "ALERTS": 31,
+  "CLUSTER": 44,
+  "COCKPIT_NAV": 65,
+  "LAYOUT_POS": 84,
+  "DIAG": 97
  }
 }

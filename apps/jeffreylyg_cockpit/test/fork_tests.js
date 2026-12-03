@@ -7,10 +7,11 @@
  *   node test/fork_tests.js
  *
  *  1. The widgets follow the cluster map's layout, read from waze-on-cluster's status: every
- *     widget on the panel with Fullscreen with dials, the turn card and the arrival capsule in
- *     the map slot with Windowed map, nothing otherwise; never a host, never a layer that
- *     asks for a slot, never the HUD.
- *  2. The app sends no UDS request and writes nothing for other apps.
+ *     widget on the panel with Fullscreen with dials (Cockpit+ 0.9.22's fullscreen), the turn
+ *     card and the arrival capsule in the map slot with Windowed map, nothing otherwise; never
+ *     a host, never a layer that asks for a slot, never the HUD. The speed readout is
+ *     cluster-render's text where it has text layers, a picture where it has not.
+ *  2. Its diagnostics are Cockpit+'s, read-only, and no value is made up by default.
  *  3. The staged tree (package/) is what the Store installs and what tools/gen.js makes; the
  *     package is that tree and a text file for each display language (tools/build.js).
  *  4. The menus work against the kit's head-unit stub, every row and button of them.
@@ -83,7 +84,7 @@ function snapshot(dir) {
 }
 
 /* A cluster-render that records what a client sends it, over a pair of in-memory streams. */
-function fakeClusterRender() {
+function fakeClusterRender(hello) {
     const env = { ops: [], layers: [], frames: [] };
     function wire(sock) {
         let buf = Buffer.alloc(0);
@@ -100,9 +101,9 @@ function fakeClusterRender() {
                     env.ops.push(m);
                     if (m.op === 'hello') {
                         env.app = m.app;
-                        const ev = Buffer.from(JSON.stringify({
+                        const ev = Buffer.from(JSON.stringify(Object.assign({
                             ev: 'hello', backend: 'test', targets: 'map:1088x480,panel:1920x720,hud:800x480', proto: 1,
-                        }), 'utf8');
+                        }, hello)), 'utf8');
                         const msg = Buffer.alloc(5 + ev.length);
                         msg.writeUInt32LE(ev.length + 1, 0);
                         msg[4] = 0x4a;
@@ -153,7 +154,7 @@ function fakeClusterRender() {
     return env;
 }
 
-/* A drive with a route: a turn 200 m ahead, an arrival time, a song playing. */
+/* A drive with a route: a turn 200 m ahead, an arrival time, a song playing, a warm engine. */
 function drivingModel() {
     return {
         units: unitsMod.METRIC_PRESET,
@@ -161,6 +162,7 @@ function drivingModel() {
         efficiency: { evKmPerKwh: null, fuelLPer100km: 7.1, isDfco: false },
         telemetry: {
             speedKmh: 72, rpm: 1800, stage: 'D', program: 'D', gear: 5, navRouteActive: true, navHasLanes: false,
+            oilTempC: 92, coolantTempC: 90, gearboxOilC: 78, v12: 14.1, soc12: 88, cabinTempC: 22,
             hudNav: {
                 routeActive: true,
                 show: { kind: 'turn', dir: 'RIGHT', dist: '200', unit: 'm', road: 'Main Street' },
@@ -179,6 +181,10 @@ function defaultSettings(over) {
     spec.settings.forEach((x) => { s[x.key] = x.default; });
     return Object.assign(s, appFixed(), over);
 }
+/* What Cockpit+ 0.9.22 draws fullscreen by default on a petrol car in D: its four widgets, the gear
+ * under the speed and the outer readouts (brake bar, cabin temperature, the two corners). */
+const FULLSCREEN = ['brake_rail', 'cabin_temp', 'corner_left', 'corner_right', 'eta_pill', 'gear_badge', 'guidance_turn_card', 'right_widget', 'speed'];
+const WIDGETS = ['eta_pill', 'guidance_turn_card', 'right_widget', 'speed'];
 function appFixed() {
     const src = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
     const m = /const FIXED_SETTINGS = (\{[\s\S]*?\n\});/.exec(src);
@@ -204,6 +210,7 @@ function appFixed() {
             r.render(model, settings, now);
             await wait(30);
         };
+        const visibleNames = () => Object.keys(r.layers).filter((n) => r.layers[n].visible).sort();
 
         // Upstream small map (the map in its slot, as upstream): nothing at all, before and after the renderer is there
         say({ state: 'showing', target: 'map', fullscreen: 0 });
@@ -229,19 +236,22 @@ function appFixed() {
         assert.strictEqual(r.lastSummary.mapLayout, 'none');
         assert.strictEqual(env.layers.length, 0, 'no map on the cluster: no layer is made');
 
-        // Fullscreen with dials: the four widgets, on the panel
+        // Fullscreen with dials: Cockpit+ 0.9.22's fullscreen, on the panel
         await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
         assert.strictEqual(r.lastSummary.mapLayout, 'panel');
         assert.strictEqual(r.lastSummary.panelAllowed, true);
         assert.strictEqual(r.lastSummary.hostModeActive, 'fullview_dials');
+        assert.deepStrictEqual(visibleNames(), FULLSCREEN, 'the four widgets, the gear under the speed and the outer readouts');
         const onPanel = env.shown('panel');
-        const rects = onPanel.map((l) => [l.x, l.y, l.w, l.h].join(',')).sort();
-        assert.deepStrictEqual(rects, [SPEED_BASE, TURN_CARD_BASE, ETA_PILL_BASE, RIGHT_WIDGET_BASE]
-            .map((b) => [b.x, b.y, b.w, b.h].join(',')).sort(), 'the speed readout, the turn card, the arrival capsule and the right-side card');
-        assert.strictEqual(env.shown().length, 4, 'and nothing else, anywhere');
+        assert.strictEqual(onPanel.length, FULLSCREEN.length);
+        assert.strictEqual(env.shown().length, FULLSCREEN.length, 'and nothing anywhere else');
+        const rects = onPanel.map((l) => [l.x, l.y, l.w, l.h].join(','));
+        [SPEED_BASE, TURN_CARD_BASE, ETA_PILL_BASE, RIGHT_WIDGET_BASE].forEach((b) => assert(rects.indexOf([b.x, b.y, b.w, b.h].join(',')) >= 0,
+            'at Cockpit+\'s place: ' + JSON.stringify(b)));
         assert.strictEqual(r.lastSummary.showClusterSpeed, true, 'the speed readout is on with the panel (the KOMBI\'s digits are under the map)');
+        assert.strictEqual(r.lastSummary.speedGpuText, false, 'drawn as a picture: this renderer says nothing of text layers');
         assert.strictEqual(r.lastSummary.rightWidgetPage, 'media');
-        assert.strictEqual(env.frames.length, 4, 'each widget drawn once');
+        assert.strictEqual(env.frames.length, FULLSCREEN.length, 'each drawn once');
         const framesThen = env.frames.length;
         await frame();
         assert.strictEqual(env.frames.length, framesThen, 'the same values draw nothing again');
@@ -287,7 +297,7 @@ function appFixed() {
 
         // back to Fullscreen with dials, then to Upstream small map: every layer hidden again
         await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
-        assert.strictEqual(env.shown('panel').length, 4);
+        assert.strictEqual(env.shown('panel').length, FULLSCREEN.length);
         assert.strictEqual(env.shown('map').length, 0);
         await frame({ state: 'showing', target: 'map', fullscreen: 0 });
         assert.strictEqual(env.shown().length, 0, 'Upstream small map: the cluster is BMW\'s');
@@ -298,16 +308,24 @@ function appFixed() {
         assert.strictEqual(env.shown().length, 0);
         settings.enabled = true;
         await frame();
-        assert.strictEqual(env.shown('panel').length, 4);
+        assert.strictEqual(env.shown('panel').length, FULLSCREEN.length);
 
         // a widget turned off is not drawn; the others stay
         settings.clusterSpeedOverlay = 'off';
         settings.clusterEtaPill = false;
         await frame();
-        assert.strictEqual(env.shown('panel').length, 2);
+        assert.deepStrictEqual(visibleNames(), FULLSCREEN.filter((n) => n !== 'speed' && n !== 'eta_pill'));
         assert.strictEqual(r.lastSummary.showClusterSpeed, false);
         settings.clusterSpeedOverlay = 'auto';
         settings.clusterEtaPill = true;
+        // each outer readout has its switch on the Cluster page: all off leaves the four widgets
+        Object.assign(settings, { gearDisplay: 'off', brakeIndicator: 'off', cabinTempDisplay: false, cornerLeftDisplay: 'off', cornerRightDisplay: 'off' });
+        await frame();
+        assert.deepStrictEqual(visibleNames(), WIDGETS);
+        const dflt = defaultSettings();
+        ['gearDisplay', 'brakeIndicator', 'cabinTempDisplay', 'cornerLeftDisplay', 'cornerRightDisplay'].forEach((k) => { settings[k] = dflt[k]; });
+        await frame();
+        assert.deepStrictEqual(visibleNames(), FULLSCREEN);
 
         // over every frame: never a host, never a layer that asks for a slot, never the HUD, never another kind
         assert.strictEqual(env.ops.filter((m) => m.op === 'host' || m.op === 'unhost').length, 0, 'the map is waze-on-cluster\'s to place');
@@ -319,9 +337,8 @@ function appFixed() {
         });
         const names = Object.keys(r.layers);
         names.forEach((n) => assert(PANEL_ALL_LAYERS.indexOf(n) >= 0 || SLOT_CARD_LAYERS.indexOf(n) >= 0, 'an unexpected layer: ' + n));
-        assert.deepStrictEqual(names.filter((n) => PANEL_ALL_LAYERS.indexOf(n) >= 0).sort(),
-            ['eta_pill', 'guidance_turn_card', 'right_widget', 'speed'], 'none of Cockpit+\'s outer readouts is made');
-        assert(r.layerCount() <= 6);
+        assert(!names.some((n) => /^hud/.test(n)), 'no HUD layer is ever made: ' + names.join(', '));
+        assert(r.layerCount() <= FULLSCREEN.length + SLOT_CARD_LAYERS.length);
 
         // a panel slot set to another one (cluster-render.local.conf): the panel is left alone
         fs.writeFileSync(path.join(confDir, 'cluster-render.local.conf'), 'panel_slot = 0x202\n');
@@ -374,23 +391,103 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    await test('No UDS and nothing for other apps: no diagnostic link is made, no file is written, no made-up value by default', async () => {
+    await test('Speed: cluster-render\'s text layers where it has them; a change of speed sends the digits alone', async () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-speed-'));
+        const waze = path.join(tmp, 'status.json');
+        const say = (st) => fs.writeFileSync(waze, JSON.stringify(Object.assign({ ev: 'status', page: '', reason: '', cluster: 1, hud: 0 }, st)));
+        const env = fakeClusterRender({ text: 1 });   // a renderer whose hello has text layers
+        const r = new OverlayRenderer({ ClusterRender: env.Client, confDir: tmp, wazeStatusPath: waze });
+        const model = drivingModel();
+        const settings = defaultSettings();
+        let now = 10000;
+        const frame = async (st) => {
+            if (st) say(st);
+            now += 600;
+            r.render(model, settings, now);
+            await wait(30);
+        };
+        say({ state: 'showing', target: 'panel', fullscreen: 1 });
+        r.connect();
+        await wait(40);
+        await frame();
+        await frame();
+        assert.strictEqual(r.lastSummary.speedGpuText, true, 'the digits are a text layer');
+        assert.strictEqual(env.ops.filter((m) => m.op === 'font').length, 2, 'two fonts: the digits and their shadow');
+        const texts = () => env.state().filter((l) => l.kind === 'text');
+        assert.strictEqual(texts().length, 2);
+        texts().forEach((l) => {
+            assert.strictEqual(l.target, 'panel');
+            assert.strictEqual(l.contend, 0, 'a text layer never takes a slot either');
+            assert.strictEqual(l.visible, 1);
+            assert.strictEqual(l.text, '72');
+        });
+        assert.strictEqual(env.ops.filter((m) => m.op === 'host' || m.op === 'unhost').length, 0);
+
+        // the car's speed changes between two frames: the two texts, and not one pixel
+        const opsThen = env.ops.length;
+        const framesThen = env.frames.length;
+        r.renderSpeedFast(73, model.units, settings);
+        await wait(30);
+        const sent = env.ops.slice(opsThen);
+        assert.deepStrictEqual(sent.map((m) => m.op + ':' + m.text), ['text:73', 'text:73']);
+        assert.strictEqual(env.frames.length, framesThen, 'no picture is sent for a change of speed');
+        r.renderSpeedFast(73, model.units, settings);
+        await wait(30);
+        assert.strictEqual(env.ops.length, opsThen + 2, 'the same speed sends nothing');
+
+        // the map leaves the panel: the digits go with the other widgets; a speed change then draws nothing
+        await frame({ state: 'showing', target: 'map', fullscreen: 2 });
+        assert.strictEqual(env.shown('panel').length, 0, 'Windowed map: nothing of this app on the panel');
+        const opsSlot = env.ops.length;
+        r.renderSpeedFast(80, model.units, settings);
+        await wait(30);
+        assert.strictEqual(env.ops.length, opsSlot);
+        await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
+        assert.strictEqual(texts().filter((l) => l.visible).length, 2, 'and back with the fullscreen map');
+
+        // the Cockpit+ font or BMW's: another pair of fonts, the old ones dropped
+        settings.speedFontStyle = 'oem';
+        await frame();
+        assert.strictEqual(env.ops.filter((m) => m.op === 'font').length, 4);
+        assert(env.ops.filter((m) => m.op === 'drop').length >= 4, 'the first fonts and texts are dropped');
+        r.close();
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    await test('Diagnostics as Cockpit+\'s, read-only; no made-up value by default', async () => {
         const { SignalHub } = require(path.join(APP_DIR, 'signals'));
+        const { check } = require(path.join(APP_DIR, 'kit', 'readonly-diag'));
         const app = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
-        assert(/new SignalHub\(bg, \{ noDiag: true \}\)/.test(app), 'app.js makes its hub with noDiag');
+        assert(/new SignalHub\(bg\)/.test(app), 'app.js makes its hub as Cockpit+ does');
         assert.strictEqual((app.match(/new SignalHub\(/g) || []).length, 1);
-        assert(!/kit\/diag|readonly-diag|InternalTasu|sendTasuRequest/.test(app), 'app.js names no diagnostic module');
-        assert(!/pollNow|startProbe|wakeUds/.test(app), 'and none of the hub\'s UDS calls');
+
+        // what may leave the head unit: a read of identifiers from one unit; anything else is refused before it is sent
+        check(0x12, 0x22, [0x44, 0x02], false);
+        [[0x10, [0x03]], [0x11, [0x01]], [0x14, [0xFF, 0xFF, 0xFF]], [0x27, [0x01]], [0x2E, [0x44, 0x02, 0x00]], [0x2F, [0xDB, 0xE5]],
+            [0x31, [0x01, 0x02, 0x03]], [0x3E, [0x00]]]
+            .forEach((q) => assert.throws(() => check(0x12, q[0], q[1], false), /read-only/, 'service 0x' + q[0].toString(16)));
+        assert.throws(() => check(0xDF, 0x22, [0x44, 0x02], true), /read-only/, 'a read sent to every unit at once');
+        // and the hub asks through that module alone
+        const hubSrc = fs.readFileSync(path.join(APP_DIR, 'signals.js'), 'utf8');
+        assert(/require\('\.\/kit\/readonly-diag'\)/.test(hubSrc), 'signals.js reads through kit/readonly-diag');
+        assert(!/require\('\.\/kit\/diag'\)/.test(hubSrc + app), 'and nothing loads the link without that guard');
 
         const spec = json(path.join(ROOT, 'app.json'));
-        assert(!Object.keys(spec.signals).some((i) => /tasu/i.test(i)), 'app.json asks for no InternalTasu');
-        assert(!(spec.config && spec.config.dids), 'app.json carries no UDS identifier');
         const manifest = json(path.join(PKG, 'manifest.json'));
-        assert(!Object.keys(manifest.proxies).some((i) => /tasu/i.test(i)), 'the SOME/IP manifest has no InternalTasu');
+        const TASU = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
+        assert(spec.signals[TASU] && manifest.proxies[TASU], 'app.json and the SOME/IP manifest ask for the diagnostic service');
+        ['powerSign', 'sme', 'dme', 'egs'].forEach((k) => assert(spec.config.dids[k], 'Cockpit+\'s identifiers: ' + k));
+        // not asked for: the HUD's headway, and the call state Cockpit+ gives its panel back on
+        ['de.bmw.dass.GapVehicleAhead', 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator']
+            .forEach((i) => assert(!spec.signals[i] && !manifest.proxies[i], 'app.json does not ask for ' + i));
+        ['de.bmw.infotainment.vehicle.Vehicle2', 'de.bmw.infotainment.navigation.guiding.Guidance',
+            'de.bmw.infotainment.navigation.guiding.GuidanceEventList', 'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState',
+            'de.bmw.infotainment.KombiIF', 'de.bmw.body.Light', 'de.bmw.infotainment.climate.Climate2',
+            'de.bmw.chassis.VehicleStabilizationManagement']
+            .forEach((i) => assert(spec.signals[i] && manifest.proxies[i], 'app.json asks for ' + i));
 
-        // the hub as app.js makes it: every proxy it asks for is recorded; the diagnostic one never is
-        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-noudsp-'));
-        const wanted = path.join(tmp, 'edrive-wanted.json');
+        // the hub as app.js makes it, on a head unit that answers nothing: no throw, no made-up value
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-hub-'));
         const asked = [];
         const values = defaultSettings();
         const ctx = {
@@ -405,29 +502,21 @@ function appFixed() {
                 on: async () => {}, onAvailable: async () => {}, hasNative: () => false,
             },
         };
-        const hub = new SignalHub(ctx, { noDiag: true, ipcDir: path.join(tmp, 'ipc'), edriveWantedPath: wanted, edriveSharedPath: path.join(tmp, 'edrive.json') });
+        const hub = new SignalHub(ctx, { ipcDir: path.join(tmp, 'ipc'), edriveWantedPath: path.join(tmp, 'edrive-wanted.json'),
+            edriveSharedPath: path.join(tmp, 'edrive.json'), probeLogPath: path.join(tmp, 'probe.log') });
         hub.start();
         await wait(1800);   // past the hub's first shared-file turns
         assert(asked.length > 5, 'the hub asks for its SOME/IP services: ' + asked.length);
-        assert(!asked.some((i) => /tasu/i.test(i)), 'never for the diagnostic one');
-        assert(!hub.diag, 'no diagnostic link');
-        assert(!fs.existsSync(wanted), 'nothing is written for eDrive');
-        assert.deepStrictEqual(fs.readdirSync(tmp), [], 'nothing is written at all');
         const snap = hub.snapshot(Date.now());
         assert.strictEqual(snap.demo, false, 'no made-up values unless Demo data is chosen');
         assert(snap.speedKmh === null || snap.speedKmh === undefined, 'no speed before the car gives one');
         values.demo = 'ice';
         assert.strictEqual(hub.snapshot(Date.now()).demo, true, 'Demo data is there when asked for');
         values.demo = 'off';
+        // beside its own data it writes one file, as Cockpit+ does: the note that tells the eDrive app, where
+        // that is installed, which values this app wants, so the two do not both ask the battery's unit
+        assert.deepStrictEqual(fs.readdirSync(tmp), ['edrive-wanted.json']);
         hub.stop();
-        // what the hub was not asked to watch here: the services this build dropped from app.json
-        ['de.bmw.powertrain.AcceleratorPedal', 'de.bmw.chassis.VehicleStabilizationManagement', 'de.bmw.dass.GapVehicleAhead',
-            'de.bmw.infotainment.climate.Climate2', 'de.bmw.infotainment.drivingexcitement.FES']
-            .forEach((i) => assert(!spec.signals[i], 'app.json no longer asks for ' + i));
-        ['de.bmw.infotainment.vehicle.Vehicle2', 'de.bmw.infotainment.navigation.guiding.Guidance',
-            'de.bmw.infotainment.navigation.guiding.GuidanceEventList', 'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState',
-            'de.bmw.infotainment.KombiIF', 'de.bmw.body.Light']
-            .forEach((i) => assert(spec.signals[i], 'app.json asks for ' + i));
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -477,6 +566,10 @@ function appFixed() {
         assert.strictEqual(en[titleId], spec.title);
         assert.strictEqual(zh[titleId], '仪表盘部件');
         assert.deepStrictEqual(Object.assign({}, zh, { [titleId]: spec.title }), en, 'the same menus under either name');
+        const tw = json(path.join(texts, 'zh_TW.json'));
+        assert.deepStrictEqual(Object.keys(tw).sort(), Object.keys(en).sort(), 'zh_TW.json: Cockpit+\'s Traditional Chinese, the same rows');
+        assert.strictEqual(tw[titleId], spec.title);
+        assert.notDeepStrictEqual(tw, en);
         const icon = fs.readFileSync(path.join(PKG, 'rhmiData', 'variantGroups', 'Common', 'images', app.entryPoints[0].icon));
         assert.strictEqual(icon.slice(0, 8).toString('hex'), '89504e470d0a1a0a');
         assert(icon.length <= 128 << 10, 'the Store draws an icon of at most 128 KiB');
@@ -501,7 +594,9 @@ function appFixed() {
         assert.strictEqual(fixed.displayTarget, 'cluster', 'never the HUD');
         const sources = ['overlay_renderer.js', 'signals.js'].map((f) => fs.readFileSync(path.join(APP_DIR, f), 'utf8')).join('\n');
         Object.keys(fixed).forEach((k) => assert(sources.indexOf('s.' + k) >= 0, 'the code reads the fixed setting ' + k));
-        ['mapHostMode', 'mapBezelFeather', 'clusterSlotMode', 'displayTarget', 'hudNavMode'].forEach((k) => assert(keys.indexOf(k) < 0, k + ' has no row'));
+        ['mapHostMode', 'mapBezelFeather', 'mapBezelFeatherCustomPx', 'clusterSlotMode', 'displayTarget', 'hudNavMode', 'hudHeadway', 'hudLine1']
+            .forEach((k) => assert(keys.indexOf(k) < 0, k + ' has no row'));
+        assert(!spec.screens.some((sc) => sc.name === 'HUD'), 'no HUD page');
         assert.strictEqual(spec.settings.find((s) => s.key === 'demo').default, 'off');
         assert.strictEqual(spec.settings.find((s) => s.key === 'clusterSpeedOverlay').default, 'auto');
 
@@ -553,12 +648,12 @@ function appFixed() {
         const { packTree } = require(path.join(ROOT, 'tools', 'build.js'));
         const TEXTS = require(path.join(ROOT, 'tools', 'texts.js'));
         const kept = TEXTS.KEPT.map((lang) => lang + '.json').sort();
-        assert.deepStrictEqual(kept, ['en_GB.json', 'zh_CN.json']);
-        assert.deepStrictEqual(fs.readdirSync(path.join(PKG, TEXTS.DIR)).sort(), kept, 'the repository keeps these two text files');
+        assert.deepStrictEqual(kept, ['en_GB.json', 'zh_CN.json', 'zh_TW.json']);
+        assert.deepStrictEqual(fs.readdirSync(path.join(PKG, TEXTS.DIR)).sort(), kept, 'the repository keeps these three text files');
         const all = TEXTS.KEPT.concat(TEXTS.COPIES).sort();
         assert.strictEqual(all.length, 33, 'the kit\'s languages (tools/gen.js --check holds the list to the kit\'s build)');
         assert.strictEqual(new Set(all).size, all.length, 'no language twice');
-        ['de_DE', 'en_US', 'ja_JP', 'zh_TW'].forEach((lang) => assert(TEXTS.COPIES.indexOf(lang) >= 0, lang + ' is packed as en_GB'));
+        ['de_DE', 'en_US', 'ja_JP'].forEach((lang) => assert(TEXTS.COPIES.indexOf(lang) >= 0, lang + ' is packed as en_GB'));
 
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-pack-test-'));
         try {
@@ -580,14 +675,14 @@ function appFixed() {
             const tree = path.join(tmp, 'tree');
             fs.cpSync(PKG, tree, { recursive: true });
             fs.writeFileSync(path.join(tree, TEXTS.file('de_DE')), '{}');
-            assert.throws(() => packTree(tree, path.join(tmp, 'stray.tgz')), /the repository keeps en_GB\.json and zh_CN\.json/);
+            assert.throws(() => packTree(tree, path.join(tmp, 'stray.tgz')), /the repository keeps en_GB\.json, zh_CN\.json, zh_TW\.json/);
             assert(!fs.existsSync(path.join(tmp, 'stray.tgz')));
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }
     });
 
-    await test('Menus: every page opens and every row fills, against the kit\'s head-unit stub; the fixed settings hold', async () => {
+    await test('Menus: every page opens, every row fills and every setting sets, against the kit\'s head-unit stub; the fixed settings hold', async () => {
         const { headUnit } = require(path.join(ROOT, 'kit', 'tools', 'hu-stub.js'));
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-hu-'));
         const stage = path.join(tmp, 'stage');
@@ -596,14 +691,16 @@ function appFixed() {
         fs.mkdirSync(dataDir);
         fs.symlinkSync(PKG, path.join(stage, 'source'));   // the stub reads the kit's stage folder: its source/ is the package
         const keep = {};
-        ['CLUSTER_INFO_DIR', 'COCKPIT_PLUS_SOCKET', 'WAZE_STATUS_PATH', 'CLUSTER_RENDER_CONF_DIR', 'EDRIVE_WANTED_PATH', 'EDRIVE_SHARED_PATH']
-            .forEach((k) => { keep[k] = process.env[k]; });
+        const ENV = ['CLUSTER_INFO_DIR', 'COCKPIT_PLUS_SOCKET', 'WAZE_STATUS_PATH', 'CLUSTER_RENDER_CONF_DIR', 'EDRIVE_WANTED_PATH', 'EDRIVE_SHARED_PATH',
+            'CLUSTER_METRICS_PROBE_LOG'];
+        ENV.forEach((k) => { keep[k] = process.env[k]; });
         process.env.CLUSTER_INFO_DIR = path.join(tmp, 'ipc');
         process.env.COCKPIT_PLUS_SOCKET = path.join(tmp, 'no-renderer.sock');
         process.env.WAZE_STATUS_PATH = path.join(tmp, 'status.json');
         process.env.CLUSTER_RENDER_CONF_DIR = tmp;
         process.env.EDRIVE_WANTED_PATH = path.join(tmp, 'edrive-wanted.json');
         process.env.EDRIVE_SHARED_PATH = path.join(tmp, 'edrive.json');
+        process.env.CLUSTER_METRICS_PROBE_LOG = path.join(tmp, 'probe.log');
         fs.writeFileSync(process.env.WAZE_STATUS_PATH, JSON.stringify({ ev: 'status', state: 'showing', target: 'panel', fullscreen: 1 }));
 
         const errors = [];
@@ -611,11 +708,44 @@ function appFixed() {
         const cells = {};
         const log = { info: () => {}, warn: (...a) => warns.push(a.join(' ')), error: (...a) => errors.push(a.map((x) => x && x.stack || String(x)).join(' ')), debug: () => {} };
         // a saved setting of an earlier build, or of Cockpit+: the fixed ones win
-        fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ displayTarget: 'both', clusterSlotMode: 'map_only', gearDisplay: 'next_to_d', demo: 'ice' }));
+        fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ displayTarget: 'both', clusterSlotMode: 'map_only',
+            hudHeadway: 'full', hudLine1: 'efficiency_gear', demo: 'ice' }));
         const hu = headUnit(stage, { live: true, dataDir, log });
         const origCells = hu.ui.cells;
         hu.ui.cells = (name, row, obj) => { cells[name] = obj; return origCells(name, row, obj); };
         const press = async (name, ev) => { hu.ui.comp(name).emit('action', ev || {}); await wait(20); };
+        const spec = json(path.join(ROOT, 'app.json'));
+        const zh = json(path.join(APP_DIR, 'kit', 'locales', 'zh-CN.json'));
+        const setting = (k) => spec.settings.find((x) => x.key === k);
+        const rowName = (k) => 'SET_' + k.toUpperCase();
+        const choose = async (k, v) => {
+            const i = setting(k).options.map((o) => o[0]).indexOf(v);
+            assert(i >= 0, k + ' has no option ' + v);
+            await press(rowName(k), { row: i });
+            assert.strictEqual(hu.settings.get(k), v, k + ' takes ' + v);
+        };
+        const toggle = async (k) => {
+            const was = hu.settings.get(k);
+            await press(rowName(k));
+            assert.strictEqual(hu.settings.get(k), !was, k + ' switches');
+            await press(rowName(k));
+            assert.strictEqual(hu.settings.get(k), was, k + ' switches back');
+        };
+        /* Every setting row of a page: a switch goes over and back, a choice takes each option and its default again. */
+        const exercise = async (name) => {
+            let n = 0;
+            for (const row of spec.screens.find((x) => x.name === name).settings || []) {
+                if (typeof row !== 'string') continue;
+                const st = setting(row);
+                if (st.type === 'bool') await toggle(row);
+                else if (st.type === 'choice') {
+                    for (const o of st.options) await choose(row, o[0]);
+                    await choose(row, st.default);
+                }
+                n++;
+            }
+            return n;
+        };
         try {
             hu.start();
             await wait(150);
@@ -624,19 +754,18 @@ function appFixed() {
             Object.keys(fixed).forEach((k) => assert.strictEqual(hu.settings.get(k), fixed[k], 'fixed: ' + k));
             const rt = hu.ctx.background;
             assert(rt && rt.hub && rt.renderer, 'the background runtime runs');
-            assert(!rt.hub.diag && rt.hub.opts.noDiag === true, 'without a diagnostic link');
+            assert(!rt.hub.opts.noDiag, 'with Cockpit+\'s read-only diagnostics');
 
-            // MAIN: the status and the three pages' summaries
-            ['STATUS_SUMMARY', 'TAB_GENERAL', 'TAB_NAV', 'TAB_CLUSTER'].forEach((n) => assert(cells[n], n + ' fills on MAIN'));
-            // no cluster-render here: the status says so, and that the values are demo ones
-            assert(/cluster-render/.test(cells.STATUS_SUMMARY.Text1stRow), 'waiting for the renderer: ' + cells.STATUS_SUMMARY.Text1stRow);
-            assert(/演示数据/.test(cells.STATUS_SUMMARY.Text1stRow), 'and says the values are demo ones');
+            // MAIN: the status and the two pages' summaries
+            ['STATUS_SUMMARY', 'TAB_GENERAL', 'TAB_CLUSTER'].forEach((n) => assert(cells[n], n + ' fills on MAIN'));
+            // no cluster-render here: the status says so, and that the values are demo ones (a saved "ice")
+            assert(cells.STATUS_SUMMARY.Text1stRow.indexOf(zh['Waiting for cluster-render']) >= 0, 'waiting for the renderer: ' + cells.STATUS_SUMMARY.Text1stRow);
+            assert(cells.STATUS_SUMMARY.Text1stRow.indexOf(zh.Demo) >= 0, 'and says the values are demo ones');
             // with it, the status names the layout drawn over, in Chinese
             rt.renderer.ready = true;
             rt.tick(Date.now() + 2000, true);
             await wait(20);
             assert(/全屏双表盘/.test(cells.STATUS_SUMMARY.Text1stRow), 'the status names the layout drawn over: ' + cells.STATUS_SUMMARY.Text1stRow);
-            assert(!/[A-Za-z]{6}/.test(cells.STATUS_SUMMARY.Text1stRow), 'in Chinese: ' + cells.STATUS_SUMMARY.Text1stRow);
             rt.renderer.ready = false;
 
             await press('TAB_GENERAL');
@@ -647,39 +776,50 @@ function appFixed() {
             assert.strictEqual(rt.renderer.lastSummary.panelAllowed, false, 'switched off: nothing is drawn');
             await press('SET_ENABLED');
             assert.strictEqual(hu.settings.get('enabled'), true);
-            await press('SET_DEMO', { row: 0 });
-            assert.strictEqual(hu.settings.get('demo'), 'off');
-            await press('SET_DEMO', { row: 3 });
-            assert.strictEqual(hu.settings.get('demo'), 'ice');
+            assert(await exercise('GENERAL') >= 6);
+            assert.strictEqual(hu.settings.get('demo'), 'off', 'back at no demo data');
+            // the language of what the app draws and says: English, and back to the package's
+            await choose('uiLanguage', 'en');
+            rt.renderer.ready = true;
+            rt.tick(Date.now() + 4000, true);
+            await wait(20);
+            assert(/Fullscreen with dials/.test(cells.STATUS_SUMMARY.Text1stRow), 'in English: ' + cells.STATUS_SUMMARY.Text1stRow);
+            await choose('uiLanguage', 'auto');
+            rt.tick(Date.now() + 6000, true);
+            await wait(20);
+            assert(/全屏双表盘/.test(cells.STATUS_SUMMARY.Text1stRow), 'and Chinese again: ' + cells.STATUS_SUMMARY.Text1stRow);
+            rt.renderer.ready = false;
+
             await press('BTN_UNITS_MENU');
             assert(hu.stack.includes('UNITS'));
-            await press('SET_TEMPUNIT', { row: 2 });
-            assert.strictEqual(hu.settings.get('tempUnit'), 'C');
+            assert(await exercise('UNITS') >= 4);
 
-            await press('TAB_NAV');
+            await press('BTN_ALERTS_MENU');
+            assert(hu.stack.includes('ALERTS'));
+            assert(cells.ALERT_PREVIEW_STATUS);
+            await press('ALERT_TPMS_LOW');
+            await wait(60);
+            assert.strictEqual(rt.renderer.lastSummary.rightWidgetPage, 'tpms', 'an alert preview brings the tyre page up');
+            await press('ALERT_CLEAR');
+            for (const b of ['ALERT_TPMS_CRIT', 'ALERT_TPMS_HOT', 'ALERT_GBX_WARN', 'ALERT_GBX_CRIT', 'ALERT_12V_SOC', 'ALERT_12V_VOLT', 'ALERT_CLEAR']) await press(b);
+
+            // Cluster: the right-side card's pages and the outer readouts
+            await press('TAB_CLUSTER');
+            assert(hu.stack.includes('CLUSTER'));
+            assert(await exercise('CLUSTER') >= 12);
+            await press('WIDGET_CHARGING');
+
+            // the turn card, the arrival capsule and the speed readout
+            await press('BTN_COCKPIT_NAV');
             assert(hu.stack.includes('COCKPIT_NAV'));
-            await press('SET_CLUSTERTURNCARD');
-            assert.strictEqual(hu.settings.get('clusterTurnCard'), false);
-            await press('SET_CLUSTERTURNCARD');
-            assert.strictEqual(hu.settings.get('clusterTurnCard'), true);
-            await press('SET_TURNCARDTRIGGERM', { row: 4 });
-            assert.strictEqual(hu.settings.get('turnCardTriggerM'), 'always');
-            await press('SET_CLUSTERSPEEDOVERLAY', { row: 1 });
-            assert.strictEqual(hu.settings.get('clusterSpeedOverlay'), 'off');
-            await press('SET_CLUSTERSPEEDOVERLAY', { row: 0 });
-            assert.strictEqual(hu.settings.get('clusterSpeedOverlay'), 'auto');
-            await press('SET_SPEEDPLATE', { row: 0 });
-            assert.strictEqual(hu.settings.get('speedPlate'), 'glass');
-            await press('SET_SPEEDPLATE', { row: 1 });
+            assert(await exercise('COCKPIT_NAV') >= 12);
 
             // the position studio: a widget, a step, the four moves, the resets
             await press('BTN_NAV_TO_POS');
             assert(hu.stack.includes('LAYOUT_POS'));
             assert(cells.POS_STATUS, 'the position row fills');
-            await press('SET_POSTARGET', { row: 1 });
-            assert.strictEqual(hu.settings.get('posTarget'), 'eta_pill');
-            await press('SET_POSSTEP', { row: 0 });
-            assert.strictEqual(hu.settings.get('posStep'), '2');
+            await choose('posTarget', 'eta_pill');
+            await choose('posStep', '2');
             await press('BTN_POS_LEFT');
             await press('BTN_POS_UP');
             await press('BTN_POS_UP');
@@ -691,45 +831,29 @@ function appFixed() {
             assert.strictEqual(hu.settings.get('etaPillNudgeY'), -2);
             await press('BTN_POS_RESET_ONE');
             assert.strictEqual(hu.settings.get('etaPillNudgeY'), 0);
-            await press('SET_POSTARGET', { row: 2 });
+            for (const t of setting('posTarget').options.map((o) => o[0])) await choose('posTarget', t);
+            assert(!setting('posTarget').options.some((o) => /hud/.test(o[0])), 'no HUD target to move');
+            await choose('posTarget', 'speed_overlay');
             await press('BTN_POS_RIGHT');
             assert.strictEqual(hu.settings.get('speedOverlayNudgeX'), 2);
             await press('BTN_POS_RESET_ALL');
             assert.strictEqual(hu.settings.get('speedOverlayNudgeX'), 0);
+            await choose('posTarget', setting('posTarget').default);
+            await choose('posStep', setting('posStep').default);
+            await press('BTN_LAYOUT_POS');
 
-            await press('TAB_CLUSTER');
-            assert(hu.stack.includes('CLUSTER'));
-            await press('SET_WIDGETTRIP');
-            assert.strictEqual(hu.settings.get('widgetTrip'), false);
-            await press('SET_WIDGETTRIP');
-            await press('SET_WIDGETMEDIA');
-            assert.strictEqual(hu.settings.get('widgetMedia'), false);
-            await press('SET_WIDGETMEDIA');
-            await press('SET_WIDGETTPMS');
-            assert.strictEqual(hu.settings.get('widgetTpms'), false);
-            await press('SET_WIDGETTPMS');
-            await press('WIDGET_CHARGING');
-            await press('SET_SMARTALERTS');
-            assert.strictEqual(hu.settings.get('smartAlerts'), false);
-            await press('SET_SMARTALERTS');
-            await press('BTN_ALERTS_MENU');
-            assert(hu.stack.includes('ALERTS'));
-            assert(cells.ALERT_PREVIEW_STATUS);
-            await press('ALERT_TPMS_LOW');
-            await wait(60);
-            assert.strictEqual(rt.renderer.lastSummary.rightWidgetPage, 'tpms', 'an alert preview brings the tyre page up');
-            await press('ALERT_CLEAR');
-            for (const b of ['ALERT_TPMS_CRIT', 'ALERT_TPMS_HOT', 'ALERT_GBX_WARN', 'ALERT_GBX_CRIT', 'ALERT_12V_SOC', 'ALERT_CLEAR']) await press(b);
-
+            // Live telemetry: every row, the read and the brake probe (its log goes where the test says)
             await press('BTN_DIAG');
             assert(hu.stack.includes('DIAG'));
             await wait(300);
-            ['DIAG_RENDER', 'DIAG_NAV', 'DIAG_MEDIA', 'DIAG_CHARGING', 'DIAG_POWERTRAIN', 'DIAG_BATTERY', 'DIAG_TEMPS']
-                .forEach((n) => assert(cells[n] && cells[n].Text2ndRow, n + ' fills on Live data'));
-            assert(/woc=showing@panel layout=1/.test(cells.DIAG_RENDER.Text2ndRow), 'Live data says what the map tool reports: ' + cells.DIAG_RENDER.Text2ndRow);
+            ['DIAG_RENDER', 'DIAG_NAV', 'DIAG_MEDIA', 'DIAG_CHARGING', 'DIAG_BRAKE_ECU', 'DIAG_POWERTRAIN', 'DIAG_BATTERY', 'DIAG_TEMPS', 'DIAG_CHASSIS', 'DIAG_UDS']
+                .forEach((n) => assert(cells[n] && cells[n].Text2ndRow, n + ' fills on the telemetry page'));
+            assert(/woc=showing@panel layout=1/.test(cells.DIAG_RENDER.Text2ndRow), 'it says what the map tool reports: ' + cells.DIAG_RENDER.Text2ndRow);
+            await press('BTN_READ_NOW');
+            await press('BTN_PROBE_BRAKE');
+            await wait(100);
 
             // every row and button the code touches is in the generated menus, and the other way round
-            const spec = json(path.join(ROOT, 'app.json'));
             const inMenus = new Set();
             spec.screens.forEach((sc) => (sc.items || []).concat((sc.settings || []).filter(Array.isArray)).forEach((it) => inMenus.add(it[1])));
             const src = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
@@ -741,12 +865,16 @@ function appFixed() {
             used.delete('STATUS');   // the bench's own line
             [...used].forEach((n) => assert(inMenus.has(n), 'app.js uses ' + n + ', which no menu has'));
             [...inMenus].forEach((n) => assert(used.has(n), 'the menus have ' + n + ', which app.js never fills or answers'));
+            // and every setting the menus show is one of app.json's, none of them a fixed one
+            spec.screens.forEach((sc) => (sc.settings || []).filter((r) => typeof r === 'string').forEach((k) => {
+                assert(setting(k), sc.name + ' lists the unknown setting ' + k);
+                assert(!(k in fixed), k + ' is fixed and has a row');
+            }));
 
             assert.deepStrictEqual(errors, [], 'no error on the way');
-            assert(!fs.existsSync(process.env.EDRIVE_WANTED_PATH), 'and nothing written for other apps');
         } finally {
             try { hu.ctx.stop && hu.ctx.stop(); } catch (e) { /* stopping */ }
-            Object.keys(keep).forEach((k) => { if (keep[k] === undefined) delete process.env[k]; else process.env[k] = keep[k]; });
+            ENV.forEach((k) => { if (keep[k] === undefined) delete process.env[k]; else process.env[k] = keep[k]; });
             fs.rmSync(tmp, { recursive: true, force: true });
         }
     });

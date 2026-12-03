@@ -2,27 +2,27 @@
 /**
  * app.js - the cluster widgets of this fork (jeffreylyg/idrive-apps), for BMW iDrive 7 (MGU OAP).
  *
- * The app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, GPL-3.0-only), which draws a
- * digital speed readout, a turn card, an arrival-time capsule and a right-side card (media, trip,
- * tyres) over the cluster map. Changed for this fork (NOTICE lists every change):
+ * The app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, GPL-3.0-only), its main.js of
+ * 0.9.22: a digital speed readout, a turn card, an arrival-time capsule, a right-side card
+ * (media, trip, tyres) and its outer readouts (gear, temperatures, 12 V, brake bar), drawn over
+ * the cluster map. Changed for this fork (NOTICE lists every change):
  *   - It never hosts or masks the map. waze-on-cluster shows the map, in the layout Maps on
  *     cluster picks; this app reads that layout from waze-on-cluster's status and draws over it
- *     (overlay_renderer.js, _mapLayout).
- *   - It sends no diagnostic (UDS) request to any ECU and writes nothing outside its own data:
- *     every value comes from the head unit's own SOME/IP services.
- *   - It draws on the cluster only, never on the HUD, and only the four widgets above
- *     (FIXED_SETTINGS).
+ *     (overlay_renderer.js, _mapLayout). The map-mode and bezel-fade rows are not in its menus.
+ *   - It draws on the cluster only, never on the HUD (FIXED_SETTINGS): the HUD page and the
+ *     HUD rows are not in its menus.
+ * As in Cockpit+, some readouts come from read-only UDS requests (signals.js, kit/readonly-diag).
  *
  * Uses BMW's native full-screen-width RHMI list (`LT_State_Wide`):
- *   - MAIN: live status summary, the settings pages and a button to open Live data.
- *   - DIAG: what the app receives right now (navigation, media, speed, trip values).
+ *   - MAIN: native switches, dropdowns, live status summary, and a button to open Diagnostics.
+ *   - DIAG: native full-width Live Telemetry & Diagnostics view to inspect live sensors & UDS reads.
  *
  * Strict Node 8.16.2 (ES2017): no optional chaining, no ??, no dependencies.
  */
 
 const mgu = require('./kit/mgu');
 const fontsMod = require('./kit/fonts');
-const { t: tr, getLanguage } = require('./kit/i18n');
+const { t: tr, getLanguage, setLanguage } = require('./kit/i18n');
 const { installStockBmwFonts, getFontStatus } = require('./bmw_font');
 const { SignalHub } = require('./signals');
 const { EfficiencyTracker } = require('./efficiency');
@@ -30,24 +30,18 @@ const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { formatTemp, formatSpeed } = require('./units');
 
-/* Settings Cockpit+ offers that this build fixes: its outer readouts and its HUD widgets are not
- * drawn (this fork asked for the speed readout, the turn card, the arrival capsule and the
- * right-side card; the HUD is the map tool's), and the map is never this app's to place. They
- * have no row in the menus; the renderer and the signal hub read them as any other setting. */
+/* Settings of Cockpit+ that this build fixes: its HUD widgets are not drawn (the HUD is the map
+ * tool's). They have no row in the menus; the renderer and the signal hub read them as any
+ * other setting. clusterSlotMode is one Cockpit+ dropped at 0.9.21 that its signal hub still
+ * reads: a value saved by an older build would take the hub's navigation and media away. */
 const FIXED_SETTINGS = {
     displayTarget: 'cluster',
     clusterSlotMode: 'panel_only',
     hudNavMode: 'yield_route',
     hudHeadway: 'off',
-    cabinTempDisplay: false,
-    hvSocGauge: false,
-    cornerRightDisplay: 'off',
-    cornerLeftDisplay: 'off',
-    belowSpeedLine1: 'off',
-    belowSpeedLine2: 'off',
-    gearDisplay: 'off',
-    brakeIndicator: 'off',
-    iceChargeBar: false,
+    hudLine1: 'off',
+    hudLine2: 'off',
+    hudLine3: 'off',
 };
 
 function applyFixedSettings(settings) {
@@ -180,6 +174,7 @@ function buildPreviewAlertByKey(key, units, seq, liveTpms) {
 
 function createBackgroundRuntime(bg) {
     const { settings, log, dataDir } = bg;
+    setLanguage(settings.get('uiLanguage') || 'auto');
     installStockBmwFonts(fontsMod, { cacheDir: dataDir, log });
     applyFixedSettings(settings);
 
@@ -202,8 +197,7 @@ function createBackgroundRuntime(bg) {
         }
     }
 
-    // noDiag: no UDS request is ever sent, and nothing is written for other apps
-    const hub = new SignalHub(bg, { noDiag: true });
+    const hub = new SignalHub(bg);
     const effTracker = new EfficiencyTracker();
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
@@ -269,6 +263,14 @@ function createBackgroundRuntime(bg) {
         },
         cleanup() {
             clearInterval(timer);
+            if (speedFastTimer) {
+                clearTimeout(speedFastTimer);
+                speedFastTimer = null;
+            }
+            if (mediaFastTimer) {
+                clearTimeout(mediaFastTimer);
+                mediaFastTimer = null;
+            }
             syncLaneAnimTimer(false);
             hub.stop();
             renderer.close();
@@ -288,22 +290,80 @@ function createBackgroundRuntime(bg) {
         }
     }
 
+    let lastSpeedFastAt = 0;
+    let speedFastTimer = null;
+    let pendingSpeedKmh = null;
+    const flushSpeedFast = () => {
+        speedFastTimer = null;
+        if (pendingSpeedKmh === null) return;
+        const spd = pendingSpeedKmh;
+        pendingSpeedKmh = null;
+        lastSpeedFastAt = Date.now();
+        try {
+            if (settings.get('enabled') !== false && typeof renderer.renderSpeedFast === 'function') {
+                renderer.renderSpeedFast(spd, hub.resolvedUnits(), settings.values, lastSpeedFastAt);
+            }
+        } catch (e) { log.warn('speed fast: ' + (e.message || e)); }
+    };
+    hub.onSpeedChange = (val, nowMs) => {
+        pendingSpeedKmh = val;
+        const now = typeof nowMs === 'number' ? nowMs : Date.now();
+        const elapsed = now - lastSpeedFastAt;
+        if (elapsed >= 33 && !speedFastTimer) {
+            flushSpeedFast();
+        } else if (!speedFastTimer) {
+            speedFastTimer = setTimeout(flushSpeedFast, Math.max(5, 33 - elapsed));
+            if (speedFastTimer && typeof speedFastTimer.unref === 'function') speedFastTimer.unref();
+        }
+    };
+
+    let mediaFastTimer = null;
+    const flushMediaFast = () => {
+        mediaFastTimer = null;
+        const now = Date.now();
+        try {
+            if (settings.get('enabled') === false) return;
+            if (hub.mediaTracker && typeof renderer.renderMediaFast === 'function') {
+                const snap = hub.mediaTracker.snapshot(now, Boolean(settings.get('demoMode')));
+                const handled = renderer.renderMediaFast(snap, settings.values, now);
+                if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
+                    renderer._lastMediaCtx.page === 'media') {
+                    return;
+                }
+            }
+        } catch (e) { log.warn('media fast: ' + (e.message || e)); }
+    };
+
+    hub.onCallStateChange = () => {
+        try { state.tick(Date.now(), false); } catch (e) { log.warn('call tick: ' + (e.message || e)); }
+    };
     hub.start();
     if (hub.mediaTracker) {
         hub.mediaTracker.onBcClick = () => {
             try { state.tick(Date.now(), false); } catch (e) { log.warn('bc tick: ' + (e.message || e)); }
         };
+        hub.mediaTracker.onMediaChange = () => {
+            if (!mediaFastTimer) {
+                mediaFastTimer = setTimeout(flushMediaFast, 25);
+                if (mediaFastTimer && typeof mediaFastTimer.unref === 'function') mediaFastTimer.unref();
+            }
+        };
     }
+    renderer.onHostStateChange = () => {
+        try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
+    };
     renderer.connect();
     hub.syncDemand(settings.values, { diagVisible: false });
 
     settings.onChange(() => {
-        hub.syncDemand(settings.values, { diagVisible: false });
+        setLanguage(settings.get('uiLanguage') || 'auto');
+        hub.syncDemand(settings.values, { diagVisible: state.diagVisible });
         const nowEnabled = settings.get('enabled') !== false;
         if (!prevEnabled && nowEnabled) {
             if (hub.mediaTracker && typeof hub.mediaTracker.refresh === 'function') {
                 hub.mediaTracker.refresh();
             }
+            hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
         }
         prevEnabled = nowEnabled;
         state.tick(Date.now(), true);
@@ -323,6 +383,7 @@ mgu.run({
     },
     async start(ctx) {
         const { ui, settings, log } = ctx;
+        setLanguage(settings.get('uiLanguage') || 'auto');
         const runtime = ctx.background || createBackgroundRuntime(ctx);
         const { hub, renderer, computeModel, tick } = runtime;
 
@@ -331,6 +392,7 @@ mgu.run({
         let alertsVisible = false;
         let layoutPosVisible = false;
         let diagVisible = false;
+        let lastProbeActive = false;
         let lastMainUpdate = 0;
         let lastDiagUpdate = 0;
         let lastChargingActive = null;
@@ -354,9 +416,12 @@ mgu.run({
         }
 
         const POS_TARGETS = {
-            turn_card:     { label: 'Turn card',             xKey: 'turnCardNudgeX',     yKey: 'turnCardNudgeY',     minX: -520, maxX: 520, minY: -18,  maxY: 500 },
-            eta_pill:      { label: 'Arrival-time capsule',  xKey: 'etaPillNudgeX',      yKey: 'etaPillNudgeY',      minX: -520, maxX: 520, minY: -560, maxY: 60  },
-            speed_overlay: { label: 'Digital speed readout', xKey: 'speedOverlayNudgeX', yKey: 'speedOverlayNudgeY', minX: -300, maxX: 960, minY: -300, maxY: 220 },
+            turn_card:      { label: 'Top-center iOS turn card', xKey: 'turnCardNudgeX',      yKey: 'turnCardNudgeY',     minX: -520, maxX: 520, minY: -18,  maxY: 500 },
+            turn_card_text: { label: 'Turn card text offset',    xKey: 'turnCardTextOffsetX', yKey: 'turnCardNudgeY',     minX: -80,  maxX: 80,  minY: -18,  maxY: 500 },
+            eta_pill:       { label: 'Bottom ETA capsule',       xKey: 'etaPillNudgeX',       yKey: 'etaPillNudgeY',      minX: -520, maxX: 520, minY: -560, maxY: 60  },
+            speed_overlay:  { label: 'Digital speed overlay',    xKey: 'speedOverlayNudgeX',  yKey: 'speedOverlayNudgeY', minX: -300, maxX: 960, minY: -300, maxY: 220 },
+            gear_d:         { label: 'Gear display',             xKey: 'gearNudgeX',          yKey: 'gearNudgeY',         minX: -300, maxX: 960, minY: -360, maxY: 220 },
+            cluster_all:    { label: 'Cluster outer readouts',   xKey: 'clusterNudgeX',       yKey: 'clusterNudgeY',      minX: -12,  maxX: 12,  minY: -12,  maxY: 12  },
         };
 
         function currentPosTarget() {
@@ -428,6 +493,7 @@ mgu.run({
             const t = model.telemetry;
             const units = model.units;
             const sum = renderer.lastSummary || {};
+            const hero = sum.hero || { value: '--', unit: '' };
             const enabled = settings.get('enabled') !== false;
 
             if (renderer.slotStatus && (renderer.slotStatus.conflictSlot || renderer.slotStatus.conflictScene)) {
@@ -444,31 +510,40 @@ mgu.run({
                 return;
             }
 
-            const stateTag = !enabled ? tr('Widgets off')
-                : ((renderer.ready ? layoutNote(sum) : tr('Waiting for cluster-render')) + (t.demo ? ('  |  ' + tr('Demo data')) : ''));
-            const spd = formatSpeed(t.speedKmh, units);
-            const hn = t.hudNav || {};
-            const md = t.media || {};
-            const detailLine = spd.value + ' ' + spd.unit +
-                '  |  ' + (hn.routeActive ? tr('Route guidance active') : tr('No route guidance')) +
-                '  |  ' + (md.active ? tr('Media playing') : tr('No media playing'));
+            const clusterNote = '  |  ' + layoutNote(sum) + (sum.isCharging ? ('  |  ' + tr('Charging (auto)')) : '');
+            const stateTag = !enabled ? tr('Metrics Paused')
+                : (renderer.ready ? tr('Metrics Active') : tr('Waiting for cluster-render')) +
+                  '  |  ' + (t.demo ? tr('Demo') : tr('Live')) + ' ' + model.profile.mode.toUpperCase().replace('_', ' ') +
+                  clusterNote;
+
+            const socPart = (typeof t.soc === 'number' && isFinite(t.soc)) ? ('SOC ' + Math.round(t.soc) + '%')
+                : (tr('OIL') + ' ' + fmtTempAscii(t.oilTempC, units));
+            const gearPart = sum.isCharging ? (tr('Stage') + ' P') : (sum.inNormalD ? (tr('Gear') + ' D' + Math.round(t.gear)) : (tr('Stage') + ' ' + (t.stage || '--')));
+            const detailLine = hero.value + ' ' + hero.unit +
+                '  |  ' + asciiOnly(sum.subText || '--') +
+                '  |  ' + socPart +
+                '  |  ' + gearPart;
+
             setTwoRow('STATUS_SUMMARY', stateTag, detailLine);
 
             const genLine = (enabled ? tr('Enabled') : tr('Paused')) + '  |  ' + tr('Units') + ': ' + units.system.toUpperCase();
             setTwoRow('TAB_GENERAL', tr('General'), genLine);
-
-            const navParts = [];
-            if (settings.get('clusterTurnCard') !== false) navParts.push(tr('Turn card'));
-            if (settings.get('clusterEtaPill') !== false) navParts.push(tr('Arrival time'));
-            if ((settings.get('clusterSpeedOverlay') || 'auto') !== 'off') navParts.push(tr('Speed readout'));
-            setTwoRow('TAB_NAV', tr('Turn card, arrival time and speed'), navParts.length ? navParts.join(' + ') : tr('Off'));
 
             const rwParts = [];
             if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
             if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
             if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
             if (sum.isCharging) rwParts.push(tr('Charging'));
-            setTwoRow('TAB_CLUSTER', tr('Right-side card'), rwParts.length ? rwParts.join(' + ') : tr('Off'));
+            const clusExtras = [];
+            if (settings.get('clusterTurnCard') !== false) clusExtras.push(tr('Turn'));
+            if (settings.get('clusterEtaPill') !== false) clusExtras.push('ETA');
+            if (sum.showClusterSpeed) clusExtras.push(tr('Spd'));
+            if (settings.get('cabinTempDisplay') !== false) clusExtras.push(tr('Cabin'));
+            if (settings.get('hvSocGauge') !== false && (model.profile.vehicleType === 'phev' || model.profile.vehicleType === 'bev')) clusExtras.push('HV%');
+            const clusLine = tr('Widgets') + ': ' + (rwParts.length ? rwParts.join('+') : tr('Off')) +
+                (clusExtras.length ? ('  |  +' + clusExtras.join('/')) : '') +
+                '  |  ' + tr('Gear') + ': ' + (settings.get('gearDisplay') || 'below_speed');
+            setTwoRow('TAB_CLUSTER', tr('Cluster'), clusLine);
         }
 
         function updateDiagRows(model) {
@@ -478,6 +553,7 @@ mgu.run({
             const sum = renderer.lastSummary || {};
             const hero = sum.hero || { value: '--', unit: '' };
             const spd = formatSpeed(t.speedKmh, units);
+            const diagStats = (hub.uds && hub.uds.stats) || {};
 
             const connState = renderer.ready ? tr('Connected') : (renderer.connected ? tr('Handshake') : tr('Disconnected'));
             const clusterModeNote = renderer.slotStatus.conflictSlot
@@ -550,6 +626,29 @@ mgu.run({
                 chgDetail
             );
 
+            const dsc = t.dscBrake || {};
+            const fmtBar = (v) => (typeof v === 'number' && isFinite(v) ? v.toFixed(1) + 'b' : '--');
+            const dscTitle = 'Brake ECU (DSC 0x29' + (dsc.sgbd ? ' SGBD ' + dsc.sgbd : '') + (dsc.did ? ' DID 0x' + dsc.did : '') + ')';
+            const pedPart = (typeof dsc.wegIstMm === 'number')
+                ? (' | Pedal: ' + dsc.wegIstMm.toFixed(1) + '/' + (typeof dsc.wegLeerMm === 'number' ? dsc.wegLeerMm.toFixed(1) : '--') + 'mm')
+                : '';
+            const regPart = (typeof dsc.regenIstNm === 'number')
+                ? (' | Regen: ' + dsc.regenIstNm + 'Nm')
+                : '';
+            const dscLine = t.demo
+                ? 'Demo mode (connect to car for live DSC 0x29 hydraulic pressure & 30s probe)'
+                : ('Caliper: ' + fmtBar(dsc.caliperBar) + ' | K1/K2: ' + fmtBar(dsc.k1Bar) + '/' + fmtBar(dsc.k2Bar) +
+                    ' | VA/HA: ' + fmtBar(dsc.ch4Bar) + '/' + fmtBar(dsc.ch8Bar) + pedPart + regPart +
+                    (dsc.nrc ? (' | NRC ' + dsc.nrc) : ''));
+            setTwoRow('DIAG_BRAKE_ECU', dscTitle, dscLine);
+
+            if (t.probeRemainingSec > 0) {
+                ui.text('BTN_PROBE_BRAKE', 'Recording Probe (' + t.probeRemainingSec + 's)...');
+            } else if (lastProbeActive) {
+                lastProbeActive = false;
+                ui.text('BTN_PROBE_BRAKE', 'Saved ' + asciiOnly(t.probeSavedPath || '/tmp/cluster-metrics-probe.log'));
+            }
+
             const tripDiag = (typeof t.tripDistKm === 'number' && isFinite(t.tripDistKm))
                 ? (' | Trip: ' + (units.distUnit === 'mi' ? (t.tripDistKm * 0.621371).toFixed(1) + ' mi' : t.tripDistKm.toFixed(1) + ' km') +
                     (typeof t.rawWayPassed === 'number' ? ' (raw=' + t.rawWayPassed + ')' : ''))
@@ -557,35 +656,82 @@ mgu.run({
             setTwoRow(
                 'DIAG_POWERTRAIN',
                 'Powertrain (' + profile.vehicleType.toUpperCase() + (t.demo ? ' DEMO' : ' LIVE') + ' - ' + profile.mode.toUpperCase() + ')',
-                'Efficiency: ' + hero.value + ' ' + hero.unit +
+                'Efficiency: ' + hero.value + ' ' + hero.unit + ' | Secondary: ' + (sum.subText || '--') +
                     ' | Speed: ' + spd.value + ' ' + spd.unit + ' @ ' + Math.round(t.rpm || 0) + ' rpm' + tripDiag
             );
 
             const socStr = (typeof t.soc === 'number' && isFinite(t.soc)) ? (t.soc.toFixed(1) + '%') : '--';
+            const kwStr = (typeof t.hvKw === 'number' && isFinite(t.hvKw))
+                ? (t.hvKw < -0.05 ? ('+' + Math.abs(t.hvKw).toFixed(1) + ' kW CHG') : (Math.abs(t.hvKw).toFixed(1) + ' kW'))
+                : '--';
             const erangeStr = (typeof t.erangeKm === 'number' && isFinite(t.erangeKm))
                 ? (units.distUnit === 'mi' ? Math.round(t.erangeKm * 0.621371) + ' mi' : Math.round(t.erangeKm) + ' km')
                 : '--';
+            const hybExtra = (t.opModeHybrid !== null && t.opModeHybrid !== undefined ? ' | Op:' + t.opModeHybrid : '') +
+                (t.iceStartReason && t.iceStartReason !== 'NONE' ? ' | ICE:' + t.iceStartReason : '');
             setTwoRow(
                 'DIAG_BATTERY',
-                'HV Battery (Charge / Temp)',
-                'SoC: ' + socStr + ' | Temp: ' + fmtTempAscii(t.battTempC, units) + ' | EV Range: ' + erangeStr
+                'HV Battery (Charge / Power / Temp)',
+                'SoC: ' + socStr + ' | Power: ' + kwStr + ' | Temp: ' + fmtTempAscii(t.battTempC, units) + ' | EV Range: ' + erangeStr + hybExtra
             );
 
-            const v12Str = (typeof t.soc12 === 'number' && isFinite(t.soc12)) ? (Math.round(t.soc12) + '%') : '--';
-            const alertStr = profile.alert ? profile.alert.label : 'Nominal';
+            const hvacTag = t.cabinHvacMode === 'cooling' ? ' [AC]'
+                : (t.cabinHvacMode === 'heating' ? ' [HEAT]'
+                    : (t.cabinHvacMode === 'fan' ? ' [FAN]'
+                        : (t.cabinHvacMode === 'off' ? ' [OFF]' : '')));
+            const rawCabinTag = typeof t.rawCabinTemp === 'number' ? (' (raw=' + t.rawCabinTemp + ')') : '';
             setTwoRow(
                 'DIAG_TEMPS',
-                'Temperatures, 12V & Alerts (Units: ' + units.system.toUpperCase() + ')',
-                'Cool: ' + fmtTempAscii(t.coolantTempC, units) +
+                'Engine, Gearbox & Cabin Temperatures',
+                'Oil: ' + fmtTempAscii(t.oilTempC, units) +
+                    ' | Cool: ' + fmtTempAscii(t.coolantTempC, units) +
                     ' | GBX: ' + fmtTempAscii(t.gearboxOilC, units) +
+                    ' | Cabin: ' + fmtTempAscii(t.cabinTempC, units) + rawCabinTag + hvacTag +
+                    ' | IAT: ' + fmtTempAscii(t.iatC, units)
+            );
+
+            const gearDesc = sum.inNormalD
+                ? ('D' + Math.round(t.gear) + ' (white digit shown next to D)')
+                : ((t.stage || '--') + ' / prog=' + (t.program || 'D') + ' / gear=' + (t.gear !== null ? t.gear : '--') + ' (hidden)');
+            const swTag = t.driverBraking === true ? 'ON' : (t.driverBraking === false ? 'OFF' : '--');
+            const barTag = (typeof t.brakeBar === 'number' && isFinite(t.brakeBar)) ? (t.brakeBar.toFixed(1) + ' bar, ') : '';
+            const brakeDesc = sum.brakeMode === 'off'
+                ? 'Off'
+                : (sum.isParked ? 'Hidden in Park'
+                    : (sum.brakeHold ? ('Pedal hold 1/20 (' + barTag + 'sw=' + swTag + ')')
+                        : (t.frictionG > 0.02
+                            ? (barTag + t.frictionG.toFixed(2) + 'g (' + sum.brakeLit + '/20, sw=' + swTag + ')' + (t.absActive ? ' ABS' : ''))
+                            : (sum.iceChargeActive
+                                ? ('ICE Chg +' + sum.iceChargeKw.toFixed(1) + ' kW (' + sum.iceChargeLit + '/20)')
+                                : ('0.00g idle (' + barTag + 'sw=' + swTag + ')')))));
+            setTwoRow(
+                'DIAG_CHASSIS',
+                'Gearbox & Friction Brake',
+                'Gear: ' + gearDesc + ' | Brake: ' + brakeDesc
+            );
+
+            const v12Parts = [];
+            if (typeof t.v12 === 'number' && isFinite(t.v12)) v12Parts.push(t.v12.toFixed(2) + 'V');
+            if (typeof t.soc12 === 'number' && isFinite(t.soc12)) v12Parts.push(Math.round(t.soc12) + '%');
+            const v12Str = v12Parts.length ? v12Parts.join(' ') : '--';
+            const alertStr = profile.alert ? profile.alert.label : 'Nominal';
+            const srcTag = t.ipcActive ? 'IPC+UDS' : ((hub.uds && hub.uds.smeSilentSince) ? 'UDS(auto-wake)' : 'UDS');
+            setTwoRow(
+                'DIAG_UDS',
+                'Read-Only UDS & Aux Telemetry (Units: ' + units.system.toUpperCase() + ')',
+                srcTag + ' sent=' + (diagStats.sent || 0) + ' ok=' + (diagStats.replies || 0) +
+                    ' miss=' + (diagStats.missed || 0) + ' blk=' + (diagStats.blocked || 0) +
                     ' | 12V: ' + v12Str + ' | Alerts: ' + alertStr
             );
         }
 
         runtime.onUiTick = (model, now, forceUi) => {
+            const sum = renderer.lastSummary || {};
+            const heroStr = sum.hero ? (sum.hero.value + ' ' + sum.hero.unit) : '--';
             if (process.env.COCKPIT_PLUS_BENCH === '1' || process.env.CLUSTER_METRICS_BENCH === '1') {
                 const statusLine = (settings.get('enabled') === false ? 'OFF' : model.profile.mode.toUpperCase()) +
-                    '  |  ' + layoutNote(renderer.lastSummary || {});
+                    '  |  ' + heroStr +
+                    '  |  ' + layoutNote(sum);
                 try { ui.text('STATUS', asciiOnly(statusLine)); } catch (e) { /* optional bench hook */ }
             }
 
@@ -624,6 +770,7 @@ mgu.run({
             ['ALERT_GBX_WARN', 'gbx_warn'],
             ['ALERT_GBX_CRIT', 'gbx_crit'],
             ['ALERT_12V_SOC', 'soc12'],
+            ['ALERT_12V_VOLT', 'v12'],
             ['ALERT_CLEAR', null],
         ];
         alertButtons.forEach((pair) => {
@@ -639,18 +786,25 @@ mgu.run({
             ui.open('CLUSTER');
         });
 
-        ui.onClick('TAB_NAV', () => {
+        ui.onClick('BTN_COCKPIT_NAV', () => {
             ui.open('COCKPIT_NAV');
         });
 
-        function openLayoutPos() {
+        function openLayoutPos(targetKey) {
+            if (targetKey && POS_TARGETS[targetKey] && settings.get('posTarget') !== targetKey) {
+                settings.set('posTarget', targetKey);
+            }
             layoutPosVisible = true;
             syncLayoutPosStatus();
             ui.open('LAYOUT_POS');
         }
 
+        ui.onClick('BTN_LAYOUT_POS', () => {
+            openLayoutPos(null);
+        });
+
         ui.onClick('BTN_NAV_TO_POS', () => {
-            openLayoutPos();
+            openLayoutPos(null);
         });
 
         ui.onClick('BTN_POS_LEFT', () => { nudgeSelectedPos(-1, 0); });
@@ -680,10 +834,27 @@ mgu.run({
         ui.onClick('BTN_DIAG', () => {
             diagVisible = true;
             runtime.diagVisible = true;
-            // (the Live data page shows what the settings already ask for: nothing more is subscribed for it)
-            hub.syncDemand(settings.values, { diagVisible: false });
+            hub.syncDemand(settings.values, { diagVisible: true });
             tick(Date.now(), true);
             ui.open('DIAG');
+        });
+
+        ui.onClick('BTN_READ_NOW', () => {
+            ui.text('BTN_READ_NOW', tr('Reading UDS...'));
+            hub.pollNow().then(() => {
+                ui.text('BTN_READ_NOW', tr('Read UDS Sensors Now'));
+                tick(Date.now(), true);
+            }).catch(() => {
+                ui.text('BTN_READ_NOW', tr('Read UDS Sensors Now'));
+            });
+        });
+
+        ui.onClick('BTN_PROBE_BRAKE', () => {
+            lastProbeActive = true;
+            ui.text('BTN_PROBE_BRAKE', tr('Recording Probe (30s)...'));
+            hub.startProbe(30000).then(() => {
+                tick(Date.now(), true);
+            }).catch(() => {});
         });
 
         ui.onVisible((name, shown) => {
@@ -692,7 +863,9 @@ mgu.run({
                 if (shown) tick(Date.now(), true);
             } else if (name === 'CLUSTER') {
                 clusterVisible = shown;
-                if (shown) syncChargingWidgetCheckbox(computeModel(Date.now()), true);
+                if (shown) {
+                    syncChargingWidgetCheckbox(computeModel(Date.now()), true);
+                }
             } else if (name === 'ALERTS') {
                 alertsVisible = shown;
                 if (shown) syncAlertPreviewStatus(computeModel(Date.now()));
@@ -702,7 +875,7 @@ mgu.run({
             } else if (name === 'DIAG') {
                 diagVisible = shown;
                 runtime.diagVisible = shown;
-                hub.syncDemand(settings.values, { diagVisible: false });
+                hub.syncDemand(settings.values, { diagVisible: shown });
                 if (shown) tick(Date.now(), true);
             }
         });

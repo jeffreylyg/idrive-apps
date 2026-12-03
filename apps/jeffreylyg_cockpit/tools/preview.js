@@ -6,7 +6,7 @@
  *   node tools/preview.js [out folder]        (default: the system's temp folder)
  *
  * One picture per layout: the 1920x720 cluster with Fullscreen with dials
- * (every widget, on the panel), and with Windowed map (the turn card and
+ * (every widget and outer readout, on the panel), and with Windowed map (the turn card and
  * the arrival capsule, in the 1088x480 map slot at 416,120). The cluster's
  * own gauges and the map are not drawn: a dark field stands for the map, an
  * outline for the map slot. The values are made up (a route, a song).
@@ -31,6 +31,7 @@ function model(road) {
         telemetry: {
             speedKmh: 72, rpm: 1800, stage: 'D', program: 'D', gear: 5, navRouteActive: true, navHasLanes: false,
             fuelRangeKm: 512, tripDistKm: 23.4,
+            oilTempC: 92, coolantTempC: 90, gearboxOilC: 78, v12: 14.1, soc12: 88, cabinTempC: 22, brakeBar: 14, frictionG: 0.18, driverBraking: true,
             hudNav: {
                 routeActive: true,
                 show: { kind: 'turn', dir: 'RIGHT', dist: '200', unit: 'm', road },
@@ -89,9 +90,10 @@ function main() {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     const settings = {};
     spec.settings.forEach((s) => { settings[s.key] = s.default; });
+    // what app.js fixes (FIXED_SETTINGS): the cluster only, nothing for the HUD
     Object.assign(settings, {
-        displayTarget: 'cluster', cabinTempDisplay: false, hvSocGauge: false, cornerRightDisplay: 'off', cornerLeftDisplay: 'off',
-        belowSpeedLine1: 'off', belowSpeedLine2: 'off', gearDisplay: 'off', brakeIndicator: 'off', iceChargeBar: false,
+        displayTarget: 'cluster', clusterSlotMode: 'panel_only', hudNavMode: 'yield_route', hudHeadway: 'off',
+        hudLine1: 'off', hudLine2: 'off', hudLine3: 'off',
     });
     [['panel', 'fullscreen-with-dials', 'Main Street'], ['slot', 'windowed-map', '中关村大街']].forEach(([layout, name, road]) => {
         const p = picture(layout, settings, road);
