@@ -1105,13 +1105,34 @@ away, which on the cluster takes it from the gauges under the target too
 
 The asset's pixels can change at any time (`pixels`), and the mask with
 them in the same flush; a `bind` of another r8 asset replaces it. A video
-has no other sampler: any other `sampler`, a `part`, a canvas or an
-asset of another format is refused (`error`). A masked video is never
+has no other sampler but `u_mask_day` (below): any other `sampler`, a
+`part`, a canvas or an asset of another format is refused (`error`). A
+masked video is never
 opaque (it hides nothing under it) and never drawn through its target's
 composite of several videos. A layer sampling an asset is drawn once the
 asset is written, as any other. An older service refuses the bind
 (`binds are for effect layers and mesh parts`); one whose renderer does
 not compile the masked shaders refuses it too.
+
+To a service whose hello has `video_mask_day` 1, a masked video takes a
+second mask, the one its bright pixels take:
+`{"op":"bind","ref":<video>,"sampler":"u_mask_day","asset":<an r8 asset>}`,
+after its `u_mask`, on the same terms (an r8 asset on the video's target,
+stretched over the picture, its pixels changed at any time). Each pixel of
+the picture then takes the two masks mixed by its own brightness: `u_mask`
+alone up to a luma of 0.60 (0.299 R + 0.587 G + 0.114 B of the colour
+drawn), `u_mask_day` alone from 0.90, smoothly between; and where that
+mask is neither 0 nor 255, a bright pixel's alpha is up to 35 % less
+again (its alpha times one minus 0.35 times the brightness share times the
+mask). So a fade can be wider, and softer, where the picture is bright
+than where it is dark: a map's day colours against the dark cluster. The
+numbers are those of Cockpit+ 0.9.22's shader, which works its whole
+outline out per pixel; here the two masks hold the outline for a dark and
+for a bright pixel. A `u_mask_day` before the video has a `u_mask` is
+refused, as it is by a service without `video_mask_day` (`a video layer's
+only sampler is u_mask`) and by one whose renderer does not compile these
+shaders (`the renderer did not take the day mask's shaders`): the video
+then stays drawn by its `u_mask` alone.
 
 ### Cut-outs
 
@@ -1151,7 +1172,7 @@ Every JSON message has `ev`.
 
 | ev | Fields | When |
 |---|---|---|
-| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`), `video_mask` (1: takes a video layer's [mask](#masked-videos); absent from older services) | after the client's hello |
+| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`), `video_mask` (1: takes a video layer's [mask](#masked-videos); absent from older services), `video_mask_day` (1: a masked video takes a second mask, for its bright pixels; absent from older services) | after the client's hello |
 | `layer` | `ref`, `state`, `reason` | the layer's state changed |
 | `target` | `target`, `state`, `holder`, `reason`, `retry_in_ms`, `rendering`, `guide_disabled`, `disabled` | a target's state changed |
 | `budget` | `cap_kb_per_s`, `max_kb_per_s`, `floor_kb_per_s`, `reason` | the upload cap changed |

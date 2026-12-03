@@ -136,6 +136,8 @@ Compositor::~Compositor()
         if (fx) gpu_->drop_effect(fx);
     for (int fx : mask_fx_)
         if (fx) gpu_->drop_effect(fx);
+    for (int fx : mask_day_fx_)
+        if (fx) gpu_->drop_effect(fx);
     if (cut_fx_) gpu_->drop_effect(cut_fx_);
 }
 
@@ -208,15 +210,49 @@ bool Compositor::mask_effects()
     return mask_fx_[0] && mask_fx_[1];
 }
 
+/* Compiled at the first u_mask_day a video is bound; refused, no video
+ * takes one (bind refuses it) and each keeps the mask it has. */
+bool Compositor::mask_day_effects()
+{
+    if (!mask_day_tried_) {
+        mask_day_tried_ = true;
+        std::string why;
+        const std::string atlas = masked_shader(crk::kAtlasFragmentShader, true), block = masked_shader(crk::kBlockFragmentShader, true);
+        if (atlas.empty() || block.empty())
+            log_warn("compositor: no day masks: the video shaders do not end as masked_shader() expects");
+        else if (!(mask_day_fx_[0] = gpu_->effect(kQuadVertexShader, atlas.c_str(), &why)))
+            log_warn("compositor: no day masks: %s", why.c_str());
+        else if (!(mask_day_fx_[1] = gpu_->effect(kQuadVertexShader, block.c_str(), &why))) {
+            log_warn("compositor: no day masks: %s", why.c_str());
+            gpu_->drop_effect(mask_day_fx_[0]);
+            mask_day_fx_[0] = 0;
+        }
+    }
+    return mask_day_fx_[0] && mask_day_fx_[1];
+}
+
+Compositor::VideoMask Compositor::video_mask(const Entry &e) const
+{
+    VideoMask m;
+    m.fx = mask_fx_;
+    auto b = e.binds.find(std::make_pair(0u, std::string("u_mask")));
+    if (b == e.binds.end())
+        return m;
+    m.buf = bound_buffer(b->second);
+    auto d = e.binds.find(std::make_pair(0u, std::string("u_mask_day")));
+    if (m.buf && d != e.binds.end() && mask_day_fx_[0] && mask_day_fx_[1] && (m.day = bound_buffer(d->second)))
+        m.fx = mask_day_fx_;
+    return m;
+}
+
 void Compositor::apply_video_mask(Entry &e)
 {
-    auto b = e.binds.find(std::make_pair(0u, std::string("u_mask")));
-    if (b == e.binds.end() || !e.layer->attached() || e.layer->layer_kind() != LayerKind::Video)
+    if (!video_masked(e) || !e.layer->attached() || e.layer->layer_kind() != LayerKind::Video)
         return;
-    const int buf = bound_buffer(b->second);
-    if (!buf)
+    const VideoMask m = video_mask(e);
+    if (!m.buf)
         return;   /* set once its buffer is made (rebind) */
-    if (!static_cast<VideoLayer *>(e.layer.get())->set_mask(buf, mask_fx_[0], mask_fx_[1])) {
+    if (!static_cast<VideoLayer *>(e.layer.get())->set_mask(m.buf, m.fx[0], m.fx[1], m.day)) {
         e.error = "the renderer refused the masked video's quads";
         log_error("layer %u: %s", e.layer->id(), e.error.c_str());
     }
@@ -380,9 +416,8 @@ void Compositor::attach(Entry &e, Target &t)
      * apply_video_mask). Never the handle it had in a scene before, which
      * this scene may lack or hold as another buffer. */
     if (e.layer->layer_kind() == LayerKind::Video && !e.layer->attached()) {
-        auto m = e.binds.find(std::make_pair(0u, std::string("u_mask")));
-        static_cast<VideoLayer *>(e.layer.get())
-            ->set_mask(m == e.binds.end() ? 0 : bound_buffer(m->second), mask_fx_[0], mask_fx_[1]);
+        const VideoMask m = video_mask(e);
+        static_cast<VideoLayer *>(e.layer.get())->set_mask(m.buf, m.fx[0], m.fx[1], m.day);
     }
     if (!e.layer->attach(t.graph.get(), now_ms_, &err)) {
         e.error = err;
@@ -1291,9 +1326,11 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
     Entry &e = *en;
     const LayerKind kind = e.layer->layer_kind();
     if (kind == LayerKind::Video) {
-        /* a video's mask (PROTOCOL.md "Masked videos") */
-        if (part || sampler != "u_mask") {
-            *err = "a video layer's only sampler is u_mask";
+        /* a video's mask, and the one its bright pixels take (PROTOCOL.md
+         * "Masked videos") */
+        const bool day = sampler == "u_mask_day";
+        if (part || (sampler != "u_mask" && !day)) {
+            *err = "a video layer's samplers are u_mask and u_mask_day";
             return false;
         }
         if (a == assets_.end() || a->second.asset->params().format != TexFormat::R8 || a->second.asset->params().cube) {
@@ -1304,12 +1341,20 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
             *err = "the asset is on another target";
             return false;
         }
+        if (day && !video_masked(e)) {
+            *err = "a video's u_mask_day goes with its u_mask: bind that first";
+            return false;
+        }
         if (!mask_effects()) {
             *err = "the renderer did not take the masked video's shaders";
             return false;
         }
+        if (day && !mask_day_effects()) {
+            *err = "the renderer did not take the day mask's shaders";
+            return false;
+        }
         const bool was = video_masked(e);
-        e.binds[std::make_pair(0u, std::string("u_mask"))] = asset;
+        e.binds[std::make_pair(0u, sampler)] = asset;
         apply_video_mask(e);
         if (!was)
             reconcile();   /* never in a composite now */

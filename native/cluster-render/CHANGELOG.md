@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+A masked video takes a second mask, for its bright pixels: `bind` an r8
+asset to its `u_mask_day` once it has a `u_mask`. Each pixel of the picture
+then takes the two masks mixed by its own brightness (the first alone up
+to a luma of 0.60, the second alone from 0.90), and inside a fade a bright
+pixel is up to 35 % more see-through. So a map's day colours can fade out
+over a wider edge than its night colours, as Cockpit+ 0.9.22's fullscreen
+map does (its own shader works its outline out per pixel; here two masks
+hold it for a dark and for a bright pixel). The hello says
+`video_mask_day` 1 (PROTOCOL.md "Masked videos"). A renderer that does not
+compile the new shaders refuses the bind, and the video stays drawn by its
+mask alone, as before. Not tried on a car.
+
 ## 0.8.19.2
 
 A masked video is drawn again after its target's scene is published again

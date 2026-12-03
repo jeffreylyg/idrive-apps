@@ -949,6 +949,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"scene_anim", comp_->sequences() ? "1" : "0"},
                                  {"over_order", "1"},
                                  {"video_mask", "1"},
+                                 {"video_mask_day", "1"},
                                  {"cutout", comp_->cutouts() ? "1" : "0"},
 #ifdef __linux__
                                  {"shm_frames", "1"},

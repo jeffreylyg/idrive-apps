@@ -121,7 +121,7 @@ void main() {
     gl_FragColor = vec4(c * dim, a * u_opacity);
 })";
 
-std::string masked_shader(const char *fs)
+std::string masked_shader(const char *fs, bool day)
 {
     std::string s = fs;
     const std::string decl = "uniform float u_opacity;\n", set = "gl_FragColor = vec4(", tail = ", u_opacity);\n}";
@@ -130,11 +130,25 @@ std::string masked_shader(const char *fs)
     if (d == std::string::npos || g == std::string::npos || g < d || t + tail.size() != s.size())
         return std::string();
     const std::string rgb = s.substr(g + set.size(), t - g - set.size());
+    if (!day) {
+        s.replace(g, std::string::npos,
+                  "float a_ = u_opacity * (1.0 - texture2D(u_mask, v_uv).r);\n"
+                  "    if (a_ <= 0.002) discard;\n"
+                  "    gl_FragColor = vec4(" + rgb + ", a_);\n}");
+        s.insert(d + decl.size(), "uniform sampler2D u_mask;\n");
+        return s;
+    }
+    /* the pixel's own brightness picks between the two masks, and takes a
+     * little more off its alpha inside a fade (video_layer.h) */
     s.replace(g, std::string::npos,
-              "float a_ = u_opacity * (1.0 - texture2D(u_mask, v_uv).r);\n"
+              "vec3 c_ = " + rgb + ";\n"
+              "    float day_ = smoothstep(0.60, 0.90, dot(c_, vec3(0.299, 0.587, 0.114)));\n"
+              "    float ma_ = 1.0 - mix(texture2D(u_mask, v_uv).r, texture2D(u_mask_day, v_uv).r, day_);\n"
+              "    ma_ = ma_ * (1.0 - 0.35 * day_ * (1.0 - ma_));\n"
+              "    float a_ = u_opacity * ma_;\n"
               "    if (a_ <= 0.002) discard;\n"
-              "    gl_FragColor = vec4(" + rgb + ", a_);\n}");
-    s.insert(d + decl.size(), "uniform sampler2D u_mask;\n");
+              "    gl_FragColor = vec4(c_, a_);\n}");
+    s.insert(d + decl.size(), "uniform sampler2D u_mask;\nuniform sampler2D u_mask_day;\n");
     return s;
 }
 
@@ -435,6 +449,7 @@ bool VideoLayer::make_atlas_quads(Graph *g)
     atlas_quad_ = g->quad(mask_buf_ ? mask_fx_[0] : atlas_effect_, drawn_params().rect);
     return atlas_quad_ && g->turn(atlas_quad_, drawn_params().turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
            (!mask_buf_ || g->texture(atlas_quad_, "u_mask", mask_buf_)) &&
+           (!day_masked() || g->texture(atlas_quad_, "u_mask_day", mask_day_buf_)) &&
            g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
            g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
 }
@@ -449,15 +464,19 @@ bool VideoLayer::make_block_quads(Graph *g)
     return block_quad_ && g->turn(block_quad_, drawn_params().turn()) &&
            g->texture(block_quad_, "u_image", block_buf_[bank]) &&
            (!mask_buf_ || g->texture(block_quad_, "u_mask", mask_buf_)) &&
+           (!day_masked() || g->texture(block_quad_, "u_mask_day", mask_day_buf_)) &&
            g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
            g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
 }
 
-bool VideoLayer::set_mask(int buf, int atlas_effect, int block_effect)
+bool VideoLayer::set_mask(int buf, int atlas_effect, int block_effect, int day_buf)
 {
-    if (buf == mask_buf_ && (!buf || (atlas_effect == mask_fx_[0] && block_effect == mask_fx_[1])))
+    if (!buf)
+        day_buf = 0;
+    if (buf == mask_buf_ && day_buf == mask_day_buf_ && (!buf || (atlas_effect == mask_fx_[0] && block_effect == mask_fx_[1])))
         return true;
     mask_buf_ = buf;
+    mask_day_buf_ = day_buf;
     mask_fx_[0] = atlas_effect;
     mask_fx_[1] = block_effect;
     if (!g_)
@@ -569,7 +588,7 @@ void VideoLayer::detach(bool drop)
         front_pending_ = true;
     g_ = nullptr;
     hiding_ = shown_drawn_ = forced_write_ = false;
-    mask_buf_ = 0;   /* a buffer of the scene left: the next scene's is set before attach() */
+    mask_buf_ = mask_day_buf_ = 0;   /* buffers of the scene left: the next scene's are set before attach() */
     atlas_buf_ = atlas_quad_ = block_quad_ = 0;
     edge_quad_[0][0] = edge_quad_[0][1] = edge_quad_[1][0] = edge_quad_[1][1] = 0;
     block_buf_[0] = block_buf_[1] = 0;

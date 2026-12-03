@@ -101,8 +101,15 @@ extern const char *const kEdgeBlockFragmentShader;
 /* A video's mask (PROTOCOL.md "Masked videos"): fs, the atlas's or the
  * packed blocks' fragment shader, sampling an R8 u_mask over the picture
  * (at v_uv): its alpha u_opacity times one minus the mask, nothing drawn
- * where that is about 0. Empty when fs does not end as those do. */
-std::string masked_shader(const char *fs);
+ * where that is about 0. Empty when fs does not end as those do.
+ * day: with a second R8 mask, u_mask_day, the one the picture's bright
+ * pixels take: each pixel's mask is the two mixed by its own brightness
+ * (a luma of 0.60 and below: u_mask alone; 0.90 and above: u_mask_day
+ * alone; smoothly between), and inside a fade a bright pixel loses up to
+ * 35 % more of its alpha. The numbers are Cockpit+ 0.9.22's for its fade
+ * over a day map (github.com/Hyperionism/idrive7-cockpit-plus, native/
+ * fullview-patch.js), which its shader works out per pixel. */
+std::string masked_shader(const char *fs, bool day = false);
 
 class VideoLayer : public Layer {
 public:
@@ -175,9 +182,12 @@ public:
      * (occlude). False when the renderer refused the quads; nothing of the
      * picture is drawn then. The buffer is of one scene: detach() forgets
      * it, and the next scene's is set before attach() (while detached, it
-     * is only kept for the quads attach() makes). */
-    bool set_mask(int buf, int atlas_effect, int block_effect);
+     * is only kept for the quads attach() makes). day_buf: the mask its
+     * bright pixels take (masked_shader's day; 0: none), with effects that
+     * sample both; only with buf. */
+    bool set_mask(int buf, int atlas_effect, int block_effect, int day_buf = 0);
     bool masked() const { return mask_buf_ != 0; }
+    bool day_masked() const { return mask_buf_ != 0 && mask_day_buf_ != 0; }
 
     /* The atlas tiles (row by row, planner's) the next flush shows wholly
      * under opaque layers, given each tick before stage(); null: none. */
@@ -306,7 +316,7 @@ private:
     bool have_ = false;
 
     int atlas_quad_ = 0, block_quad_ = 0;
-    int mask_buf_ = 0;
+    int mask_buf_ = 0, mask_day_buf_ = 0;
     int mask_fx_[2] = {0, 0};   /* the masked atlas's and packed blocks' effects */
     VideoEdge edge_;
     int edge_fx_[2] = {0, 0};

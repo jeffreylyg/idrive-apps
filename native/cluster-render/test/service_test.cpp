@@ -1879,7 +1879,9 @@ static void others_fps()
  * nothing made. */
 /* A video's mask over the socket (PROTOCOL.md "Masked videos"): the hello
  * says video_mask 1; an r8 asset bound to the video's u_mask is taken and
- * its quad samples it; another sampler is refused with an error. */
+ * its quad samples it; another sampler is refused with an error. The hello
+ * says video_mask_day 1 too: a second r8 asset bound to its u_mask_day is
+ * taken and the quad samples both. */
 static void video_mask_over_socket()
 {
     Rig r;
@@ -1926,7 +1928,32 @@ static void video_mask_over_socket()
     c.bind(map, "u_other", mask);
     r.pump(100);
     ok("video mask: another sampler refused with an error",
-       e.errors.size() == 1 && e.errors[0] == "bind: a video layer's only sampler is u_mask");
+       e.errors.size() == 1 && e.errors[0] == "bind: a video layer's samplers are u_mask and u_mask_day");
+    ok("video mask: the hello says the service takes a second mask for a video's bright pixels", c.takes_video_mask_day());
+    const uint32_t day = c.asset(ao);
+    std::vector<uint8_t> dpx((size_t)ao.w * ao.h, 0);
+    for (size_t i = 0; i < dpx.size(); i += 3)
+        dpx[i] = 255;
+    c.pixels(day, {}, dpx.data(), dpx.size());
+    c.bind(map, "u_mask_day", day);
+    c.frame(map, f.data(), f.size(), 2);
+    r.pump(300);
+    g = r.gpu.graph("panel");
+    int dbuf = 0;
+    bool both = false;
+    if (g) {
+        for (const auto &kv : g->shown.buffers) {
+            if (kv.second.f == TexFormat::R8 && kv.second.w == 544 && kv.second.px == px)
+                mbuf = kv.first;
+            if (kv.second.f == TexFormat::R8 && kv.second.w == 544 && kv.second.px == dpx)
+                dbuf = kv.first;
+        }
+        for (const auto &kv : g->shown.quads)
+            both = both || (kv.second.textures.count("u_image") && kv.second.textures.count("u_mask") &&
+                            kv.second.textures.count("u_mask_day") && kv.second.textures.at("u_mask") == mbuf && mbuf &&
+                            kv.second.textures.at("u_mask_day") == dbuf && dbuf);
+    }
+    ok("video mask: the second mask's bind taken, the video's quad sampling both", e.errors.size() == 1 && both);
 }
 
 static void render_state_and_samplers()

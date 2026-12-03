@@ -360,9 +360,10 @@ public:
     /* The layer's sampler (of part, for a mesh layer) samples the asset,
      * which must be on its target; replaces what it sampled. A layer in a
      * canvas samples only canvases made before its own, which are drawn
-     * before it. A video layer's only sampler is u_mask, an R8 asset: its
-     * mask (VideoLayer::set_mask, PROTOCOL.md "Masked videos"); a masked
-     * video is never drawn by a composite. */
+     * before it. A video layer's samplers are u_mask, an R8 asset: its
+     * mask (VideoLayer::set_mask, PROTOCOL.md "Masked videos"), and, once
+     * it has that, u_mask_day, another: the mask its bright pixels take; a
+     * masked video is never drawn by a composite. */
     bool bind(uint64_t owner, uint32_t layer, uint32_t part, const std::string &sampler, uint32_t asset,
               std::string *err);
     /* After a change of a layer's scene objects outside stage(), so the next
@@ -937,6 +938,20 @@ private:
     int mask_fx_[2] = {0, 0};
     bool mask_tried_ = false;
     bool mask_effects();
+    /* the same with a second mask for the picture's bright pixels
+     * (masked_shader's day), compiled at the first u_mask_day bound; 0:
+     * none, and a video is drawn by its u_mask alone */
+    int mask_day_fx_[2] = {0, 0};
+    bool mask_day_tried_ = false;
+    bool mask_day_effects();
+    /* What e's binds make its video's mask now: the buffer of its u_mask
+     * (0: none bound, or not made yet), of its u_mask_day (0 likewise: the
+     * mask alone until it is made) and the two effects that draw them. */
+    struct VideoMask {
+        int buf = 0, day = 0;
+        const int *fx = nullptr;
+    };
+    VideoMask video_mask(const Entry &e) const;
     /* A video layer's mask, as e's u_mask bind has it, set on the layer once
      * its asset's buffer is made. */
     void apply_video_mask(Entry &e);

@@ -506,6 +506,9 @@ public:
     /* A video layer takes a mask: bind(video, "u_mask", an r8 asset)
      * (PROTOCOL.md "Masked videos"). */
     bool takes_video_mask() const { return video_mask_; }
+    /* and, with that, a second mask for the picture's bright pixels:
+     * bind(video, "u_mask_day", an r8 asset) (PROTOCOL.md "Masked videos") */
+    bool takes_video_mask_day() const { return video_mask_day_; }
     /* The service's hello takes an asset's sampling by name, wrap_u, wrap_v
      * and anisotropy (SamplerOptions). */
     bool takes_samplers() const { return samplers_; }
@@ -662,6 +665,7 @@ private:
     bool others_fps_ = false;       /* and others_fps */
     bool render_state_ = false;     /* and render state */
     bool video_mask_ = false;       /* and a video layer's mask */
+    bool video_mask_day_ = false;   /* and a second one for its bright pixels */
     bool samplers_ = false;         /* and samplers */
     bool host_layers_ = false;      /* and hosts from layers */
     bool host_hide_ = false;        /* and a host's hide */

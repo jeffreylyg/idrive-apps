@@ -542,6 +542,167 @@ static void masked_videos()
            bfs.find("rgb565") != std::string::npos);
 }
 
+/* A video's second mask (PROTOCOL.md "Masked videos"): an r8 asset bound to
+ * u_mask_day once the video has a u_mask; both quads then drawn by the day
+ * shaders, sampling the two masks and mixing them by each pixel's
+ * brightness; refused before u_mask, for a part, another format or target;
+ * its pixels changed in place; kept while bound; a scene made again draws
+ * the video by both masks' buffers in the new scene; packed blocks too. A
+ * renderer that does not take the day shaders refuses the bind, and the
+ * video stays drawn by its u_mask alone. */
+static void day_masked_videos()
+{
+    const std::string da = masked_shader(crk::kAtlasFragmentShader, true), db = masked_shader(crk::kBlockFragmentShader, true);
+    const std::string mixed = "float ma_ = 1.0 - mix(texture2D(u_mask, v_uv).r, texture2D(u_mask_day, v_uv).r, day_);";
+    ok("masked_shader, day: both shaders sample u_mask and u_mask_day, mix them by the pixel's luma from 0.60 to 0.90, take up to 35 % "
+       "more off a bright pixel's alpha in a fade, discard where clear",
+       da.find("uniform sampler2D u_mask;\nuniform sampler2D u_mask_day;\n") != std::string::npos &&
+           da.find("vec3 c_ = clamp(rgb, 0.0, 1.0);") != std::string::npos &&
+           da.find("float day_ = smoothstep(0.60, 0.90, dot(c_, vec3(0.299, 0.587, 0.114)));") != std::string::npos &&
+           da.find(mixed) != std::string::npos && da.find("ma_ = ma_ * (1.0 - 0.35 * day_ * (1.0 - ma_));") != std::string::npos &&
+           da.find("float a_ = u_opacity * ma_;") != std::string::npos && da.find("discard;") != std::string::npos &&
+           da.find("gl_FragColor = vec4(c_, a_);\n}") + 30 == da.size() && da.find("u_opacity);") == std::string::npos &&
+           db.find("uniform sampler2D u_mask_day;") != std::string::npos && db.find("vec3 c_ = mix(c0, c1, w);") != std::string::npos &&
+           db.find(mixed) != std::string::npos && db.find("gl_FragColor = vec4(c_, a_);\n}") + 30 == db.size() &&
+           masked_shader("void main() {}", true).empty());
+    ok("masked_shader without day: as before, no second mask",
+       masked_shader(crk::kAtlasFragmentShader) == masked_shader(crk::kAtlasFragmentShader, false) &&
+           masked_shader(crk::kAtlasFragmentShader).find("u_mask_day") == std::string::npos);
+    Rig r;
+    std::string err;
+    const uint32_t id = r.comp->add_video(1, r.panel, params(Klass::Content, R(0, 0, W, H)), VideoParams(), r.now, &err);
+    AssetParams mp;
+    mp.format = TexFormat::R8;
+    mp.w = W / 2;
+    mp.h = H / 2;
+    mp.sampler.sampling = Sampling::Bilinear;
+    const uint32_t mask = r.comp->add_asset(1, r.panel, mp, &err), day = r.comp->add_asset(1, r.panel, mp, &err);
+    AssetParams cp;
+    cp.w = cp.h = 16;
+    const uint32_t colour = r.comp->add_asset(1, r.panel, cp, &err), elsewhere = r.comp->add_asset(1, r.map, mp, &err);
+    ok("u_mask_day before the video has a u_mask: refused",
+       !r.comp->bind(1, id, 0, "u_mask_day", day, &err) && err == "a video's u_mask_day goes with its u_mask: bind that first");
+    r.comp->bind(1, id, 0, "u_mask", mask, &err);
+    ok("refused: a part, an rgba asset, another target's, another sampler",
+       !r.comp->bind(1, id, 1, "u_mask_day", day, &err) && err == "a video layer's samplers are u_mask and u_mask_day" &&
+           !r.comp->bind(1, id, 0, "u_mask_day", colour, &err) && err == "a video's mask is an r8 asset" &&
+           !r.comp->bind(1, id, 0, "u_mask_day", elsewhere, &err) && err == "the asset is on another target" &&
+           !r.comp->bind(1, id, 0, "u_mask_night", day, &err) && err == "a video layer's samplers are u_mask and u_mask_day");
+    ok("an r8 asset on its target bound as the mask of its bright pixels", r.comp->bind(1, id, 0, "u_mask_day", day, &err));
+    /* three masks told apart by their pixels: the left half, the right half, the top half */
+    std::vector<uint8_t> left((size_t)mp.w * mp.h, 0), right = left, top = left;
+    for (uint32_t y = 0; y < mp.h; y++)
+        for (uint32_t x = 0; x < mp.w; x++) {
+            (x < mp.w / 2 ? left : right)[(size_t)y * mp.w + x] = 255;
+            if (y < mp.h / 2)
+                top[(size_t)y * mp.w + x] = 255;
+        }
+    r.comp->asset(1, mask)->update({}, left.data(), left.size(), &err);
+    r.comp->asset(1, day)->update({}, right.data(), right.size(), &err);
+    const std::vector<uint8_t> a = frame(3);
+    static_cast<VideoLayer *>(r.comp->layer(1, id))->offer(a.data(), r.now);
+    r.step(10);
+    r.step(10);
+    FakeGraph *g = r.g("panel");
+    auto buf_of = [](FakeGraph *fg, const std::vector<uint8_t> &px) {
+        for (const auto &kv : fg->shown.buffers)
+            if (kv.second.f == TexFormat::R8 && kv.second.w == W / 2 && kv.second.px == px)
+                return kv.first;
+        return 0;
+    };
+    /* the quad drawn by a day shader, its u_mask the buffer of m's pixels and its u_mask_day the one of d's */
+    auto both = [&buf_of](FakeGraph *fg, const FakeGpu &gpu, int quad, const std::vector<uint8_t> &m, const std::vector<uint8_t> &d) {
+        if (!fg || !quad || !fg->shown.quads.count(quad))
+            return false;
+        const FakeQuad &q = fg->shown.quads.at(quad);
+        auto tm = q.textures.find("u_mask"), td = q.textures.find("u_mask_day");
+        return tm != q.textures.end() && td != q.textures.end() && tm->second && td->second && tm->second == buf_of(fg, m) &&
+               td->second == buf_of(fg, d) && gpu.effects.at(q.effect).find("texture2D(u_mask_day, v_uv)") != std::string::npos;
+    };
+    VideoView v = g ? video_view(g) : VideoView();
+    ok("the picture drawn by the day shader, sampling its mask and the mask of its bright pixels",
+       g && v.atlas && v.atlas->px == rounded(a) && v.atlas_quad && g->shown.quads[v.atlas_quad].visible &&
+           both(g, r.gpu, v.atlas_quad, left, right) && g->shown.quads[v.atlas_quad].uniforms["u_opacity"][0] == 1.0f &&
+           static_cast<VideoLayer *>(r.comp->layer(1, id))->day_masked());
+    const int aq = v.atlas_quad;
+    r.comp->asset(1, day)->update({}, top.data(), top.size(), &err);
+    r.step(10);
+    v = video_view(g);
+    ok("the day mask's pixels changed in place: the same quads, sampling them", v.atlas_quad == aq && both(g, r.gpu, aq, left, top));
+    ok("neither mask can be dropped while the video samples it",
+       !r.comp->remove_asset(1, day, &err) && err == "asset in use" && !r.comp->remove_asset(1, mask, &err) && err == "asset in use");
+    /* a scene made again: both masks are buffers of the new scene */
+    {
+        Rig s;
+        const uint32_t sm = s.comp->add_asset(1, s.panel, mp, &err), sd = s.comp->add_asset(1, s.panel, mp, &err);
+        s.comp->asset(1, sm)->update({}, left.data(), left.size(), &err);
+        s.comp->asset(1, sd)->update({}, top.data(), top.size(), &err);
+        const uint32_t sv = s.comp->add_video(1, s.panel, params(Klass::Content, R(0, 0, W, H)), VideoParams(), s.now, &err);
+        s.comp->bind(1, sv, 0, "u_mask", sm, &err);
+        s.comp->bind(1, sv, 0, "u_mask_day", sd, &err);
+        static_cast<VideoLayer *>(s.comp->layer(1, sv))->offer(a.data(), s.now);
+        s.step(10);
+        s.step(10);
+        auto drawn = [&]() {
+            FakeGraph *sg = s.g("panel");
+            const VideoView sview = sg ? video_view(sg) : VideoView();
+            return sg && sview.atlas_quad && sg->shown.quads[sview.atlas_quad].visible && both(sg, s.gpu, sview.atlas_quad, left, top);
+        };
+        const bool first = drawn();
+        const int made = s.gpu.scenes;
+        s.slots.on_lost(0x01000400, "fetch removed", s.now);
+        s.step(10);
+        hud_borrows_scene(s);
+        const bool down = !s.g("panel");
+        for (int k = 0; k < 30; k++) {
+            static_cast<VideoLayer *>(s.comp->layer(1, sv))->offer(a.data(), s.now);
+            s.run(100);
+        }
+        std::string why;
+        ok("a scene made again: drawn by both masks' buffers of the new scene",
+           first && down && s.gpu.scenes > made && drawn() && s.comp->state(sv, &why) != LayerState::Error);
+    }
+    /* packed blocks */
+    Rig pk;
+    VideoParams pv;
+    pv.always_packed = true;
+    const uint32_t pid = pk.comp->add_video(1, pk.panel, params(Klass::Content, R(0, 0, W, H)), pv, pk.now, &err);
+    const uint32_t pmask = pk.comp->add_asset(1, pk.panel, mp, &err), pday = pk.comp->add_asset(1, pk.panel, mp, &err);
+    pk.comp->asset(1, pmask)->update({}, left.data(), left.size(), &err);
+    pk.comp->asset(1, pday)->update({}, right.data(), right.size(), &err);
+    ok("a packed video takes both masks",
+       pk.comp->bind(1, pid, 0, "u_mask", pmask, &err) && pk.comp->bind(1, pid, 0, "u_mask_day", pday, &err));
+    static_cast<VideoLayer *>(pk.comp->layer(1, pid))->offer(a.data(), pk.now);
+    pk.step(10);
+    pk.step(10);
+    g = pk.g("panel");
+    v = g ? video_view(g) : VideoView();
+    ok("its packed quad drawn by the day blocks' shader, sampling both",
+       g && v.block_quad && g->shown.quads.at(v.block_quad).visible && both(g, pk.gpu, v.block_quad, left, right) &&
+           pk.gpu.effects.at(g->shown.quads.at(v.block_quad).effect).find("rgb565") != std::string::npos);
+    /* a renderer that does not take the day shaders: the bind refused, the video as its u_mask alone draws it */
+    Rig no;
+    no.gpu.reject = "u_mask_day";
+    const uint32_t nid = no.comp->add_video(1, no.panel, params(Klass::Content, R(0, 0, W, H)), VideoParams(), no.now, &err);
+    const uint32_t nmask = no.comp->add_asset(1, no.panel, mp, &err), nday = no.comp->add_asset(1, no.panel, mp, &err);
+    no.comp->asset(1, nmask)->update({}, left.data(), left.size(), &err);
+    no.comp->asset(1, nday)->update({}, right.data(), right.size(), &err);
+    const bool plain = no.comp->bind(1, nid, 0, "u_mask", nmask, &err);
+    const bool refused = !no.comp->bind(1, nid, 0, "u_mask_day", nday, &err) && err == "the renderer did not take the day mask's shaders";
+    static_cast<VideoLayer *>(no.comp->layer(1, nid))->offer(a.data(), no.now);
+    no.step(10);
+    no.step(10);
+    g = no.g("panel");
+    v = g ? video_view(g) : VideoView();
+    const FakeQuad *nq = g && v.atlas_quad ? &g->shown.quads.at(v.atlas_quad) : nullptr;
+    std::string why;
+    ok("a renderer that refuses the day shaders: the bind refused, the video drawn by its u_mask alone, the day asset free to drop",
+       plain && refused && nq && nq->visible && nq->textures.count("u_mask") && nq->textures.at("u_mask") == buf_of(g, left) &&
+           !nq->textures.count("u_mask_day") && no.gpu.effects.at(nq->effect).find("u_mask_day") == std::string::npos &&
+           no.gpu.effects.at(nq->effect).find("texture2D(u_mask, v_uv)") != std::string::npos &&
+           no.comp->state(nid, &why) != LayerState::Error && no.comp->remove_asset(1, nday, &err));
+}
+
 static void warm_scene()
 {
     Rig r;
@@ -4199,6 +4360,7 @@ int main()
     share_hud();
     video_basics();
     masked_videos();
+    day_masked_videos();
     packed_motion();
     always_packed();
     always_packed_again();
