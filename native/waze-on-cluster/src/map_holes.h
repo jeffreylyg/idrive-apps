@@ -36,7 +36,12 @@
  * cluster's top and bottom bar and the gear window (x 1380-1460 from y 656,
  * which the cluster blacks out when a scene covers it) stay clear. Its
  * shader also widens the fade where the map's picture is bright (a day
- * map); this mask is the one over a dark map, at any brightness. center is
+ * map), pixel by pixel: the sides' by up to 35 %, the top's to 1.1 F. So
+ * kombi4 has two masks: the one a dark pixel takes and the one a bright
+ * pixel takes (hole_mask_in's bright), which a renderer that takes a
+ * video's second mask mixes by each pixel's brightness as that shader does
+ * (cluster-render PROTOCOL.md "Masked videos", u_mask_day); one that does
+ * not draws the dark pixels' at any brightness. center is
  * its center_panel mode's outline, as it is while driving: the dials, the
  * outer readouts and the speed readout clear.
  *
@@ -75,8 +80,14 @@ const size_t kMaxHoles = 32;
  * holes. */
 const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::string *why);
 
-/* How much of the pixel at x, y (panel pixels, its centre) is a hole: 0-1. */
-float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y);
+/* How much of the pixel at x, y (panel pixels, its centre) is a hole: 0-1.
+ * bright: for a pixel of the picture as bright as a day map's (kombi4's
+ * wider fade; every other shape's is the same). */
+float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y, bool bright = false);
+
+/* Whether the holes are others for a bright pixel of the picture than for a
+ * dark one (kombi4 among them): a second mask is worth making then. */
+bool holes_bright(const std::vector<Hole> &holes);
 
 /* The mask of holes on a tw x th panel, at half its size (tw/2 x th/2, one
  * byte a pixel, 255 a hole), each byte the cover at its 2x2 pixels' centre. */
@@ -84,9 +95,10 @@ std::vector<uint8_t> hole_mask(const std::vector<Hole> &holes, float feather, ui
 
 /* The mask of holes over the panel's rect at x, y, w x h, mw x mh bytes:
  * each the cover at the centre of the part of the rect it stands for (a
- * picture's mask, stretched over it). hole_mask is the whole panel's. */
+ * picture's mask, stretched over it). hole_mask is the whole panel's.
+ * bright: the mask the picture's bright pixels take (hole_cover's). */
 std::vector<uint8_t> hole_mask_in(const std::vector<Hole> &holes, float feather, float x, float y, float w,
-                                  float h, uint32_t mw, uint32_t mh);
+                                  float h, uint32_t mw, uint32_t mh, bool bright = false);
 
 }  // namespace woc
 

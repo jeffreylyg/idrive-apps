@@ -89,11 +89,15 @@ float clampf(float v, float lo, float hi)
  * the three joined smoothly, each measured in its own fade.
  *
  * Cockpit+'s shader also widens the fade over a bright (day) map, by the
- * brightness of each pixel of the picture: a mask made once for every
- * picture cannot, and keeps the dark map's. */
-float kombi4_cover(float f, float x, float y)
+ * brightness of each pixel of the picture (its dayBoost, 0 to 1): the
+ * sides' to (1 + 0.35 dayBoost) f, the top's to (0.85 + 0.25 dayBoost) f;
+ * and its last sum takes up to 35 % more off a bright pixel's alpha inside
+ * the fade. bright: the cover with the boost whole, before that last sum:
+ * the mask a renderer mixes with the dark pixels' by each pixel's
+ * brightness, doing the last sum itself (cluster-render's u_mask_day). */
+float kombi4_cover(float f, float x, float y, bool bright)
 {
-    const float ax = std::fabs(x - 960);
+    const float ax = std::fabs(x - 960), day = bright ? 1.0f : 0.0f;
     /* well inside (the shader's early out) */
     if (ax < 620 - f * 1.4f && y > 112 + f * 1.2f && y < 598 - f)
         return 0;
@@ -110,9 +114,10 @@ float kombi4_cover(float f, float x, float y)
     const float side = (ax - half) * inv_sec;
     const float tt = clampf(ax / 560, 0, 1.4f), top = (86 + 26 * tt * tt) - y;
     const float tb = clampf(ax / 560, 0, 1), bot = y - (606 - 8 * tb * tb);
-    const float f_top = clampf(f * 0.85f, 24, 92), f_bot = clampf(f * 0.85f, 28, 64);
+    const float f_side = f * (1 + 0.35f * day);
+    const float f_top = clampf(f * (0.85f + 0.25f * day), 24, 92), f_bot = clampf(f * 0.85f, 28, 64);
     /* each distance in its own fade, the largest of the three, smoothly */
-    float nd = -smin(-(side / f), -(top / f_top), 0.45f);
+    float nd = -smin(-(side / f_side), -(top / f_top), 0.45f);
     nd = -smin(-nd, -(bot / f_bot), 0.45f);
     return smoothstep(-1, 0, nd);
 }
@@ -235,12 +240,20 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
     return nullptr;
 }
 
-float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y)
+bool holes_bright(const std::vector<Hole> &holes)
+{
+    for (const Hole &h : holes)
+        if (h.kind == Hole::Kombi4)
+            return true;
+    return false;
+}
+
+float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y, bool bright)
 {
     float cover = 0;
     for (const Hole &h : holes) {
         if (h.kind == Hole::Kombi4 || h.kind == Hole::Center) {
-            cover = std::max(cover, h.kind == Hole::Kombi4 ? kombi4_cover(h.r, x, y) : center_cover(h.r, x, y));
+            cover = std::max(cover, h.kind == Hole::Kombi4 ? kombi4_cover(h.r, x, y, bright) : center_cover(h.r, x, y));
             if (cover >= 1)
                 break;
             continue;
@@ -260,7 +273,7 @@ std::vector<uint8_t> hole_mask(const std::vector<Hole> &holes, float feather, ui
 }
 
 std::vector<uint8_t> hole_mask_in(const std::vector<Hole> &holes, float feather, float x, float y, float w,
-                                  float h, uint32_t mw, uint32_t mh)
+                                  float h, uint32_t mw, uint32_t mh, bool bright)
 {
     std::vector<uint8_t> m((size_t)mw * mh, 0);
     if (holes.empty() || !mw || !mh)
@@ -269,7 +282,7 @@ std::vector<uint8_t> hole_mask_in(const std::vector<Hole> &holes, float feather,
     for (uint32_t j = 0; j < mh; j++)
         for (uint32_t i = 0; i < mw; i++)
             m[(size_t)j * mw + i] =
-                (uint8_t)std::lround(255 * hole_cover(holes, feather, x + (i + 0.5f) * sx, y + (j + 0.5f) * sy));
+                (uint8_t)std::lround(255 * hole_cover(holes, feather, x + (i + 0.5f) * sx, y + (j + 0.5f) * sy, bright));
     return m;
 }
 

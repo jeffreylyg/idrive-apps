@@ -10,7 +10,9 @@
  * 2x2's centre; kombi4, the KOMBI4 bezel outline: the map under the middle
  * and the dial faces in a band, the corners, outer scale, the cluster's top,
  * its bottom bar and gear window clear, each pixel what Cockpit+ 0.9.22's
- * shader makes it, its outline fading inwards over its fade, symmetric;
+ * shader makes it, for a dark pixel of the map and, in the bright pixels'
+ * mask, for one as bright as a day map's, its outline fading inwards over
+ * its fade, symmetric;
  * center, the
  * map centred between the dials: the middle covered by the map, the dials,
  * top, bottom, gear window and the speed readout's pocket left of it clear,
@@ -194,6 +196,51 @@ int main()
         }
     }
     ok("kombi4: Cockpit+ 0.9.22's shader at 51 pixels, with its fades 28, 52, 96 and 160", shader_same);
+    /* The same shader for a pixel as bright as a day map's (its day boost
+     * whole), before its last sum, which the renderer's shader does: the
+     * mask the picture's bright pixels take. */
+    static const struct {
+        int f;
+        float x, y, cover;
+    } kBright[] = {
+        {52, 960, 360, 0.0000f},  {52, 400, 360, 0.0000f},  {52, 960, 120, 0.3601f},   {52, 960, 100, 0.8496f},
+        {52, 960, 86, 1.0000f},   {52, 960, 590, 0.7018f},  {52, 960, 606, 1.0000f},   {52, 300, 200, 0.7843f},
+        {52, 1620, 200, 0.7843f}, {52, 200, 360, 0.2426f},  {52, 170, 360, 0.8384f},   {52, 152, 360, 1.0000f},
+        {52, 760, 150, 0.0000f},  {52, 1300, 560, 0.0020f}, {52, 500, 580, 0.5508f},   {52, 700, 100, 0.9417f},
+        {52, 1590, 590, 0.9590f}, {52, 240, 250, 0.7797f},  {52, 1680, 470, 0.4325f},  {52, 440, 164, 0.1163f},
+        {52, 547, 175, 0.0000f},  {28, 960, 100, 0.5680f},  {28, 300, 200, 0.4153f},   {28, 170, 360, 0.5403f},
+        {28, 700, 100, 0.8176f},  {28, 240, 250, 0.4054f},  {96, 960, 120, 0.6912f},   {96, 200, 360, 0.6935f},
+        {96, 760, 150, 0.2687f},  {96, 1680, 470, 0.7899f}, {96, 547, 175, 0.1274f},   {160, 300, 200, 0.9734f},
+        {160, 200, 360, 0.8753f}, {160, 760, 150, 0.3137f}, {160, 1680, 470, 0.9170f}, {160, 547, 175, 0.3937f},
+    };
+    bool bright_same = true;
+    for (const auto &p : kBright) {
+        const float got = hole_cover(parsed("kombi4:" + std::to_string(p.f)), 0, p.x, p.y, true);
+        if (!near(got, p.cover, 0.002f)) {
+            std::printf("     (kombi4:%d, bright, at %g,%g: %.4f, the shader's %.4f)\n", p.f, p.x, p.y, got, p.cover);
+            bright_same = false;
+        }
+    }
+    ok("kombi4, a bright pixel's: Cockpit+ 0.9.22's shader with its day boost whole at 36 pixels", bright_same);
+    bool wider = true, some = false;
+    for (float gy = 4; gy < 720; gy += 8)
+        for (float gx = 148; gx < 1776; gx += 8) {
+            const float dk = hole_cover(k, 0, gx, gy), br = hole_cover(k, 0, gx, gy, true);
+            wider = wider && br >= dk - 1e-5f;
+            some = some || br > dk + 0.1f;
+        }
+    ok("kombi4: a bright pixel's fade is wider: never more map than a dark pixel's, less at the sides and the top", wider && some &&
+       hole_cover(k, 0, 200, 360, true) > hole_cover(k, 0, 200, 360) + 0.2f &&
+       hole_cover(k, 0, 960, 120, true) > hole_cover(k, 0, 960, 120) + 0.2f &&
+       near(hole_cover(k, 0, 960, 590, true), hole_cover(k, 0, 960, 590), 1e-4f));
+    ok("holes_bright: kombi4 has a bright pixels' mask of its own, the other shapes do not",
+       holes_bright(k) && holes_bright(parsed("rect:0,0,10,10;kombi4:40")) && !holes_bright(parsed("rect:0,0,10,10;ellipse:0,0,50,40")) &&
+           !holes_bright(parsed("center")) && !holes_bright({}));
+    const std::vector<Hole> shapes = parsed("rect:100,100,200,100,20;ring:0,0,400,400,40;center");
+    ok("the other shapes: the same mask for bright pixels",
+       hole_mask_in(shapes, 12, 144, 0, 1632, 720, 816, 360, true) == hole_mask_in(shapes, 12, 144, 0, 1632, 720, 816, 360) &&
+           hole_mask_in(k, 12, 144, 0, 1632, 720, 816, 360, true) != hole_mask_in(k, 12, 144, 0, 1632, 720, 816, 360) &&
+           hole_mask_in(k, 12, 144, 0, 1632, 720, 816, 360, false) == hole_mask_in(k, 12, 144, 0, 1632, 720, 816, 360));
     const float soft = hole_cover(k, 0, 960, 590), tight = hole_cover(parsed("kombi4:28"), 0, 960, 590);
     ok("kombi4: the outline fades inwards, a narrower fade keeping more map near it", soft > 0 && soft < 1 && tight < soft);
     ok("kombi4: symmetric about the centre line",

@@ -1817,6 +1817,26 @@ static void wide_map()
             *masked_shader = any && all;
         return out;
     };
+    /* the bright pixels' mask those quads sample (both the same; empty:
+     * none), and whether each is drawn by the shader that mixes the two */
+    const auto map_day_mask = [](crs::FakeGpu &gpu, bool *day_shader) -> std::vector<uint8_t> {
+        std::vector<uint8_t> out;
+        bool all = true, any = false;
+        if (crs::FakeGraph *pg = gpu.graph("panel"))
+            for (const auto &kv : pg->shown.quads) {
+                if (!kv.second.textures.count("u_image"))
+                    continue;
+                auto m = kv.second.textures.find("u_mask_day");
+                const bool shader = gpu.effects[kv.second.effect].find("texture2D(u_mask_day, v_uv)") != std::string::npos;
+                all = all && m != kv.second.textures.end() && shader;
+                any = true;
+                if (m != kv.second.textures.end())
+                    out = pg->shown.buffers.at(m->second).px;
+            }
+        if (day_shader)
+            *day_shader = any && all;
+        return out;
+    };
     const crs::Layer *pvid = on_panel("video");
     const std::vector<uint8_t> want = hole_mask(kf.holes, 8, 1920, 720);
     bool shader = false;
@@ -1825,6 +1845,9 @@ static void wide_map()
        pvid && !on_panel("effect") && pvid->params.visible && map_mask(k.gpu, &shader) == want && shader &&
            want == hole_mask_in(kf.holes, 8, 0, 0, 1920, 720, 960, 360) && holed.status("decode").state == "showing" &&
            k.drawing("panel", w1, &with) && with);
+    bool day_shader = true;
+    ok("holes: shapes that are the same for a bright pixel get no second mask",
+       !holes_bright(kf.holes) && map_day_mask(k.gpu, &day_shader).empty() && !day_shader);
     holed.set_stream(false, false, Picture::Shown);
     pump(k, holed, 300, nullptr);
     pvid = on_panel("video");
@@ -1869,6 +1892,14 @@ static void wide_map()
            nvp->w == 1632 && nvp->h == 720 && !ne && nv->params.visible && map_mask(n.gpu, &shader) == kquad && shader &&
            kquad.size() == (size_t)816 * 360 && kquad[0] == 255 && kquad[180 * 816 + 408] == 0 &&
            n.drawing("panel", n1, &with) && with);
+    /* kombi4's wider fade over a day map: the bright pixels' mask over the
+     * same quad, bound to the layer's u_mask_day, the quads drawn by the
+     * shader that mixes the two by each pixel's brightness */
+    const std::vector<uint8_t> kday = hole_mask_in(nf.holes, 12, 144, 0, 1632, 720, 816, 360, true);
+    day_shader = false;
+    ok("1632x720 fullscreen: the kombi4 outline's bright pixels' mask on the same quads too, another than the first",
+       holes_bright(nf.holes) && map_day_mask(n.gpu, &day_shader) == kday && day_shader && kday.size() == kquad.size() &&
+           kday != kquad && kday[0] == 255 && kday[180 * 816 + 408] == 0);
 
     /* The windowed map (fullscreen 2) and back: the map in its slot
      * again, under the cluster's own gauges, as 1088x480 frames of the whole

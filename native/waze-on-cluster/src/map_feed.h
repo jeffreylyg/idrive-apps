@@ -101,7 +101,12 @@
  * took its colour away took the gauges' too on the car: they are in the
  * same picture, and came out black.) The asset is kept for the next layer
  * of the same quad. A renderer whose hello has no video_mask gets no holes,
- * with one warning: the map covers the gauges whole. */
+ * with one warning: the map covers the gauges whole. Holes that are others
+ * for a bright pixel of the map than for a dark one (kombi4's wider fade
+ * over a day map) get a second mask, the bright pixels', bound to the
+ * layer's u_mask_day where the renderer's hello has video_mask_day: it
+ * mixes the two by each pixel's brightness. A renderer without it, or one
+ * that refuses that asset or bind, draws the first mask at any brightness. */
 #ifndef WOC_MAP_FEED_H
 #define WOC_MAP_FEED_H
 
@@ -356,6 +361,8 @@ private:
      * (0: none: no holes, or a renderer without video_mask); its pixels
      * written for at. */
     bool wants_mask() const { return cfg_.target == "panel" && !hosted() && !cfg_.holes.empty(); }
+    /* and a second one, for the map's bright pixels */
+    bool wants_day_mask() const { return wants_mask() && client_.takes_video_mask_day() && holes_bright(cfg_.holes); }
     uint32_t make_mask(const crk::QuadRect &q);
     bool write_mask(const MapRect &at);
     /* The map's layer dropped (its mask kept). */
@@ -415,6 +422,8 @@ private:
     uint32_t layer_ = 0;
     cr::LayerOptions lo_;   /* the layer's options as last sent */
     uint32_t mask_asset_ = 0;                      /* the holes' mask (the header's "Holes") */
+    uint32_t mask_day_asset_ = 0;                  /* the one the map's bright pixels take (0: none) */
+    bool day_bound_ = false;                       /* the layer samples it too */
     uint32_t mask_w_ = 0, mask_h_ = 0;             /* its size */
     MapRect mask_at_;                              /* the quad its pixels were written for */
     std::vector<Hole> mask_holes_;                 /* and the holes */

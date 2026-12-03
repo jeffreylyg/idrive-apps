@@ -10,9 +10,17 @@ the look of Cockpit+ 0.9.15):
   fades over 52 pixels at the sides and 44 above and below (it faded over
   up to 115). `kombi4`, the shape `fullscreen_holes` has by default, is
   that version's outline and fade; `kombi4:F` still sets another fade (28
-  to 160; Cockpit+'s "tight" is 36, its "wide" 84). Cockpit+ also widens
-  the fade where the map's picture is bright (a day map): this mask is
-  made once, for a dark map.
+  to 160; Cockpit+'s "tight" is 36, its "wide" 84).
+- Over a day map the edge fades out wider, as Cockpit+'s does: where the
+  map's picture is bright, over up to 70 pixels at the sides and 57 above,
+  and a bright pixel in the fade is up to 35 % more see-through. Cockpit+'s
+  shader works that out for each pixel; here the map has a second mask,
+  for its bright pixels, and the cluster renderer mixes the two by each
+  pixel's brightness. A dark pixel and one as bright as a day map's come
+  out as in Cockpit+; one in between differs by 4 % of full opacity at
+  most. It needs the next cluster-render, which this release requires;
+  with a renderer that refuses the second mask the edge fades at any
+  brightness as over a dark map.
 - In Fullscreen with dials and Windowed map the phone is asked for its map
   alone: Apple Maps no longer draws its own turn card and arrival-time card
   into the picture (CarPlay's patch sends ShowUI
@@ -25,8 +33,8 @@ the look of Cockpit+ 0.9.15):
   start (the next head-unit start), as any change of the patch at an
   update does.
 
-Not tried on a car: what each navigation app draws for the map's URL, and
-the new outline over BMW's gauges.
+Not tried on a car: what each navigation app draws for the map's URL, the
+new outline over BMW's gauges, and the fade over a day map.
 
 ## 0.14.25.2
 

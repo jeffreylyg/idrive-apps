@@ -149,8 +149,9 @@ Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
   (`overlay_renderer.js`, `_mapLayout`). Its layers never ask for a display
   slot, so they cannot bring the whole-cluster panel up, or keep it up, by
   themselves. Another fade is waze-on-cluster's `fullscreen_holes =
-  kombi4:F`. Cockpit+'s fade also widens over a bright (day) map; this
-  one does not.
+  kombi4:F`. The fade widens where the map is bright (a day map), as
+  Cockpit+'s does, with a cluster renderer that takes the map's second
+  mask.
 - **Windowed map** keeps BMW's digital speed and right-side widget, so
   only the two cards are drawn, in the map slot.
 - **No HUD widgets.** Cockpit+'s HUD layers (its own HUD navigation, three

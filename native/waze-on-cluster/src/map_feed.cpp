@@ -54,9 +54,10 @@ MapFeed::MapFeed(const FeedConfig &cfg)
             make_layer();
         } else if ((cfg_.always_packed && unpacked_why_ != kOddSize &&
                     (unpacked_why_ == nullptr) != client_.takes_always_packed()) ||
-                   layer_fresh_ != client_.takes_fresh_ms()) {
-            /* a cluster-render that takes always_packed or fresh_ms now, or
-             * no longer: the layer made again for it, its next write whole */
+                   layer_fresh_ != client_.takes_fresh_ms() || (masked_ && day_bound_ != wants_day_mask())) {
+            /* a cluster-render that takes always_packed, fresh_ms or a
+             * second mask now, or no longer: the layer made again for it,
+             * its next write whole */
             remake_layer();
         }
     };
@@ -87,6 +88,16 @@ MapFeed::MapFeed(const FeedConfig &cfg)
     };
     client_.on_error = [this](const std::string &op, uint32_t ref, const std::string &reason) {
         log_error("render: %s refused: %s", op.c_str(), reason.c_str());
+        /* the bright pixels' mask refused (a renderer that does not take
+         * its shaders): the map stays drawn by its first mask, and the
+         * asset no layer samples goes */
+        if (op == "bind" && ref == layer_ && day_bound_ && reason.find("day") != std::string::npos) {
+            log_warn("render: fullscreen_holes: the map's edge fades as a dark map's at any brightness");
+            day_bound_ = false;
+            if (mask_day_asset_)
+                client_.drop(mask_day_asset_);
+            mask_day_asset_ = 0;
+        }
         if (op == "layer") {
             refused_ = reason;
             /* the hosted layer refused: on the feed's own target (poll) */
@@ -276,8 +287,11 @@ void MapFeed::make_layer()
     const uint32_t mask = make_mask(q);   /* the asset before the layer that samples it */
     layer_ = client_.video(lo_, vo);
     masked_ = mask && layer_;
+    day_bound_ = masked_ && mask_day_asset_;
     if (masked_)
         client_.bind(layer_, "u_mask", mask);
+    if (day_bound_)
+        client_.bind(layer_, "u_mask_day", mask_day_asset_);   /* after its u_mask */
     if (hosted())
         target_size(client_.targets, host_.into, &tw, &th);
     char from[64] = "";
@@ -371,7 +385,7 @@ void MapFeed::drop_layer()
 {
     client_.drop(layer_);
     layer_ = 0;
-    masked_ = false;
+    masked_ = day_bound_ = false;
 }
 
 uint32_t MapFeed::make_mask(const crk::QuadRect &q)
@@ -386,17 +400,22 @@ uint32_t MapFeed::make_mask(const crk::QuadRect &q)
         return 0;
     /* half the quad's size, stretched over it */
     const uint32_t mw = q.w / 2 ? q.w / 2 : 1, mh = q.h / 2 ? q.h / 2 : 1;
+    const bool day = wants_day_mask();
+    if (mask_day_asset_ && (!day || mask_w_ != mw || mask_h_ != mh)) {
+        client_.drop(mask_day_asset_);   /* no layer samples it now */
+        mask_day_asset_ = 0;
+    }
     if (mask_asset_ && (mask_w_ != mw || mask_h_ != mh)) {
         client_.drop(mask_asset_);   /* no layer samples it now */
         mask_asset_ = 0;
     }
+    cr::AssetOptions ao;
+    ao.target = cfg_.target;
+    ao.r8 = true;
+    ao.w = mw;
+    ao.h = mh;
+    ao.bilinear = true;
     if (!mask_asset_) {
-        cr::AssetOptions ao;
-        ao.target = cfg_.target;
-        ao.r8 = true;
-        ao.w = mw;
-        ao.h = mh;
-        ao.bilinear = true;
         if (!(mask_asset_ = client_.asset(ao))) {
             log_error("render: fullscreen_holes: a %ux%u mask was refused: the map covers the gauges whole", mw, mh);
             return 0;
@@ -404,6 +423,14 @@ uint32_t MapFeed::make_mask(const crk::QuadRect &q)
         mask_w_ = mw;
         mask_h_ = mh;
         mask_holes_.clear();   /* written below */
+    }
+    /* the bright pixels' mask, the size of the first: without it the map
+     * fades at any brightness as a dark one does */
+    if (day && !mask_day_asset_) {
+        if ((mask_day_asset_ = client_.asset(ao)))
+            mask_holes_.clear();   /* both written below */
+        else
+            log_warn("render: fullscreen_holes: the map's bright pixels' %ux%u mask was refused: its edge fades as a dark map's", mw, mh);
     }
     const MapRect at{q.x, q.y, q.w, q.h};
     if ((at.x != mask_at_.x || at.y != mask_at_.y || at.w != mask_at_.w || at.h != mask_at_.h ||
@@ -427,8 +454,19 @@ bool MapFeed::write_mask(const MapRect &at)
     size_t n = 0;
     for (uint8_t b : mask)
         n += b >= 128;
-    log_info("render: fullscreen_holes: %zu shapes, %u%% of the map see-through, edges faded over %u px",
-             cfg_.holes.size(), (unsigned)(n * 100 / (mask.empty() ? 1 : mask.size())), cfg_.hole_feather);
+    /* the bright pixels' mask: not taken, the first alone draws the map */
+    if (mask_day_asset_) {
+        const std::vector<uint8_t> bright = hole_mask_in(cfg_.holes, (float)cfg_.hole_feather, (float)at.x, (float)at.y,
+                                                         (float)at.w, (float)at.h, mask_w_, mask_h_, true);
+        if (!client_.pixels(mask_day_asset_, {}, bright.data(), bright.size())) {
+            log_warn("render: fullscreen_holes: the map's bright pixels' mask was not taken: its edge fades as a dark map's");
+            client_.drop(mask_day_asset_);
+            mask_day_asset_ = 0;
+        }
+    }
+    log_info("render: fullscreen_holes: %zu shapes, %u%% of the map see-through, edges faded over %u px%s",
+             cfg_.holes.size(), (unsigned)(n * 100 / (mask.empty() ? 1 : mask.size())), cfg_.hole_feather,
+             mask_day_asset_ ? ", wider where the map is bright" : "");
     return true;
 }
 
