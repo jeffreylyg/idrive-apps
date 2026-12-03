@@ -18,7 +18,10 @@ the look of Cockpit+ 0.9.15):
   for its bright pixels, and the cluster renderer mixes the two by each
   pixel's brightness. A dark pixel and one as bright as a day map's come
   out as in Cockpit+; one in between differs by 4 % of full opacity at
-  most. It needs the next cluster-render, which this release requires;
+  most. (But for one thing: Cockpit+'s shader skips its sums in a box in
+  the middle, which leaves a small step in a day map's edge at the box's
+  two upper corners; the masks have none.) It needs the next
+  cluster-render, which this release requires;
   with a renderer that refuses the second mask the edge fades at any
   brightness as over a dark map.
 - In Fullscreen with dials and Windowed map the phone is asked for its map

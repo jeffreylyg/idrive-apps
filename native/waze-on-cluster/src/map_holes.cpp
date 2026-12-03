@@ -98,9 +98,13 @@ float clampf(float v, float lo, float hi)
 float kombi4_cover(float f, float x, float y, bool bright)
 {
     const float ax = std::fabs(x - 960), day = bright ? 1.0f : 0.0f;
-    /* well inside (the shader's early out) */
-    if (ax < 620 - f * 1.4f && y > 112 + f * 1.2f && y < 598 - f)
-        return 0;
+    /* The shader skips its sums well inside (ax < 620 - 1.4 f, y from 112 +
+     * 1.2 f to 598 - f) and draws the map whole there. That box is sized
+     * for a dark pixel at its default fade, where the sums give the same.
+     * For a bright pixel, and at a fade under about 40, they do not at the
+     * box's upper corners, and the shader's map has a step there (up to 11
+     * % of a bright pixel's opacity at fade 52). A mask made once has no
+     * use for the short cut: the sums everywhere, no step. */
     float half, inv_sec;
     if (y <= 360) {
         const float u = clampf((360 - y) / 237, 0, 1.4f);

@@ -168,7 +168,8 @@ int main()
            near(hole_cover(k, 0, 960, 584), 0.5f, 0.03f));
     /* Cockpit+ 0.9.22's shader (native/fullview-patch.js, mask_mode 1, over a
      * dark map), its sums worked in a script at these pixels: fade, x, y, how
-     * much of the pixel is not the map's (1 less its alpha). */
+     * much of the pixel is not the map's (1 less its alpha). None of them is
+     * where its short-cut box and its sums differ (below). */
     static const struct {
         int f;
         float x, y, cover;
@@ -233,6 +234,18 @@ int main()
        hole_cover(k, 0, 200, 360, true) > hole_cover(k, 0, 200, 360) + 0.2f &&
        hole_cover(k, 0, 960, 120, true) > hole_cover(k, 0, 960, 120) + 0.2f &&
        near(hole_cover(k, 0, 960, 590, true), hole_cover(k, 0, 960, 590), 1e-4f));
+    /* The shader draws the map whole inside a box (ax < 620 - 1.4 F, y from
+     * 112 + 1.2 F to 598 - F) without its sums: at the box's upper corners
+     * that is a step for a bright pixel, and at a small fade for a dark one
+     * too. The masks hold the sums there. */
+    const std::vector<Hole> k36 = parsed("kombi4:36");
+    ok("kombi4: the sums inside the shader's short-cut box too: no step at its corners",
+       near(hole_cover(k, 0, 413.5f, 174.5f, true), 0.0855f, 0.002f) && near(hole_cover(k36, 0, 390.5f, 155.5f), 0.2094f, 0.002f) &&
+           hole_cover(k, 0, 413.5f, 174.5f) == 0 &&
+           /* a pixel either side of the box's edges (y 174.4, x 412.8): the fade's own slope, not the 0.08 the box would drop */
+           std::fabs(hole_cover(k, 0, 413.5f, 175, true) - hole_cover(k, 0, 413.5f, 174, true)) < 0.03f &&
+           std::fabs(hole_cover(k, 0, 412.3f, 174, true) - hole_cover(k, 0, 413.3f, 174, true)) < 0.03f &&
+           hole_cover(k, 0, 413.5f, 175, true) > 0.05f && hole_cover(k, 0, 413.3f, 174, true) > 0.05f);
     ok("holes_bright: kombi4 has a bright pixels' mask of its own, the other shapes do not",
        holes_bright(k) && holes_bright(parsed("rect:0,0,10,10;kombi4:40")) && !holes_bright(parsed("rect:0,0,10,10;ellipse:0,0,50,40")) &&
            !holes_bright(parsed("center")) && !holes_bright({}));
