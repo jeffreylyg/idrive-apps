@@ -5,7 +5,7 @@
     "type": "OnlineApp",
     "name": "jeffreylyg_cockpit",
     "vendor": "jeffreylyg/idrive-apps, from Cockpit+ by Hyperionism",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "defaultLanguage": "en_GB",
     "stringBundleUuid": "64e24bf6-6bc8-5bb4-b250-25635d71989f",
     "resourceBundleUuid": "7f7b39f4-4df9-55fc-8df4-2b1a63528931",

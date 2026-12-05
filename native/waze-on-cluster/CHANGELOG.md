@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.25.4
+
 The fullscreen map's edge fade can be chosen, as in Cockpit+ 0.9.22:
 `fullscreen_fade` (28 to 160 pixels, 52 by default), the fade of the
 `kombi4` outline. Maps on cluster's new Fullscreen fade width sets it

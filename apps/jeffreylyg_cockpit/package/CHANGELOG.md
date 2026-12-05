@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.2
+
 New: the lanes of the turn ahead, on the cluster. Where the route gives
 lane guidance (the phone's maps app through CarPlay or Android Auto, or
 BMW's navigation), a strip under the turn card shows the lanes before the

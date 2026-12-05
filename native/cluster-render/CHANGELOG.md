@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.19.4
+
 The whole-cluster panel gives way to the list the steering wheel's
 thumbwheel brings up (phone, media), as Cockpit+ 0.9.22 sets it:
 `panel_yield_slots = 0x202` is the default now. The panel covers that

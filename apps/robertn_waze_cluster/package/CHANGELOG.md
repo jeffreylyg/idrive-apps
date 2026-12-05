@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.20.3
+
 **Fullscreen fade width**, a new row under Cluster map layout: how
 many pixels the edge of the Fullscreen with dials map fades out over. It
 offers Cockpit+ 0.9.22's widths in one drop-down: 52 px (standard, the
