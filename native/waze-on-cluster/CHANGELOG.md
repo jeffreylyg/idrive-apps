@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+The fullscreen map's edge fade can be chosen, as in Cockpit+ 0.9.22:
+`fullscreen_fade` (28 to 160 pixels, 52 by default), the fade of the
+`kombi4` outline. Maps on cluster's new Fullscreen fade width sets it
+while the map shows: the render takes `{"cmd":"fullscreen","fade":"N"}`,
+writes the map's mask again (its layer and the phone's pictures
+untouched) and says `fullscreen_fade` in its status; patchd saves it
+(`{"cmd":"fullscreen-fade","px":N}`, `fullscreen_fade` in
+`map.state.conf`), for each driver's own settings where there are any. A
+`kombi4:F` in `fullscreen_holes` keeps its own F.
+
+While the steering wheel's list shows (phone, media), the Fullscreen with
+dials map goes back to its map slot, as during a phone call, and returns
+1.5 seconds after the list has gone: the next cluster-render releases the
+whole-cluster panel for that list, as Cockpit+ 0.9.22 has it, and says so
+to its clients. No change here but the words of the log; it needs the next
+cluster-render, which this release requires. Not tried on a car.
+
 ## 0.14.25.3
 
 Fullscreen with dials looks as Cockpit+ 0.9.22's fullscreen does (it had

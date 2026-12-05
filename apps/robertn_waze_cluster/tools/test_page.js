@@ -31,6 +31,11 @@
  * layout whose pick restarts CarPlay saying so, each pick shown once the
  * render's status says the map is in it, saved by patchd, the one shown
  * picked again sending nothing, greyed with '—' for a render without it;
+ * Fullscreen fade width under it, a drop-down of Cockpit+'s widths, 52
+ * px (standard) by default, greyed off Fullscreen with dials, each pick one
+ * command to the render and one save, the width shown the render's, the
+ * one shown picked again sending nothing, greyed with '—' for a render
+ * without the setting;
  * Off from the cluster and from both, Cluster map and HUD map Off, the HUD's
  * rows and the turn box greyed, Off also for a render on neither; the HUD
  * off by default, its size slider and position
@@ -65,7 +70,10 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
-const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, SAFE, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
+const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, SAFE, HUD_SIZE_STEPS, FADE_STEPS } = require('../src/waze_cluster_control.js');
+/* The fade drop-down's rows in English: Cockpit+'s Standard, Compact and Soft named. */
+const FADE_TEXTS = FADE_STEPS.map((px) => (px === 52 ? '52 px (standard)' : px === 36 ? '36 px (compact, wider map)'
+    : px === 84 ? '84 px (soft, wider fade)' : `${px} px`));
 const { LOGS_PATH } = require('../src/logs_control.js');
 
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'mgu-app.json'), 'utf8'));
@@ -290,7 +298,8 @@ async function main() {
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster map layout: Upstream small map', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster map layout: Upstream small map', 'wocFade Fullscreen fade width: 52 px (standard)',
+        'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
@@ -314,11 +323,14 @@ async function main() {
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
     assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep'].map((n) => widgets[n]), Array(4).fill('LT_CheckBox_1Row'),
         'the on/off settings are checkboxes');
-    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocFullscreen, widgets.wocHudSize],
-        ['LT_DropDownMenu_1Row_2Col3070', 'LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
-        'where the map shows: a drop-down of four; the cluster map\'s layout: a drop-down of three; the HUD\'s size: a slider');
+    assert.deepStrictEqual([widgets.wocShowOn, widgets.wocFullscreen, widgets.wocFade, widgets.wocHudSize],
+        ['LT_DropDownMenu_1Row_2Col3070', 'LT_DropDownMenu_1Row_2Col3070', 'LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
+        'where the map shows: a drop-down of four; the cluster map\'s layout: a drop-down of three; the fullscreen map\'s fade width: ' +
+        'a drop-down of fourteen; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
     assert.deepStrictEqual(components['31'].rows.map((r) => r.ItemText.value), ['Upstream small map', 'Fullscreen with dials', 'Windowed map']);
+    assert.deepStrictEqual(components['40'].rows.map((r) => r.ItemText.value), FADE_TEXTS, 'the fade widths, Cockpit+\'s three named');
+    assert.strictEqual(FADE_STEPS[components['40'].cells.SelectedItem.value], 52, 'shipped on the standard width');
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -458,7 +470,7 @@ async function main() {
         const hudRows = () => ['wocHudKeep', 'wocHudSize', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocHudDown'].map((n) => byName[n].enabled);
         const own = byName.wocProfile;
         const sync = OnlineApp.instance._profiles;
-        const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'fullscreen'].includes(m.cmd));
+        const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'fullscreen', 'fullscreen-fade'].includes(m.cmd));
 
         const profileLine = byName.wocProfileStatus;
         /* no driver with own settings: the shared settings are the only
@@ -589,6 +601,56 @@ async function main() {
         await until('in its slot again', () => render.fullscreen === 0 && full.shown() === 'Cluster map layout: Upstream small map' &&
             patch.map.fullscreen === 0);
         assert.deepStrictEqual(layouts(), fromUpstream, 'the notes follow the layout shown');
+        /* how wide the fullscreen map's edge fades: offered in Fullscreen
+         * with dials alone; a pick goes to the render and is saved, and
+         * shows once the render's status has it */
+        const fade = byName.wocFade;
+        const widths = () => FADE_STEPS.map((px, row) => fade.cells[`${row}:ItemText`]);
+        assert.deepStrictEqual([fade.enabled, fade.shown(), widths()], [false, 'Fullscreen fade width: 52 px (standard)', FADE_TEXTS],
+            'in the map slot: greyed, the standard width shown');
+        render.received.length = 0;
+        await sleep(450);
+        fade.pick(7);
+        await sleep(100);
+        assert.deepStrictEqual(render.received, [], 'a greyed width picked: nothing sent');
+        await until('the width shown again', () => fade.shown() === 'Fullscreen fade width: 52 px (standard)');
+        await sleep(450);
+        full.pick(1);
+        await until('under the dial faces: offered', () => render.fullscreen === 1 && fade.enabled === true);
+        render.received.length = 0;
+        patch.received.length = 0;
+        await sleep(450);
+        fade.pick(7);
+        await until('84 px', () => render.fade === 84 && fade.shown() === 'Fullscreen fade width: 84 px (soft, wider fade)');
+        assert.deepStrictEqual(render.received, [{ cmd: 'fullscreen', fade: '84' }], 'one command to the render');
+        await until('saved', () => patch.map.fullscreen_fade === 84);
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'fullscreen-fade').map((m) => m.px), [84], 'one save');
+        await sleep(450);
+        fade.pick(1);
+        await until('36 px', () => render.fade === 36 && fade.shown() === 'Fullscreen fade width: 36 px (compact, wider map)' &&
+            patch.map.fullscreen_fade === 36);
+        await sleep(450);
+        render.received.length = 0;
+        fade.pick(1);
+        await sleep(100);
+        assert.deepStrictEqual(render.received, [], 'the width shown picked again: nothing sent');
+        render.fade = 50;   /* a width off the list (set by hand): the nearest one shown */
+        render.announce(render.state, render.reason);
+        await until('50 px: 52 px shown', () => fade.shown() === 'Fullscreen fade width: 52 px (standard)');
+        render.fade = null;   /* a render without the setting, or a mask that does not take it */
+        render.announce(render.state, render.reason);
+        await until('a render without it: greyed, \u2014 in place of the first width',
+            () => fade.enabled === false && fade.shown() === 'Fullscreen fade width: \u2014');
+        assert.deepStrictEqual(widths(), ['\u2014'].concat(FADE_TEXTS.slice(1)));
+        render.fade = 52;
+        render.announce(render.state, render.reason);
+        await until('offered again', () => fade.enabled === true && fade.shown() === 'Fullscreen fade width: 52 px (standard)');
+        await sleep(450);
+        fade.pick(3);
+        await sleep(450);
+        full.pick(0);
+        await until('in its slot again: the fade greyed', () => render.fullscreen === 0 && fade.enabled === false &&
+            full.shown() === 'Cluster map layout: Upstream small map' && patch.map.fullscreen === 0);
         render.fullscreen = null;   /* a render without the setting */
         render.announce(render.state, render.reason);
         await until('a render without it: greyed, \u2014 in place of Upstream small map',
@@ -834,7 +896,7 @@ async function main() {
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoomOut', 'wocAaZoomIn', 'wocAaCard', 'wocGuide', 'wocShowOn', 'wocProfile', 'wocHudSize',
-            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocFullscreen']
+            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocFullscreen', 'wocFade']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
         ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']

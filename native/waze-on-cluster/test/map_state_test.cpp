@@ -37,6 +37,7 @@ static cld::Config conf()
     c.define("hud_offset_y", "0");
     c.define("hud_keep_shown", "0");
     c.define("fullscreen", "0");
+    c.define("fullscreen_fade", "52");
     return c;
 }
 
@@ -54,34 +55,43 @@ int main()
     unlink(path.c_str());
     cld::Config c = conf();
     load_map_state(&c, path);
-    ok("no state file: the configuration's", settings(c) == "1 0 60 0 0 0 0");
+    ok("no state file: the configuration's", settings(c) == "1 0 60 0 0 0 0 52");
     std::ofstream(path) << "hud = 1\ncluster = 0\nhud_width_pct = 85\nhud_offset_x = -40\nhud_offset_y = 800\n"
-                           "hud_keep_shown = 1\nfullscreen = 1\n";
+                           "hud_keep_shown = 1\nfullscreen = 1\nfullscreen_fade = 84\n";
     c = conf();
     load_map_state(&c, path);
-    ok("the state file's, over the configuration's", settings(c) == "0 1 85 -40 800 1 1");
+    ok("the state file's, over the configuration's", settings(c) == "0 1 85 -40 800 1 1 84");
     std::ofstream(path) << "cluster = 2\nhud = 1\nhud_width_pct = 10\n\nhud_offset_x = 900\nhud_offset_y = -20\n"
-                           "hud_fps = 30\ntarget = panel\ngarbage\nhud = yes\nhud_keep_shown = 2\nfullscreen = 3\n";
+                           "hud_fps = 30\ntarget = panel\ngarbage\nhud = yes\nhud_keep_shown = 2\nfullscreen = 3\n"
+                           "fullscreen_fade = 27\nfullscreen_fade = 161\n";
     c = conf();
     c.define("hud_fps", "10");
     c.define("target", "map");
     load_map_state(&c, path);
     ok("out of range, another key or a line that does not read: left out, the rest taken",
-       settings(c) == "1 1 60 0 -20 0 0" && c.str("hud_fps") == "10" && c.str("target") == "map");
+       settings(c) == "1 1 60 0 -20 0 0 52" && c.str("hud_fps") == "10" && c.str("target") == "map");
     std::ofstream(path) << "hud_width_pct = 0\nhud_offset_x = 1x\nhud_offset_y = \ncluster =1\n";
     c = conf();
     load_map_state(&c, path);
-    ok("Standard (0) taken; a number with more after it, or none, left out", settings(c) == "1 0 0 0 0 0 0");
+    ok("Standard (0) taken; a number with more after it, or none, left out", settings(c) == "1 0 0 0 0 0 0 52");
     std::ofstream(path) << "fullscreen = 2\n";
     c = conf();
     load_map_state(&c, path);
-    ok("fullscreen 2 (the windowed map) taken", settings(c) == "1 0 60 0 0 0 2");
+    ok("fullscreen 2 (the windowed map) taken", settings(c) == "1 0 60 0 0 0 2 52");
+    std::ofstream(path) << "fullscreen_fade = 28\n";
+    c = conf();
+    load_map_state(&c, path);
+    const bool least = settings(c) == "1 0 60 0 0 0 0 28";
+    std::ofstream(path) << "fullscreen_fade = 160\n";
+    c = conf();
+    load_map_state(&c, path);
+    ok("the fullscreen map's edge fade, 28 to 160, taken", least && settings(c) == "1 0 60 0 0 0 0 160");
     std::ofstream(path) << "hud = 1\n";
     chmod(path.c_str(), 0);
     if (access(path.c_str(), R_OK) != 0) {   /* root reads it anyway */
         c = conf();
         load_map_state(&c, path);
-        ok("a state file that cannot be read: the configuration's", settings(c) == "1 0 60 0 0 0 0");
+        ok("a state file that cannot be read: the configuration's", settings(c) == "1 0 60 0 0 0 0 52");
     }
     unlink(path.c_str());
     std::ifstream shipped("waze-on-cluster.conf");

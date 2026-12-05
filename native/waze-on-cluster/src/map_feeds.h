@@ -51,11 +51,18 @@
  * While on the panel, a theme hosting the `map` target is ignored (host
  * events name the target), and BMW's turn box does not follow the panel
  * (cluster-render holds the map slot only).
+ * The fade of the fullscreen map's kombi4 outline is the setting
+ * fullscreen_fade (map_holes.h; set_fullscreen_fade): changed while the
+ * map is on the panel, its mask is written again and nothing else moves.
+ * The status's fullscreen_fade is that setting while a shape of
+ * fullscreen_holes takes it, 0 otherwise (none, or each kombi4:F).
  *
- * Giving way: while the renderer says a client asks `panel` to give way
- * (cluster-render PROTOCOL.md "Giving way on request": the Cockpit widgets
- * app during a phone call, whose card the KOMBI shows in its right-side
- * widget, off the screen while the panel shows), a fullscreen 1 map leaves
+ * Giving way: while the renderer says `panel` gives way (cluster-render
+ * PROTOCOL.md "Giving way on request": a client asks it to, as the Cockpit
+ * widgets app does during a phone call, whose card the KOMBI shows in its
+ * right-side widget, off the screen while the panel shows; or the panel
+ * gives way to a stock pop-up by itself, the list the steering wheel's
+ * thumbwheel brings up, panel_yield_slots), a fullscreen 1 map leaves
  * the panel for its map slot, as with 0: a wide picture's wide_crop, by
  * default the part of it that was in the slot's place on the panel, at its
  * own size, so the map there keeps its size and place (Cockpit+ shows the
@@ -98,6 +105,12 @@ public:
      * "Fullscreen"); kept for a cluster feed made later. Another value is
      * ignored. */
     void set_fullscreen(unsigned mode);
+    /* The fade of the fullscreen map's kombi4 outline (the setting
+     * fullscreen_fade, kFadeMin-kFadeMax pixels), at once: a map on the
+     * panel has its mask written again, its layer untouched; kept for a
+     * cluster feed made later. Another value is ignored. A kombi4:F shape
+     * keeps its F. */
+    void set_fullscreen_fade(unsigned px);
     /* A feed takes frames: the cluster's, or the HUD's with its layer made
      * and not disabled. */
     bool wants_frames() const;

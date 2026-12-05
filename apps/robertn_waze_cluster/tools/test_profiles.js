@@ -48,9 +48,10 @@ function until(what, check, ms) {
         poll();
     });
 }
-/* keep left out: a patchd before hud_keep_shown; full left out: one before fullscreen */
-const settings = (cluster, hud, pct, x, y, keep, full) => Object.assign({ cluster, hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y },
-    keep === undefined ? {} : { hud_keep_shown: keep }, full === undefined ? {} : { fullscreen: full });
+/* keep left out: a patchd before hud_keep_shown; full left out: one before fullscreen; fade left out: one before fullscreen_fade */
+const settings = (cluster, hud, pct, x, y, keep, full, fade) => Object.assign({ cluster, hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y },
+    keep === undefined ? {} : { hud_keep_shown: keep }, full === undefined ? {} : { fullscreen: full },
+    fade === undefined ? {} : { fullscreen_fade: fade });
 
 let passed = 0;
 async function check(name, fn) {
@@ -451,6 +452,34 @@ async function main() {
         assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 2))[0], { cmd: 'fullscreen', on: '2' }, 'the centred layout');
         assert(!renderCommands(settings(1, 0, 0, 0, 0, 0)).some((m) => m.cmd === 'fullscreen'), 'no key, no command');
     });
+    await check('the fullscreen map\'s fade saved: the render told it in the layout\'s command; a patchd before it, or a width out of range: not told it',
+        async () => {
+            assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 1, 84))[0], { cmd: 'fullscreen', on: '1', fade: '84' });
+            assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 0, 52)).map((m) => m.cmd), ['fullscreen', 'cluster', 'hud', 'hud'],
+                'no command of its own');
+            assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 1, 27))[0], { cmd: 'fullscreen', on: '1' });
+            assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 1, 161))[0], { cmd: 'fullscreen', on: '1' });
+            assert(!renderCommands(settings(1, 0, 0, 0, 0, 0, undefined, 84)).some((m) => m.cmd === 'fullscreen'), 'a patchd before fullscreen: neither');
+        });
+    await check('a profile whose stored fade is another: the render moved to it; one the render shows already: nothing sent', async () => {
+        const st = (fade) => Object.assign({}, patch.map, { cluster: 1, hud: render.hud, fullscreen: render.fullscreen, fullscreen_fade: fade });
+        render.received.length = 0;
+        await c.showStored(st(render.fade), true);
+        assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'fullscreen'), [], 'the render shows it: nothing sent');
+        const was = render.fade;
+        c.showStored(st(96), true);
+        await until('the render on the stored fade', () => render.fade === 96);
+        assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'fullscreen')[0], { cmd: 'fullscreen', on: String(render.fullscreen), fade: '96' });
+        render.fade = null;   /* a render without the setting: nothing to compare */
+        render.announce(render.state, render.reason);
+        await until('a render without it', () => c.fade() === null);
+        render.received.length = 0;
+        await c.showStored(st(120), true);
+        assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'fullscreen'), [], 'a render without the setting: not moved for it');
+        render.fade = was;
+        render.announce(render.state, render.reason);
+        await until('the render with it again', () => c.fade() === was);
+    });
     sync2.stop();
     c.close();
 
@@ -463,7 +492,7 @@ async function main() {
     const sync5 = new ProfileSync({ control: page, readProfile: () => (readFails ? Promise.reject(new Error('timeout')) : Promise.resolve(who)),
         patchPath: PSOCK, renderPath: RSOCK, pollMs: 600000, replyMs: 200, log: quiet() });
     page.setWriteTarget(() => sync5.writeTarget(), (w) => sync5.confirmWrite(w), () => sync5.loading());
-    const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'fullscreen'].includes(m.cmd));
+    const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'fullscreen', 'fullscreen-fade'].includes(m.cmd));
     /* G with its own settings (both), the shared ones both; G in effect */
     const setUp = async () => {
         sync5.stop();

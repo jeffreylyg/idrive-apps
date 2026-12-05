@@ -14,7 +14,10 @@
  * picture scaled to it, BMW's right-side widget kept; a layout whose pick
  * restarts CarPlay says so; greyed while the map is off the cluster or the
  * render is an older one, and showing the layout the render says the map
- * is in), the Own
+ * is in), Fullscreen fade width (a drop-down of the pixels the edge of
+ * the Fullscreen with dials map fades over, Cockpit+'s widths, its
+ * standard, compact and soft ones named; greyed in the other layouts, and
+ * showing the width the render says), the Own
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
@@ -75,7 +78,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLSCREEN_MODES, layoutRestartsCarPlay } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLSCREEN_MODES, FADE_STEPS, layoutRestartsCarPlay } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 
@@ -112,6 +115,7 @@ const HUD_NAME = 'wocHud';
 const HUD_KEEP_NAME = 'wocHudKeep';
 const SHOW_ON_NAME = 'wocShowOn';
 const FULLSCREEN_NAME = 'wocFullscreen';
+const FADE_NAME = 'wocFade';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
 const HUD_SIZE_NAME = 'wocHudSize';
@@ -237,7 +241,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
-            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, FULLSCREEN_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
+            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, FULLSCREEN_NAME, FADE_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -288,6 +292,12 @@ class WazeClusterApp extends OnlineApp {
         this._components[FULLSCREEN_NAME].on('action', (ev) => this._press(FULLSCREEN_NAME, () => {
             delete this._written[`cell:${FULLSCREEN_NAME}:SelectedItem`];
             this._control.setFullscreen(FULLSCREEN_MODES[ev && ev.row]);
+            this._render();
+        }));
+        /* as for the layout: the render's answer decides the width shown */
+        this._components[FADE_NAME].on('action', (ev) => this._press(FADE_NAME, () => {
+            delete this._written[`cell:${FADE_NAME}:SelectedItem`];
+            this._control.setFade(FADE_STEPS[ev && ev.row]);
             this._render();
         }));
         /* the SDK writes the slider's new step after telling it: the step it
@@ -626,6 +636,18 @@ class WazeClusterApp extends OnlineApp {
         });
         this._writeCell(FULLSCREEN_NAME, 'SelectedItem', layout === null ? 0 : layout, 'UInt');
         this._setEnabled(FULLSCREEN_NAME, c.canChooseFullscreen());
+        /* how wide the fullscreen map's edge fades: the width the render
+         * says, '—' in place of the first until it has; Cockpit+'s
+         * Standard, Compact and Soft are named */
+        const fadeStep = c.fadeStep();
+        this._writeCell(FADE_NAME, 'HeaderText', t('Fullscreen fade width'), 'Text');
+        FADE_STEPS.forEach((px, row) => {
+            const text = px === 52 ? t('{0} px (standard)', px) : px === 36 ? t('{0} px (compact, wider map)', px)
+                : px === 84 ? t('{0} px (soft, wider fade)', px) : t('{0} px', px);
+            this._writeCell(FADE_NAME, 'ItemText', fadeStep === null && row === 0 ? '—' : text, 'Text', row);
+        });
+        this._writeCell(FADE_NAME, 'SelectedItem', fadeStep === null ? 0 : fadeStep, 'UInt');
+        this._setEnabled(FADE_NAME, c.canChooseFade());
         const profiles = this._profiles;
         this._write(PROFILE_NAME, t('Own settings for this driver'));
         this._setSelected(PROFILE_NAME, profiles.ownShown());

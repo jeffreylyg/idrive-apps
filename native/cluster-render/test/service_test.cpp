@@ -50,7 +50,8 @@
  * client's video and releasing it (others_fps). Render state and samplers
  * (render_state_and_samplers). Canvases (canvases_over_socket). Eased curves
  * and part hierarchies (motion_over_socket). A target asked to give way,
- * every client told (give_way_over_socket). */
+ * every client told (give_way_over_socket); the panel giving way to the
+ * steering wheel's list tells them too (panel_list_gives_way). */
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -1869,6 +1870,99 @@ static void others_fps()
     k.reset();
     r.pump(100);
     ok("others_fps: its client gone: released", w.fps_cap == 0 && caps.back() == "0 " && video_clock(r) == 30);
+}
+
+/* The whole-cluster panel and the list the steering wheel's thumbwheel
+ * brings up in slot 0x202 (panel_yield_slots as cluster-render.conf ships
+ * it): while the list shows, the panel is released at once and every
+ * client is told the panel gives way, as when a client asks, no app named,
+ * and the status says so; a client that takes its layer to another target
+ * for it (a map back to its slot) stays told while the list shows, though
+ * no layer wants the panel; one that connects meanwhile knows from its
+ * hello; the list gone, every client is told it is over yield_ms later, and
+ * the panel comes back for a layer that wants it. A client's own ask
+ * during the list is the one named, and the list's holds when it stops. */
+static void panel_list_gives_way()
+{
+    Rig r;
+    r.sc.targets[1].yield_slots = {0x202};
+    r.sc.targets[1].yield_ms = 1500;
+    r.start();
+    cr::Client w("waze", r.path);
+    cr::Client k("cockpit", r.path);
+    Events ew, ek;
+    ew.wire(w);
+    ek.wire(k);
+    std::vector<std::string> told_w, told_k;
+    w.on_give_way = [&](const std::string &t, bool on, const std::string &app) {
+        told_w.push_back(t + (on ? " on " : " off ") + app);
+    };
+    k.on_give_way = [&](const std::string &t, bool on, const std::string &app) {
+        told_k.push_back(t + (on ? " on " : " off ") + app);
+    };
+    r.clients = {&w, &k};
+    r.pump(50);
+    cr::LayerOptions pl;
+    pl.target = "panel";
+    pl.w = pl.h = 64;
+    cr::ImageOptions io;
+    io.w = io.h = 64;
+    std::vector<uint8_t> px(64 * 64 * 4, 200);
+    uint32_t img = w.image(pl, io);
+    w.pixels(img, {}, px.data(), px.size());
+    for (int i = 0; i < 400 && ew.layer[img] != "shown"; i++)
+        r.pump(10);
+    ok("list: the panel shown, no target giving way", ew.target["panel"] == "shown" && told_w.empty() && !w.gives_way("panel"));
+
+    r.port.stock_map(0x202, 0x01000351);   /* the steering wheel's list */
+    r.pump(100);
+    ok("list: the panel is released at once, and every client told it gives way, no app named",
+       ew.target["panel"] == "waiting" && !r.port.row(0x203, 0x01000400) &&
+           told_w == std::vector<std::string>{"panel on "} && told_k == std::vector<std::string>{"panel on "} &&
+           w.gives_way("panel") && k.gives_way("panel"));
+    ok("list: the status says the panel gives way to a pop-up",
+       r.svc->server().status_text(r.now).find("give_way: target panel gives way to a stock pop-up\n") != std::string::npos);
+
+    w.drop(img);                           /* the map goes back to its own slot for it */
+    cr::LayerOptions ml;
+    ml.target = "map";
+    ml.w = ml.h = 64;
+    const uint32_t in_slot = w.image(ml, io);
+    w.pixels(in_slot, {}, px.data(), px.size());
+    r.pump(4000);
+    ok("list: no layer wants the panel: idle, and the clients stay told while the list shows",
+       ew.target["panel"] == "idle" && w.gives_way("panel") && k.gives_way("panel") && told_w.size() == 1 &&
+           told_k.size() == 1);
+
+    cr::Client late("late", r.path);
+    bool at_ready = false;
+    late.on_ready = [&] { at_ready = late.gives_way("panel"); };
+    r.clients.push_back(&late);
+    r.pump(50);
+    ok("list: a client that connects meanwhile knows of it from the hello, at its ready", at_ready);
+
+    k.give_way("panel", true);             /* a phone call during the list */
+    r.pump(50);
+    ok("list: a client's own ask meanwhile is the one named", told_w.back() == "panel on cockpit");
+    k.give_way("panel", false);
+    r.pump(50);
+    ok("list: that ask taken back: the list's holds, no app named", told_w.back() == "panel on " && w.gives_way("panel"));
+
+    r.port.stock_unmap(0x202, 0x01000351); /* the list closes */
+    r.pump(1000);
+    ok("list: gone: still giving way within yield_ms", w.gives_way("panel") && told_w.back() == "panel on ");
+    r.pump(1000);
+    ok("list: every client told it is over, the status without it",
+       told_w.back() == "panel off " && told_k.back() == "panel off " && !w.gives_way("panel") && !late.gives_way("panel") &&
+           r.svc->server().status_text(r.now).find("give_way:") == std::string::npos);
+
+    w.drop(in_slot);                       /* the map back on the panel */
+    img = w.image(pl, io);
+    w.pixels(img, {}, px.data(), px.size());
+    for (int i = 0; i < 600 && ew.target["panel"] != "shown"; i++)
+        r.pump(10);
+    ok("list: the panel comes back for a layer that wants it", ew.target["panel"] == "shown" && ew.layer[img] == "shown");
+    r.clients = {&w, &k};
 }
 
 /* Giving way on request, with the C++ client (PROTOCOL.md "Giving way on
@@ -4821,6 +4915,7 @@ int main()
     others_fps();
     video_mask_over_socket();
     give_way_over_socket();
+    panel_list_gives_way();
     render_state_and_samplers();
     canvases_over_socket();
     canvases_to_an_older_service();

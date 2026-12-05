@@ -1196,6 +1196,16 @@ them, and comes again with another's name when that one stops). An unknown
 target is refused (`unknown target T`), as is an `on` that is neither 0
 nor 1.
 
+A target that gives way to a stock pop-up by itself (`<target>_yield_slots`:
+the HUD to its lists, the panel to the list the steering wheel's thumbwheel
+brings up) counts as asked to give way for as long: from the moment the
+service releases it until the pop-up has gone and the target's `yield_ms`
+after. The clients are told in the same way (the event, and the hello's
+`giving_way`), with an empty `app` while no client asks too. It holds also
+once no layer wants the target, so a client that takes its layer elsewhere
+for it (a map back to its own slot) does not end what it was told. A layer
+with `yield` 0 keeps its target shown over pop-ups, and nothing is told.
+
 ## Service to client
 
 Every JSON message has `ev`.
@@ -1207,7 +1217,7 @@ Every JSON message has `ev`.
 | `target` | `target`, `state`, `holder`, `reason`, `retry_in_ms`, `rendering`, `guide_disabled`, `disabled` | a target's state changed |
 | `budget` | `cap_kb_per_s`, `max_kb_per_s`, `floor_kb_per_s`, `reason` | the upload cap changed |
 | `fps_cap` | `fps` (0: not held any more), `app` (the client whose layer holds it; empty with 0) | another client's `others_fps` holds this client's video layers to `fps` updates a second, at another rate, or no longer ([above](#bandwidth-for-a-layer)) |
-| `give_way` | `target`, `on` (1: a client asks `target` to give way; 0: none does any more), `app` (a client that asks; empty with 0) | to every client, the asking one too, when a target starts or stops being asked to give way, or the client named stops while another still asks ([above](#giving-way-on-request)); what holds at a client's hello is in the hello's `giving_way` |
+| `give_way` | `target`, `on` (1: a client asks `target` to give way, or it gives way to a stock pop-up; 0: neither any more), `app` (a client that asks; empty with 0, and while only a pop-up does) | to every client, the asking one too, when a target starts or stops being asked to give way, or the client named stops while another still asks ([above](#giving-way-on-request)); what holds at a client's hello is in the hello's `giving_way` |
 | `shm` | `ref`, `ok` (1: the layer's frames may go through its shared buffer), `reason` (why not, with 0) | the answer to `shm` |
 | `error` | `op`, `ref`, `reason`; `line` for an edit line; `target` for a `host`, and `into` for one with `into` | a message was refused, or an edit line changed nothing |
 | `status` | `text` | after a status request; among its lines, one for each slot the KOMBI's latest reports name: `slot 0x203 status 2: 0x1000400 class 0 map 1, ...` (each row's content, class and map status) |

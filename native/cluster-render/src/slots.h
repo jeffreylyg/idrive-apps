@@ -529,6 +529,13 @@ public:
      * off the screen is back at once. A target a layer still wants is left
      * as it is: the clients take their layers off, not the service. */
     void leave_at_once(int target, bool on);
+    /* The target gives way to a stock pop-up now (popup_blocks): one shows
+     * in one of its yield slots, or went less than its yield_ms ago. It
+     * begins while a layer wants the target and lasts until the pop-up has
+     * gone, also once no layer wants the target: the Server tells the
+     * clients for as long (PROTOCOL.md "Giving way on request"), and one
+     * that takes its layer elsewhere for it must not end what it was told. */
+    bool gives_way_to_popup(int target) const { return t_[target].popup_ms >= 0; }
     /* After the compositor's wants: each hold is wanted, contending, exactly
      * while the target it follows is shown and its wanting layers let it
      * hold (none has guide_hold false), one of take_over_contents is mapped

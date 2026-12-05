@@ -110,8 +110,23 @@ The app is in the head unit's display language.
   its right-side widget, where the call's card is. The layout chosen here
   stays as it is. Without that app the map stays over the whole cluster
   during a call.
+  The list the steering wheel's thumbwheel brings up (phone, media) gets
+  the cluster back the same way, with or without that app, as Cockpit+ has
+  it: the map and the widgets cover that list, so cluster-render lets go of
+  the whole cluster while it shows, the map moves to the central map area,
+  and both return 1.5 seconds after the list has gone. Not tried on a car.
+- **Fullscreen fade width:** how many pixels the edge of the
+  Fullscreen with dials map fades out over, Cockpit+'s widths: **52 px
+  (standard)**, the default; **36 px (compact, wider map)**; **84 px
+  (soft, wider fade)**; and its custom steps from 28 to 160 px. A narrower
+  fade shows more map near the gauges' outline, a wider one blends it in
+  more softly. The change is immediate: only the map's mask is redrawn.
+  Over a day map the edge fades out wider than over a night map at every
+  width, as in Cockpit+. The row is greyed in the other two layouts, and
+  while the installed tool is an older one.
 - **Own settings for this driver:** ticked, the current driver profile
-  keeps its own Show on, Cluster map layout, HUD size and HUD position.
+  keeps its own Show on, Cluster map layout, Fullscreen fade width,
+  HUD size and HUD position.
   Show on and the HUD settings are greyed for a moment while the page loads
   the current driver's settings. Once any driver has own settings, they are
   also greyed for a moment after a driver change and while this checkbox's

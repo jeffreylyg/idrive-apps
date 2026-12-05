@@ -80,7 +80,9 @@
  * yield_ms after it goes, a call's pop-up in 0x321 left alone; to one in
  * 0x321 when hud_yield_slots names it; never to route guidance (BMW's, in its own
  * slot or a yield slot, and the turn box); to nothing while a layer has
- * yield false, and asked for again at once when one sets it while waiting.
+ * yield false, and asked for again at once when one sets it while waiting;
+ * the panel to the steering wheel's list in 0x202 as shipped, said to give
+ * way until the list has gone, also once no layer wants it.
  * Kept through a lock, with a port that keeps fetched scenes: a shown or
  * parked target (map, panel, HUD, guide hold) lost to a lock, or refused
  * or unmapped with no map status in a locked slot, is kept: nothing
@@ -4694,6 +4696,67 @@ int main()
         ok("popup: still waiting within yield_ms after it closed", joined().find("request hud") == std::string::npos);
         run(1500);
         ok("popup: asked for again once yield_ms has passed", joined().find("request hud") != std::string::npos);
+    }
+    {
+        /* The whole-cluster panel as shipped (panel_yield_slots = 0x202): it gives way to the list the
+         * steering wheel's thumbwheel brings up there, and is said to give way (gives_way_to_popup) until
+         * the list has gone, also once no layer wants it: the clients, told of it, take their layers away */
+        TargetSpec panel7;
+        FakePort port7;
+        FakeScenes scenes7;
+        SlotManager m7{&port7, &scenes7};
+        panel7.name = "panel"; panel7.slot = kPanelSlot; panel7.scene_id = kPanelScene; panel7.width = 1920; panel7.height = 720;
+        panel7.linger_ms = 3000;
+        panel7.yield_slots = {0x202};
+        panel7.yield_ms = 1500;
+        m7.add(panel7);
+        int64_t now = 100000;
+        const auto run = [&](int64_t ms) { for (int64_t x = 0; x < ms; x += 10) { now += 10; m7.tick(now); } };
+        const auto row = [&](uint64_t slot, uint32_t status, uint64_t content, uint32_t map) {
+            SlotInfo si; si.slot = slot; si.status = status; si.content = content; si.map_status = map;
+            m7.on_slots({si}, now);
+        };
+        calls.clear();
+        m7.want(0, true, true);
+        run(1200);
+        m7.on_shown(kPanelScene, now);
+        run(20);
+        ok("list: the panel asked for and shown, not giving way",
+           m7.status(0).state == TargetState::Shown && !m7.gives_way_to_popup(0));
+        calls.clear();
+        row(0x202, 2, 0x01000310, 1);          /* BMW's turn box there: route guidance is never given way to */
+        run(50);
+        ok("list: route guidance in 0x202 leaves the panel shown",
+           m7.status(0).state == TargetState::Shown && !m7.gives_way_to_popup(0));
+        row(0x202, 2, 0x01000351, 1);          /* the steering wheel's list opens */
+        run(50);
+        ok("list: the panel is released at once and waits, giving way",
+           m7.status(0).state == TargetState::Waiting && m7.status(0).reason == "a stock pop-up shows in its place" &&
+               joined().find("release panel") != std::string::npos && m7.gives_way_to_popup(0));
+        calls.clear();
+        m7.want(0, false, false);               /* told of it, the clients took their layers off the panel */
+        run(4000);
+        ok("list: no layer wants the panel: idle, not asked for, and still said to give way while the list shows",
+           m7.status(0).state == TargetState::Idle && joined().find("request panel") == std::string::npos &&
+               m7.gives_way_to_popup(0));
+        ok("list: a wake-up is due for the end of its yield_ms", m7.wake_in_ms(now) > 0 && m7.wake_in_ms(now) <= 1500);
+        row(0x202, 1, 0x01000351, 0);          /* the list closes */
+        run(1000);
+        ok("list: still giving way within yield_ms after it closed", m7.gives_way_to_popup(0));
+        run(600);
+        ok("list: no longer giving way once yield_ms has passed", !m7.gives_way_to_popup(0));
+        m7.want(0, true, true);                 /* the clients' layers are back */
+        run(1200);
+        ok("list: the panel is asked for again", joined().find("request panel") != std::string::npos);
+        calls.clear();
+        m7.on_shown(kPanelScene, now);
+        run(20);
+        m7.want(0, true, true, true, false);    /* a layer with yield 0 keeps the panel over the list */
+        row(0x202, 2, 0x01000351, 1);
+        run(200);
+        ok("list: a layer with yield 0 keeps the panel shown over it, not giving way",
+           m7.status(0).state == TargetState::Shown && !m7.gives_way_to_popup(0) &&
+               joined().find("release panel") == std::string::npos);
     }
     {
         /* The HUD's yield slots as shipped (0x322, the lists): it gives way to a list in 0x322 and comes back

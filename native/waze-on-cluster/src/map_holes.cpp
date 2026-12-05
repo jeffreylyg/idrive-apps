@@ -184,7 +184,9 @@ const char *parse_holes(const std::string &text, std::vector<Hole> *out, std::st
         const char *err = nullptr;
         if (kind == "kombi4" || kind == "center") {
             h.kind = kind == "kombi4" ? Hole::Kombi4 : Hole::Center;
-            h.r = kind == "kombi4" ? 52 : 96;
+            h.r = kind == "kombi4" ? (float)kFadeDefault : 96;
+            /* kombi4:F keeps F whatever fullscreen_fade says (holes_set_fade) */
+            h.fixed = kind == "kombi4" && colon != std::string::npos;
             if (colon != std::string::npos && (!numbers(item.substr(colon + 1), &v) || v.size() != 1))
                 err = kind == "kombi4" ? "must be kombi4 or kombi4:F" : "must be center or center:F";
             else if (colon != std::string::npos && (v[0] < 28 || v[0] > 160))
@@ -250,6 +252,26 @@ bool holes_bright(const std::vector<Hole> &holes)
         if (h.kind == Hole::Kombi4)
             return true;
     return false;
+}
+
+bool holes_take_fade(const std::vector<Hole> &holes)
+{
+    for (const Hole &h : holes)
+        if (h.kind == Hole::Kombi4 && !h.fixed)
+            return true;
+    return false;
+}
+
+bool holes_set_fade(std::vector<Hole> *holes, unsigned fade)
+{
+    const float f = (float)std::min(kFadeMax, std::max(kFadeMin, fade));
+    bool any = false;
+    for (Hole &h : *holes)
+        if (h.kind == Hole::Kombi4 && !h.fixed) {
+            h.r = f;
+            any = true;
+        }
+    return any;
 }
 
 float hole_cover(const std::vector<Hole> &holes, float feather, float x, float y, bool bright)

@@ -8,12 +8,16 @@
  *                  {"cmd":"hud","hud_width_pct":"0"|"20".."100"}  the HUD map's size
  *                  {"cmd":"hud","hud_x":"-800".."800","hud_y":...}  where it is, from the centre
  *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
+ *                  {"cmd":"fullscreen","on":"0"|"1"|"2"}  the cluster map's layout (map_feeds.h "Fullscreen")
+ *                  {"cmd":"fullscreen","fade":"28".."160"}  the pixels the fullscreen map's edge fades over
  *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,"fullscreen":0|1|2}
  *                  and, only while it holds, "hosted":1 (the map is in another app's scene) and
- *                  "gave_way":1 (the fullscreen 1 map is in its slot: the panel gives way, a phone call)
+ *                  "gave_way":1 (the fullscreen 1 map is in its slot: the panel gives way, a phone call or the steering wheel's list);
+ *                  "fullscreen_fade":28..160 (the pixels the fullscreen map's edge fades over) while a
+ *                  shape of fullscreen_holes takes that setting
  *                  {"ev":"log","line":...}
  *
  * One connection is the owner; a second one is told "busy" and closed. */

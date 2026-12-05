@@ -77,7 +77,9 @@
  *   fullscreen) 1:1 at 144,0, masked by the kombi4 outline over that quad;
  *   the windowed map (fullscreen 2) and back: the map in its slot
  *   as 1088x480 frames of the whole picture scaled, nothing on the panel;
- *   1 again on the panel under its mask; 3 ignored; 0 from 2 the picture's
+ *   1 again on the panel under its mask; its outline's fade changed there
+ *   (fullscreen_fade): the masks written again on the same layer; 3
+ *   ignored; 0 from 2 the picture's
  *   wide_crop cut out 1:1; 2 with 1088x480 pictures the map's frame as it
  *   is; 2 from the start, and beside the HUD, which shows the whole picture
  *   scaled too;
@@ -1952,6 +1954,56 @@ static void wide_map()
     ok("fullscreen 1 again: on the panel under the kombi4 mask with the newest picture, the slot left",
        layers_on(1, "video").size() == 1 && layers_on(0, "video").empty() && map_mask(q.gpu, nullptr) == kombi &&
            both.status("decode").fullscreen == 1 && q.drawing("panel", n2, &with) && with);
+    /* The fade of the kombi4 outline changed while the map is on the panel
+     * (the setting fullscreen_fade): both masks written again for it, the
+     * layer and the picture as they are; a value out of 28-160 ignored;
+     * the status has the setting. */
+    const uint64_t fade_layer = layers_on(1, "video")[0]->seq();
+    ok("fade: the status has the setting, 52 by default", both.status("decode").fullscreen_fade == 52);
+    both.set_fullscreen_fade(84);
+    pump(q, both, 300, &n2, 1632, 720);
+    std::vector<Hole> h84 = qf.holes;
+    holes_set_fade(&h84, 84);
+    const std::vector<uint8_t> k84 = hole_mask_in(h84, 12, 144, 0, 1632, 720, 816, 360);
+    ok("fade 84: the mask written again for it on the same layer, the bright pixels' too, the picture as it was, the "
+       "status 84",
+       layers_on(1, "video").size() == 1 && layers_on(1, "video")[0]->seq() == fade_layer && k84 != kombi &&
+           map_mask(q.gpu, &shader) == k84 && shader &&
+           map_day_mask(q.gpu, &day_shader) == hole_mask_in(h84, 12, 144, 0, 1632, 720, 816, 360, true) && day_shader &&
+           both.status("decode").fullscreen_fade == 84 && both.status("decode").fullscreen == 1 &&
+           q.drawing("panel", n2, &with) && with);
+    both.set_fullscreen_fade(20);
+    both.set_fullscreen_fade(200);
+    pump(q, both, 300, &n2, 1632, 720);
+    ok("fade 20 and 200: ignored", both.status("decode").fullscreen_fade == 84 && map_mask(q.gpu, nullptr) == k84);
+    both.set_fullscreen(2);
+    both.set_fullscreen_fade(36);
+    pump(q, both, 2000, &n2, 1632, 720);
+    std::vector<Hole> h36 = qf.holes;
+    holes_set_fade(&h36, 36);
+    ok("fade 36 while the map is in its slot: nothing on the panel, the status 36",
+       layers_on(1, "video").empty() && both.status("decode").fullscreen_fade == 36 && both.status("decode").fullscreen == 2);
+    both.set_fullscreen(1);
+    pump(q, both, 2000, &n2, 1632, 720);
+    ok("fade 36: the map back on the panel takes it",
+       layers_on(1, "video").size() == 1 && map_mask(q.gpu, nullptr) == hole_mask_in(h36, 12, 144, 0, 1632, 720, 816, 360));
+    both.set_fullscreen_fade(52);
+    pump(q, both, 300, &n2, 1632, 720);
+    ok("fade 52 again: the first mask", map_mask(q.gpu, nullptr) == kombi && both.status("decode").fullscreen_fade == 52);
+    {
+        /* a kombi4:F keeps its fade: the status says no shape takes the setting */
+        FeedConfig xf = qf;
+        xf.socket = q.path + ".none";
+        parse_holes("kombi4:60;rect:0,660,1920,60", &xf.holes, &why);
+        xf.fullscreen_fade = 84;
+        MapFeeds own(xf, true, false, 10, 1);
+        own.set_fullscreen_fade(36);
+        ok("fade: fullscreen_holes with kombi4:F alone: the status without the setting",
+           own.status("decode").fullscreen_fade == 0);
+        parse_holes("kombi4", &xf.holes, &why);
+        MapFeeds from_conf(xf, true, false, 10, 1);
+        ok("fade: the configuration's fullscreen_fade from the start", from_conf.status("decode").fullscreen_fade == 84);
+    }
     both.set_fullscreen(3);
     pump(q, both, 300, &n2, 1632, 720);
     ok("fullscreen 3: ignored", both.status("decode").fullscreen == 1 && layers_on(1, "video").size() == 1);

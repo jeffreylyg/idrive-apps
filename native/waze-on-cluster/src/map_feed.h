@@ -158,9 +158,12 @@ struct FeedConfig {
      * and every other feed's, wait for the next frame, as before. */
     bool show_held_at_once = false;
     /* On `panel`: see-through shapes (map_holes.h) and how far their edges
-     * fade, in panel pixels. */
+     * fade, in panel pixels; fullscreen_fade: the fade of a kombi4 shape
+     * without its own (the setting of that name; MapFeeds puts it into
+     * holes). */
     std::vector<Hole> holes;
     unsigned hole_feather = 12;
+    unsigned fullscreen_fade = kFadeDefault;
     /* On the HUD: the map's width in percent of the HUD's (its height follows
      * the picture's shape, at most the HUD's), centred. 0: the kit's fitted
      * box (about 57 %). */
@@ -216,9 +219,12 @@ struct FeedStatus {
      * the whole cluster (fullscreen_holes), 2 in its slot from the whole
      * cluster's pictures (the windowed map) */
     unsigned fullscreen = 0;
-    /* fullscreen 1 and the map in its slot meanwhile: a client asks the
-     * panel to give way (MapFeeds "Giving way": a phone call) */
+    /* fullscreen 1 and the map in its slot meanwhile: the panel gives
+     * way (MapFeeds "Giving way": a phone call, the steering wheel's list) */
     bool gave_way = false;
+    /* the fade of the fullscreen map's kombi4 outline, the setting
+     * fullscreen_fade (MapFeeds); 0: no shape of fullscreen_holes takes it */
+    unsigned fullscreen_fade = 0;
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -271,6 +277,13 @@ public:
      * showing a wide picture is made again for the other part of it. */
     void set_wide_whole(bool whole);
     bool wide_whole() const { return cfg_.wide_whole; }
+    /* The see-through shapes on `panel` (the header's "Holes") from now on,
+     * at once: a mask the layer samples is written again, the layer and
+     * its assets as they are; shapes that need another set of masks (none
+     * before, none now, a bright pixels' one more or less) make the layer
+     * again. */
+    void set_holes(const std::vector<Hole> &holes);
+    const std::vector<Hole> &holes() const { return cfg_.holes; }
     /* The renderer's hello has no cfg_.target (make_layer refused on it). */
     bool target_absent() const { return target_absent_; }
     /* The HUD map's size (FeedConfig::hud_width_pct), applied at once to a
@@ -290,9 +303,10 @@ public:
      * cluster-render. */
     bool takes_frames() const { return layer_ && !disabled(); }
     bool connected() const { return client_.connected(); }
-    /* The renderer says a client asks target to give way to the stock
-     * HMI's own display (cluster-render PROTOCOL.md "Giving way on
-     * request"): from its hello on, so it counts once connected(). */
+    /* The renderer says target gives way to the stock HMI's own display
+     * (cluster-render PROTOCOL.md "Giving way on request": a client asks
+     * it to, or it does to a stock pop-up by itself): from its hello on,
+     * so it counts once connected(). */
     bool gives_way(const std::string &target) const { return client_.gives_way(target); }
     int fd() const { return client_.fd(); }
     int scale_fd() const { return worker_.done_fd(); }

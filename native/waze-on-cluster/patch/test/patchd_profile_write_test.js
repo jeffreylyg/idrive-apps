@@ -118,9 +118,9 @@ function state() {
     return s;
 }
 function profiles() { return JSON.parse(fs.readFileSync(PROFILES, 'utf8')); }
-function settings(cluster, hud, pct, x, y, keep, full) {
+function settings(cluster, hud, pct, x, y, keep, full, fade) {
     return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y, hud_keep_shown: keep || 0,
-        fullscreen: full || 0 };
+        fullscreen: full || 0, fullscreen_fade: fade || 52 };
 }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 /* map.state.conf's settings, in whatever order its lines are */
@@ -232,6 +232,15 @@ function threeSets(active) {
     r = await ask({ cmd: 'fullscreen', on: 0, profile: B, own: 1 });
     ok('the map slot again as B\'s own: replaced', r.ok && await when(function () {
         return profiles().own[B].fullscreen === 0 && state().fullscreen === 0;
+    }), JSON.stringify(profiles()));
+    r = await ask({ cmd: 'fullscreen-fade', px: 84, profile: B, own: 1 });
+    ok('the fullscreen map\'s edge fade as B\'s own: in B\'s copy and map.state.conf, A\'s and the shared settings untouched', r.ok && await when(function () {
+        pf = profiles();
+        return pf.own[B].fullscreen_fade === 84 && pf.own[A].fullscreen_fade === 52 && pf.shared.fullscreen_fade === 52 && state().fullscreen_fade === 84;
+    }), JSON.stringify(profiles()));
+    r = await ask({ cmd: 'fullscreen-fade', px: 52, profile: B, own: 1 });
+    ok('52 again as B\'s own: replaced', r.ok && await when(function () {
+        return profiles().own[B].fullscreen_fade === 52 && state().fullscreen_fade === 52;
     }), JSON.stringify(profiles()));
 
     /* The guest profile: a profile like any other, on the shared settings. */

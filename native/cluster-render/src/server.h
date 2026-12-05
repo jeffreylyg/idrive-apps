@@ -150,7 +150,9 @@ private:
      * (PROTOCOL.md "Giving way on request"). */
     void op_give_way(Client &c, const cr::Json &j);
     /* give_way_ from the clients' asks as they are now: each target's
-     * asker kept while it still asks, else the first client that does. */
+     * asker kept while it still asks, else the first client that does; with
+     * none, kPopupAsks while the target gives way to a stock pop-up
+     * (popup_yields_). */
     void settle_give_way();
     void op_edit(Client &c, uint32_t ref, const cr::Json &j);
     /* The scene ref, or with into the client's layers there, hosts a target
@@ -182,10 +184,16 @@ private:
      * counts each time they were made again (report()). */
     std::map<std::string, std::string> hosts_;
     uint64_t hosts_serial_ = 0, hosts_gen_ = 0;
-    /* By target, the client that asks it to give way (none: absent);
-     * give_way_gen_ counts the changes, for the clients' events (report()). */
+    /* By target, the client that asks it to give way (none: absent), or
+     * kPopupAsks: no client asks, and the target gives way to a stock
+     * pop-up by itself; give_way_gen_ counts the changes, for the clients'
+     * events (report()). popup_yields_: the targets that give way to a
+     * pop-up as of the last report(), a bit each (SlotManager::
+     * gives_way_to_popup). */
+    static const uint64_t kPopupAsks = ~0ull;
     std::map<int, uint64_t> give_way_;
     uint64_t give_way_gen_ = 1;
+    uint64_t popup_yields_ = 0;
     /* The others_fps requests as last logged (report()). */
     std::vector<Compositor::FpsRequest> fps_requests_last_;
     std::string fps_requests_;

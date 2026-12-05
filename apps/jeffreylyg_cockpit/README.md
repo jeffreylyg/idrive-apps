@@ -73,6 +73,15 @@ cluster's service moves the map; with the widgets switched off (General)
 nothing is asked and the map stays over the whole cluster. Windowed map
 never covers the right-side widget, so its two cards stay through a call.
 
+**While the steering wheel's list shows** (the one its thumbwheel brings
+up: phone, media) Fullscreen with dials gives the cluster back in the
+same way, as Cockpit+ does: the map and the widgets cover that list, so
+the Cluster renderer lets go of the whole cluster while it shows, the map
+shrinks to the central map area, and the widgets go with it. Both come
+back 1.5 seconds after the list has gone. This app asks for nothing here;
+it needs the Cluster renderer that Maps on cluster's next release
+installs. Not tried on a car.
+
 ## Install
 
 In the Store, install **Cockpit widgets** (仪表盘部件). It needs **Cluster
@@ -172,14 +181,16 @@ Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
   panel itself, with a mask its own build of cluster-render draws, and
   offers the layouts and the mask's fade in its menu. Here waze-on-cluster
   shows the map, inside Cockpit+ 0.9.22's outline with its standard fade,
-  and Maps on cluster offers the layouts; this app reads the layout from
+  and Maps on cluster offers the layouts and the fade's width (Fullscreen
+  fade width: Cockpit+'s standard 52, compact 36 and soft 84 pixels and the
+  steps of its custom width, in one list); this app reads the layout from
   waze-on-cluster's status and draws over the map
   (`overlay_renderer.js`, `_mapLayout`). Its layers never ask for a display
   slot, so they cannot bring the whole-cluster panel up, or keep it up, by
-  themselves. Another fade is waze-on-cluster's `fullscreen_holes =
-  kombi4:F`. The fade widens where the map is bright (a day map), as
+  themselves. The fade widens where the map is bright (a day map), as
   Cockpit+'s does, with a cluster renderer that takes the map's second
-  mask.
+  mask: a dark pixel and a day-bright one fade as in Cockpit+, one in
+  between within 4 % of full opacity (6 % at 96 pixels), at every width.
 - **Windowed map** keeps BMW's digital speed and right-side widget, so
   only the two cards are drawn, in the map slot.
 - **No HUD widgets.** Cockpit+'s HUD layers (its own HUD navigation, three
@@ -196,6 +207,13 @@ Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
   map slot the map keeps its size and place (the part of the picture that
   was there); Cockpit+'s own waze-on-cluster shows the picture's middle,
   a twentieth smaller.
+- **The steering wheel's list gives the cluster back, through the
+  renderer.** Cockpit+'s companion tool sets cluster-render's
+  `panel_yield_slots = 0x202`: the panel is released while that list
+  shows, and its hosted map falls back to the map slot. Here cluster-render
+  ships that setting and tells its clients that the panel gives way, so
+  waze-on-cluster takes the map to its slot as for a call; this app only
+  follows the map (`_mapLayout`), as before.
 - **Lanes under the turn card.** Cockpit+ 0.9.22 draws lane guidance on
   its HUD and none on the cluster (its code leaves that to the cluster's
   own lane bar). Here a strip under the turn card draws the lanes, in

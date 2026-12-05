@@ -7,7 +7,8 @@
  * which go clockwise from the top and may pass it; an edge half covered with
  * a fade and the fade's width linear across it, sharp without; overlapping
  * shapes the larger cover; the mask half the panel's size, sampled at each
- * 2x2's centre; kombi4, the KOMBI4 bezel outline: the map under the middle
+ * 2x2's centre; the setting fullscreen_fade taken by a kombi4 without a
+ * fade of its own (holes_set_fade); kombi4, the KOMBI4 bezel outline: the map under the middle
  * and the dial faces in a band, the corners, outer scale, the cluster's top,
  * its bottom bar and gear window clear, each pixel what Cockpit+ 0.9.22's
  * shader makes it, for a dark pixel of the map and, in the bright pixels'
@@ -258,6 +259,36 @@ int main()
     ok("kombi4: the outline fades inwards, a narrower fade keeping more map near it", soft > 0 && soft < 1 && tight < soft);
     ok("kombi4: symmetric about the centre line",
        std::fabs(hole_cover(k, 0, 300, 200) - hole_cover(k, 0, 1620, 200)) < 1e-4f);
+
+    /* The setting fullscreen_fade: a kombi4 without its own fade takes it. */
+    std::vector<Hole> set = parsed("kombi4;rect:0,0,10,10,4;center");
+    ok("fade: kombi4 takes the setting, kombi4:F keeps its own",
+       holes_take_fade(set) && !holes_take_fade(parsed("kombi4:52")) && !holes_take_fade(parsed("rect:0,0,10,10;center")) &&
+           !holes_take_fade({}) && !k[0].fixed && parsed("kombi4:52")[0].fixed && !(k[0] == parsed("kombi4:52")[0]));
+    ok("fade: set: kombi4's alone, the other shapes untouched",
+       holes_set_fade(&set, 84) && set[0].r == 84 && set[1].r == 4 && set[2].r == 96);
+    {
+        std::vector<Hole> as_given = parsed("kombi4:84");
+        as_given[0].fixed = false;
+        ok("fade: the same mask as kombi4:F of that fade", hole_mask(set, 12, 1920, 720) ==
+                                                            hole_mask({as_given[0], set[1], set[2]}, 12, 1920, 720));
+    }
+    std::vector<Hole> own = parsed("kombi4:40;kombi4");
+    ok("fade: a kombi4:F beside one without: only the latter follows",
+       holes_set_fade(&own, 120) && own[0].r == 40 && own[1].r == 120);
+    std::vector<Hole> fixed_only = parsed("kombi4:40;rect:0,0,10,10");
+    ok("fade: no shape takes it: nothing changes",
+       !holes_set_fade(&fixed_only, 120) && fixed_only == parsed("kombi4:40;rect:0,0,10,10"));
+    ok("fade: held to 28-160", holes_set_fade(&set, 10) && set[0].r == 28 && holes_set_fade(&set, 999) && set[0].r == 160);
+    {
+        /* a narrower fade shows more map near the outline, a wider one less, at the sides and above */
+        std::vector<Hole> narrow = parsed("kombi4"), wide = parsed("kombi4");
+        holes_set_fade(&narrow, 36);
+        holes_set_fade(&wide, 84);
+        ok("fade: 36 keeps more map near the outline than 52, 84 less",
+           hole_cover(narrow, 0, 960, 590) < hole_cover(k, 0, 960, 590) && hole_cover(k, 0, 960, 590) < hole_cover(wide, 0, 960, 590) &&
+               hole_cover(narrow, 0, 190, 360) < hole_cover(k, 0, 190, 360) && hole_cover(k, 0, 190, 360) < hole_cover(wide, 0, 190, 360));
+    }
 
     /* center: the map centred between the dials (Cockpit+'s center_panel). */
     std::vector<Hole> c = parsed("center");

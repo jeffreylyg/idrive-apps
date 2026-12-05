@@ -14,6 +14,7 @@ MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_
 {
     base_.target = "map";
     base_.wide_whole = fullscreen_ == 2;
+    holes_set_fade(&base_.holes, base_.fullscreen_fade);
     if (base_.hud_width_pct > kHudMaxPct)
         base_.hud_width_pct = kHudMaxPct;
     follow();
@@ -135,12 +136,30 @@ void MapFeeds::set_fullscreen(unsigned mode)
         log_info("cluster: the map %s", look());
 }
 
+void MapFeeds::set_fullscreen_fade(unsigned px)
+{
+    if (px < kFadeMin || px > kFadeMax) {
+        log_warn("fullscreen: a fade of %u is not %u to %u pixels; left as it is", px, kFadeMin, kFadeMax);
+        return;
+    }
+    if (px == base_.fullscreen_fade)
+        return;
+    base_.fullscreen_fade = px;
+    const bool taken = holes_set_fade(&base_.holes, px);
+    log_info("fullscreen: the map's edge fades over %u px%s", px,
+             taken ? "" : "; no kombi4 shape of fullscreen_holes takes it (each has its own, or there is none)");
+    /* the HUD's feed never has a mask: only its copy of the setting follows */
+    for (MapFeed *f : {cluster_.get(), hud_.get()})
+        if (f)
+            f->set_holes(base_.holes);
+}
+
 const char *MapFeeds::look() const
 {
     return fullscreen_ == 2 ? "in its map slot, the whole cluster's pictures scaled to it (the windowed map)"
            : !fullscreen_   ? "in its map slot"
            : give_way_      ? "in its map slot, the part of the whole cluster's pictures that is there, while the "
-                              "panel gives way (a phone call)"
+                              "panel gives way (a phone call, or the steering wheel's list)"
                             : "over the whole cluster (panel), under the dial faces";
 }
 
@@ -237,14 +256,15 @@ bool MapFeeds::settle()
         fullscreen_ = 0;
         follow();
     }
-    /* The panel asked to give way, or no longer, as the cluster feed's
-     * renderer says from its hello on: a fullscreen 1 map moves to its
-     * slot and back (follow), any other stays where it is. */
+    /* The panel gives way (a client asks it to, or it does to a stock
+     * pop-up by itself), or no longer, as the cluster feed's renderer says
+     * from its hello on: a fullscreen 1 map moves to its slot and back
+     * (follow), any other stays where it is. */
     if (cluster_ && cluster_->connected() && cluster_->gives_way("panel") != give_way_) {
         give_way_ = !give_way_;
         if (fullscreen_ != 1)
             log_info("cluster: the panel %s; the map is in its map slot anyway",
-                     give_way_ ? "is asked to give way (a phone call)" : "no longer has to give way");
+                     give_way_ ? "gives way (a phone call, or the steering wheel's list)" : "no longer has to give way");
         follow();
     }
     return (cluster_ ? cluster_->target() : std::string()) != was;
@@ -368,6 +388,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
         !cluster_ ? 0u : fullscreen_ == 1 ? (cluster_->target() == "panel" || s.gave_way ? 1u : 0u) : fullscreen_;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
+    s.fullscreen_fade = holes_take_fade(base_.holes) ? base_.fullscreen_fade : 0;
     return s;
 }
 

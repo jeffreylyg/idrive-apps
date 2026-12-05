@@ -44,7 +44,7 @@
  */
 const assert = require('assert');
 const fs = require('fs');
-const { WazeClusterControl, SIZE, SAFE, ZOOM_STEP, HUD_SIZE_STEPS, layoutRestartsCarPlay } = require('../src/waze_cluster_control.js');
+const { WazeClusterControl, SIZE, SAFE, ZOOM_STEP, HUD_SIZE_STEPS, FADE_STEPS, layoutRestartsCarPlay } = require('../src/waze_cluster_control.js');
 const { LogsControl } = require('../src/logs_control.js');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 
@@ -541,6 +541,69 @@ async (render, patch) => {
     render.fullscreen = null;
     render.announce(render.state, render.reason);
     await until('a render without it', () => c.fullscreenMode() === null && !c.canChooseFullscreen());
+    c.close();
+});
+
+test('fullscreen map fade width: Cockpit+\'s widths; offered in Fullscreen with dials alone; each width goes to the render and patchd, the ' +
+    'one shown follows the render\'s status, the nearest step for a width off the list; the one shown, or another value, sends nothing; ' +
+    'greyed for a render without the setting',
+async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedRender() && c.connectedPatch());
+    render.stream(true);
+    await until('the render has said', () => c.renderStatus && c.clusterOn() === true);
+    assert.deepStrictEqual(FADE_STEPS, [28, 36, 44, 52, 60, 68, 76, 84, 96, 108, 120, 130, 145, 160], 'Cockpit+ 0.9.22\'s custom steps, its 52, 36 and 84 among them');
+    assert.deepStrictEqual([c.fade(), c.fadeStep(), c.canChooseFade()], [52, 3, false], 'the standard width; in the map slot: not offered');
+    c.setFade(84);
+    await sleep(100);
+    assert.strictEqual(render.received.filter((m) => m.cmd === 'fullscreen').length, 0, 'nothing sent while greyed');
+    c.setFullscreen(2);
+    await until('the windowed map', () => c.fullscreenMode() === 2);
+    assert.strictEqual(c.canChooseFade(), false, 'the windowed map: not offered either');
+    c.setFullscreen(1);
+    await until('under the dial faces', () => c.fullscreenMode() === 1 && patch.map.fullscreen === 1);
+    assert.strictEqual(c.canChooseFade(), true, 'Fullscreen with dials: offered');
+    render.received.length = 0;
+    patch.received.length = 0;
+    c.setFade(52);
+    c.setFade(50);
+    c.setFade(27);
+    c.setFade('84');
+    c.setFade(undefined);
+    await sleep(100);
+    assert.strictEqual(render.received.length, 0, 'the width shown, or not one of the widths: nothing sent');
+    c.setFade(84);
+    await until('84 px', () => c.fade() === 84 && render.fade === 84);
+    await until('saved', () => patch.map.fullscreen_fade === 84);
+    assert.strictEqual(c.fadeStep(), 7);
+    c.setFade(28);
+    await until('28 px', () => c.fade() === 28 && patch.map.fullscreen_fade === 28);
+    c.setFade(160);
+    await until('160 px', () => c.fade() === 160 && patch.map.fullscreen_fade === 160);
+    assert.deepStrictEqual(render.received, [{ cmd: 'fullscreen', fade: '84' }, { cmd: 'fullscreen', fade: '28' }, { cmd: 'fullscreen', fade: '160' }]);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'fullscreen-fade'),
+        [{ cmd: 'fullscreen-fade', px: 84 }, { cmd: 'fullscreen-fade', px: 28 }, { cmd: 'fullscreen-fade', px: 160 }]);
+    assert.strictEqual(render.fullscreen, 1, 'the layout untouched');
+    const steps = [[30, 0], [32, 0], [33, 1], [50, 3], [56, 3], [57, 4], [90, 7], [91, 8], [137, 11], [138, 12], [159, 13]];
+    for (const [px, step] of steps) {
+        render.fade = px;
+        render.announce(render.state, render.reason);
+        await until(`${px} px`, () => c.fade() === px);
+        assert.strictEqual(c.fadeStep(), step, `${px} px: the nearest width, the narrower of two as near`);
+    }
+    for (const px of [27, 161, 52.5, '52']) {
+        render.fade = px;
+        render.announce(render.state, render.reason);
+        await until(`${px}: not a width`, () => c.fade() === null);
+    }
+    render.fade = null;
+    render.announce(render.state, render.reason);
+    await until('a render without it', () => c.fade() === null && c.fadeStep() === null && !c.canChooseFade());
+    render.received.length = 0;
+    c.setFade(84);
+    await sleep(100);
+    assert.strictEqual(render.received.length, 0, 'nothing sent to a render without it');
     c.close();
 });
 

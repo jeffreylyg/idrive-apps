@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+**Fullscreen fade width**, a new row under Cluster map layout: how
+many pixels the edge of the Fullscreen with dials map fades out over. It
+offers Cockpit+ 0.9.22's widths in one drop-down: 52 px (standard, the
+default), 36 px (compact, wider map), 84 px (soft, wider fade), and the
+steps of its custom width from 28 to 160 px. A pick shows at once and is
+saved, for the driver's own settings where there are any. The row is
+greyed in Upstream small map and Windowed map. In Simplified Chinese:
+全屏地图羽化宽度. Requires the next waze-on-cluster; with an older one the
+row is greyed and reads —. Not tried on a car.
+
 ## 0.6.20.2
 
 The layouts of Cluster map layout have new names, and the drop-down says

@@ -90,7 +90,8 @@ const untranslated = [];
  * settings, in English and Simplified Chinese; elsewhere t() shows the
  * English word. */
 const ONLY_IN = { 'Cluster map layout': ['zh-CN'], 'Upstream small map': ['zh-CN'], 'Fullscreen with dials': ['zh-CN'], 'Windowed map': ['zh-CN'],
-    '{0} (restarts CarPlay)': ['zh-CN'] };
+    '{0} (restarts CarPlay)': ['zh-CN'], 'Fullscreen fade width': ['zh-CN'], '{0} px': ['zh-CN'], '{0} px (standard)': ['zh-CN'],
+    '{0} px (compact, wider map)': ['zh-CN'], '{0} px (soft, wider fade)': ['zh-CN'] };
 Object.keys(ONLY_IN).forEach((k) => {
     ok(used.has(k), `"${k}": a word the app shows`);
     ONLY_IN[k].forEach((code) => ok(all.some((l) => l.code === code && Object.prototype.hasOwnProperty.call(l.words, k)),

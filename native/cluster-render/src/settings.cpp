@@ -192,7 +192,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("hud_take_over_stock", "0");
     /* the stock pop-up slots each target gives way to, and how long after */
     cfg->define("map_yield_slots", "");
-    cfg->define("panel_yield_slots", "");
+    cfg->define("panel_yield_slots", "0x202");
     cfg->define("hud_yield_slots", "0x322");
     cfg->define("map_yield_ms", "1500");
     cfg->define("panel_yield_ms", "1500");

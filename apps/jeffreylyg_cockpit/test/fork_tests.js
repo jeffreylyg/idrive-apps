@@ -421,7 +421,8 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    await test('Phone call: the panel is asked to give way and the widgets go at once, as Cockpit+ gives its panel back; they return with the map', async () => {
+    await test('Phone call: the panel is asked to give way and the widgets go at once, as Cockpit+ gives its panel back; they return with the map; ' +
+        'the steering wheel\'s list, which the renderer gives the panel up for by itself: the widgets go and return with the map, nothing asked', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-call-'));
         const confDir = path.join(tmp, 'conf');
         fs.mkdirSync(confDir);
@@ -491,6 +492,18 @@ function appFixed() {
         await frame(drive(), { state: 'showing', target: 'panel', fullscreen: 1 });
         assert.deepStrictEqual(visible(r), FULLSCREEN, 'the map back on the panel: every widget again');
         assert.strictEqual(env.shown('panel').length, FULLSCREEN.length);
+
+        // The steering wheel's list (phone, media): cluster-render lets the panel go for it by itself and
+        // waze-on-cluster takes the map to its slot (gave_way), with no call: nothing is drawn, as during
+        // a call, and this app asks for nothing; the widgets return with the map
+        await frame(drive(), { state: 'showing', target: 'map', fullscreen: 1, gave_way: 1 });
+        assert.strictEqual(r.lastSummary.mapLayout, 'none');
+        assert.strictEqual(r.lastSummary.phoneCallYield, false);
+        assert.deepStrictEqual(visible(r), [], 'the list: no widget while the map is in its slot');
+        assert.strictEqual(env.shown().length, 0, 'none wants the panel, so it stays gone for the list');
+        assert.deepStrictEqual(asks(env), ['panel:1', 'panel:0'], 'the app asks nothing for the list');
+        await frame(drive(), { state: 'showing', target: 'panel', fullscreen: 1 });
+        assert.deepStrictEqual(visible(r), FULLSCREEN, 'the list gone, the map back on the panel: every widget again');
 
         // Windowed map: the panel is not up, so BMW's call card shows anyway and the two cards stay in the
         // map slot through a call; the ask goes all the same (the layout may change during the call)

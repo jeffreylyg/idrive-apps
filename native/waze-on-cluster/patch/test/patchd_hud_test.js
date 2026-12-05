@@ -118,7 +118,7 @@ function ask(obj) {
             buf.split('\n').forEach(function (l) {
                 var m = null;
                 try { m = JSON.parse(l); } catch (e) {}
-                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|fullscreen)-reply$/.test(m.ev)) { s.end(); resolve(m); }
+                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|fullscreen|fullscreen-fade)-reply$/.test(m.ev)) { s.end(); resolve(m); }
             });
         });
         s.on('error', reject);
@@ -192,6 +192,21 @@ function ok(name, cond) {
     r = await ask({ cmd: 'fullscreen', on: 3 });
     var r2 = await ask({ cmd: 'fullscreen', on: '1' });
     ok('a fullscreen that is not 0, 1 or 2 is refused, nothing written', !r.ok && !r2.ok && fs.readFileSync(STATE, 'utf8') === state);
+    r = await ask({ cmd: 'fullscreen-fade', px: 84 });
+    ok('the fullscreen map\'s edge fade is saved next to them, the settings in effect with it', r.ok && r.fullscreen_fade === 84 &&
+        r.settings.fullscreen_fade === 84 && /fullscreen = 0\nfullscreen_fade = 84\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'fullscreen-fade', px: 28 });
+    r2 = await ask({ cmd: 'fullscreen-fade', px: 160 });
+    ok('28 and 160, the narrowest and the widest, replace it', r.ok && r2.ok && /fullscreen_fade = 160\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    state = fs.readFileSync(STATE, 'utf8');
+    var bad = [];
+    for (var px of [27, 161, 52.5, '52', undefined]) bad.push(await ask({ cmd: 'fullscreen-fade', px: px }));
+    ok('a fade that is not a whole number from 28 to 160 is refused, nothing written',
+        bad.every(function (b) { return !b.ok && /28 to 160/.test(b.reason); }) && fs.readFileSync(STATE, 'utf8') === state);
+    var f52 = out.split('CarPlay\'s patch planned again').length;
+    await ask({ cmd: 'fullscreen-fade', px: 52 });
+    ok('the fade plans nothing for CarPlay: the phone\'s geometry is the same',
+        out.split('CarPlay\'s patch planned again').length === f52 && /the fullscreen map's edge fade: fullscreen_fade 52 \(saved for the next start\)/.test(out));
     /* CarPlay's patch follows fullscreen. */
     var st = await statusOf();
     ok('status: the map slot: no geometry asked beyond the high panel\'s default', st.res_wanted === undefined && st.safe_wanted === undefined);

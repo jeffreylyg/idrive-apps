@@ -139,6 +139,116 @@
             }
           ]
         },
+        "40": {
+          "type": "dropDownMenu",
+          "name": "wocFade",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Fullscreen fade width",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "28 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "36 px (compact, wider map)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "44 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "52 px (standard)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "60 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "68 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "76 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "84 px (soft, wider fade)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "96 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "108 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "120 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "130 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "145 px",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "160 px",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "63": {
           "type": "checkBox",
           "name": "wocProfile",

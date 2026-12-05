@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+The whole-cluster panel gives way to the list the steering wheel's
+thumbwheel brings up (phone, media), as Cockpit+ 0.9.22 sets it:
+`panel_yield_slots = 0x202` is the default now. The panel covers that
+list; with this it is released at once while the list shows and asked for
+again `panel_yield_ms` (1500) after it has gone. `panel_yield_slots =`
+(empty) keeps the panel over the list, as before.
+
+While a target gives way to a stock pop-up (`<target>_yield_slots`), every
+client is now told so, as when a client asks (`give_way` with `on` 1 and
+an empty `app`, and the hello's `giving_way`), until the pop-up has gone
+and `yield_ms` after, also once no layer wants the target. So the Waze map
+on the panel goes back to its map slot while the list shows, as during a
+phone call, instead of going with the panel. The HUD's pop-ups tell the
+same for `hud`; no client acts on that. Not tried on a car.
+
 ## 0.8.19.3
 
 A client can ask a target to give way to the stock HMI's own display:

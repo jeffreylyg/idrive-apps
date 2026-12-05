@@ -13,14 +13,18 @@
  *   Render control socket (RENDER_PATH)
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
  *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"fullscreen","on":"0"|"1"|"2"},
+ *                   {"cmd":"fullscreen","fade":"28".."160"},
  *                   {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"}
  *                    the map's settings (patchd saves them)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
- *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown","fullscreen"}
+ *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown","fullscreen",
+ *                    "fullscreen_fade"}
  *                   (hud_keep_shown 0|1, absent from a tool before it; fullscreen 0|1|2, the layout
  *                    achieved - 1 only while the map covers the whole cluster; 2 the windowed map, in
- *                    the map slot -, absent from a tool before it)
+ *                    the map slot -, absent from a tool before it; fullscreen_fade 28..160, the pixels
+ *                    the fullscreen map's edge fades over, absent from a tool before it and from one
+ *                    whose mask does not take the setting)
  *                   (unsupported: the head unit refuses the tool, which stays idle)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
@@ -371,8 +375,17 @@ function layoutRestartsCarPlay(a, b) {
     return (a === 0) !== (b === 0);
 }
 
+/* The widths the fullscreen map's edge fades over that the page offers, in
+ * pixels (the setting fullscreen_fade): Cockpit+ 0.9.22's, its Standard
+ * (52), Compact (36) and Soft (84) and the steps of its custom width. */
+const FADE_STEPS = [28, 36, 44, 52, 60, 68, 76, 84, 96, 108, 120, 130, 145, 160];
+const FADE_MIN = FADE_STEPS[0], FADE_MAX = FADE_STEPS[FADE_STEPS.length - 1];
+function fadeOk(v) {
+    return Number.isInteger(v) && v >= FADE_MIN && v <= FADE_MAX;
+}
+
 /* The render's commands for map settings as patchd keeps them: fullscreen
- * (from a patchd that has it) and a display
+ * (from a patchd that has it) with its edge fade (the same) and a display
  * turned on first, so a switch from one display to the other never passes
  * through neither, then the HUD's size, place and whether it stays shown
  * over BMW's pop-ups (from a patchd that has it). */
@@ -381,8 +394,12 @@ function renderCommands(s) {
     const shows = ['cluster', 'hud'].sort((a, b) => s[b] - s[a]);
     /* fullscreen first, so a cluster turned on next starts on its target;
      * an old patchd's settings lack the key: no command (an old render
-     * would warn on it) */
+     * would warn on it). The fade goes in the same command: a render
+     * before it takes the layout and leaves the rest. */
     const first = FULLSCREEN_MODES.includes(s.fullscreen) ? [{ cmd: 'fullscreen', on: String(s.fullscreen) }] : [];
+    if (first.length && fadeOk(s.fullscreen_fade)) {
+        first[0].fade = String(s.fullscreen_fade);
+    }
     const hud = { cmd: 'hud', hud_width_pct: String(s.hud_width_pct), hud_x: String(s.hud_offset_x), hud_y: String(s.hud_offset_y) };
     if (s.hud_keep_shown === 0 || s.hud_keep_shown === 1) {
         hud.hud_keep_shown = on(s.hud_keep_shown);
@@ -396,7 +413,8 @@ function renderShows(rs, s) {
         rs.hud_x === s.hud_offset_x && rs.hud_y === s.hud_offset_y &&
         (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown) &&
         (!FULLSCREEN_MODES.includes(s.fullscreen) || rs.fullscreen === undefined || s.cluster !== 1 ||
-            rs.fullscreen === s.fullscreen);
+            rs.fullscreen === s.fullscreen) &&
+        (!fadeOk(s.fullscreen_fade) || rs.fullscreen_fade === undefined || rs.fullscreen_fade === s.fullscreen_fade);
 }
 
 /* After a zoom or turn-card value that waits for the next head-unit start. */
@@ -835,6 +853,39 @@ class WazeClusterControl extends EventEmitter {
     setFullscreen(mode) {
         if (this.canChooseFullscreen() && FULLSCREEN_MODES.includes(mode) && mode !== this.fullscreenMode()) {
             this._write([[{ cmd: 'fullscreen', on: String(mode) }, { cmd: 'fullscreen', on: mode }]]);
+        }
+    }
+
+    /* ---- how wide the fullscreen map's edge fades ---- */
+    /* The pixels its edge fades over, as the render says; null while it has
+     * not, is an older one without the setting, or its mask does not take
+     * it (fullscreen_holes without a kombi4 shape that does). */
+    fade() {
+        if (this._loading()) {
+            return null;
+        }
+        const v = this.renderStatus && this.renderStatus.fullscreen_fade;
+        return fadeOk(v) ? v : null;
+    }
+    /* The one of FADE_STEPS shown for it: the nearest, the narrower of two
+     * as near; null with fade(). */
+    fadeStep() {
+        const px = this.fade();
+        if (px === null) {
+            return null;
+        }
+        return FADE_STEPS.reduce((best, w, i) => (Math.abs(w - px) < Math.abs(FADE_STEPS[best] - px) ? i : best), 0);
+    }
+    /* While the map is in Fullscreen with dials, the layout whose edge it
+     * is, and the render has the setting. */
+    canChooseFade() {
+        return this.canChooseFullscreen() && this.fullscreenMode() === 1 && this.fade() !== null;
+    }
+    /* Another width: the render at once (the map's mask alone is written
+     * again), patchd saves it; the choice follows the render's status. */
+    setFade(px) {
+        if (this.canChooseFade() && FADE_STEPS.includes(px) && px !== this.fade()) {
+            this._write([[{ cmd: 'fullscreen', fade: String(px) }, { cmd: 'fullscreen-fade', px }]]);
         }
     }
 
@@ -1368,7 +1419,7 @@ class WazeClusterControl extends EventEmitter {
             this._noteCardAsked(msg);
             this._wake();
             this.emit('change');
-        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown|fullscreen)-reply$/.test(msg.ev)) {
+        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown|fullscreen|fullscreen-fade)-reply$/.test(msg.ev)) {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
             }
@@ -1405,5 +1456,5 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, FULLSCREEN_MODES, layoutRestartsCarPlay, renderCommands
+    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, FULLSCREEN_MODES, FADE_STEPS, layoutRestartsCarPlay, renderCommands
 };

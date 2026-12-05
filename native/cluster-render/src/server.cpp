@@ -1454,6 +1454,9 @@ void Server::settle_give_way()
         }
         if (!by)
             by = first;
+        /* no client asks: a stock pop-up the target gives way to does */
+        if (!by && t < 64 && (popup_yields_ >> t & 1))
+            by = kPopupAsks;
         if (by == was)
             continue;
         if (by)
@@ -1463,9 +1466,10 @@ void Server::settle_give_way()
         if (!by || !was) {
             slots_->leave_at_once((int)t, by != 0);
             log_info("target %s: %s", slots_->targets()[t].name.c_str(),
-                     by ? "a client asks it to give way: every client is told, and it goes without its linger once "
-                          "no layer wants it"
-                        : "no client asks it to give way any more");
+                     by == kPopupAsks ? "it gives way to a stock pop-up: every client is told, as when a client asks"
+                     : by ? "a client asks it to give way: every client is told, and it goes without its linger once "
+                            "no layer wants it"
+                          : "nothing asks it to give way any more");
         }
         changed = true;
     }
@@ -2013,6 +2017,17 @@ void Server::on_mesh(Client &c, const char *body, size_t n, int64_t now_ms)
 
 void Server::report(int64_t now_ms)
 {
+    /* A target that gives way to a stock pop-up counts as asked to give
+     * way for as long (PROTOCOL.md "Giving way on request"): the clients
+     * are told as when one of them asks. */
+    uint64_t popups = 0;
+    for (size_t t = 0; t < slots_->targets().size() && t < 64; t++)
+        if (slots_->gives_way_to_popup((int)t))
+            popups |= 1ull << t;
+    if (popups != popup_yields_) {
+        popup_yields_ = popups;
+        settle_give_way();
+    }
     /* What each hosted target's event says now (PROTOCOL.md "host"), made
      * again only when the compositor's hosts may have changed (hosts_gen_);
      * a client is compared with it only then: nothing hosted, nothing
@@ -2197,6 +2212,8 @@ void Server::report(int64_t now_ms)
 
 std::string Server::app_of(uint64_t id) const
 {
+    if (id == kPopupAsks)
+        return "";   /* no client: a stock pop-up (give_way_) */
     for (const Client &c : clients_)
         if (c.id == id)
             return c.app;
@@ -2230,7 +2247,10 @@ std::string Server::format_status(int64_t now_ms, bool live) const
     if (!fps_requests_.empty())
         s += "others_fps: " + fps_requests_ + "\n";
     for (const auto &kv : give_way_)
-        s += "give_way: " + app_of(kv.second) + " asks target " + slots_->targets()[kv.first].name + " to give way\n";
+        s += kv.second == kPopupAsks
+                 ? "give_way: target " + slots_->targets()[kv.first].name + " gives way to a stock pop-up\n"
+                 : "give_way: " + app_of(kv.second) + " asks target " + slots_->targets()[kv.first].name +
+                       " to give way\n";
     for (size_t t = 0; t < slots_->targets().size(); t++) {
         const TargetSpec &spec = slots_->targets()[t];
         const TargetStatus &st = slots_->status((int)t);

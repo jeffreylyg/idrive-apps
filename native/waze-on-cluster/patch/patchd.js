@@ -56,24 +56,29 @@
  *                  {"cmd":"hud-pos","hud_x":-800..800,"hud_y":-800..800}
  *                  {"cmd":"hud-keep-shown","on":0|1}
  *                  {"cmd":"fullscreen","on":0|1|2}
+ *                  {"cmd":"fullscreen-fade","px":28..160}
  *                                   the map on the cluster on or off, on the HUD on
  *                                   or off, the HUD's size
  *                                   (0: the default box), where it is moved from
  *                                   the centre (HUD pixels), whether it stays
- *                                   shown over BMW's pop-ups and whether the
+ *                                   shown over BMW's pop-ups, the
  *                                   cluster map's layout (0 in its slot, 1 over
  *                                   the whole cluster under the dial faces, 2
  *                                   the windowed map: in its slot from the
- *                                   whole cluster's pictures), saved
+ *                                   whole cluster's pictures) and how many
+ *                                   pixels the fullscreen map's edge fades
+ *                                   over, saved
  *                                   for the render's
  *                                   next start as "cluster", "hud", "hud_width_pct",
  *                                   "hud_offset_x", "hud_offset_y",
- *                                   "hud_keep_shown" and "fullscreen" in MAP_STATE
+ *                                   "hud_keep_shown", "fullscreen" and
+ *                                   "fullscreen_fade" in MAP_STATE
  *                                   (the app changes the running render itself).
  *                                   Changes are written together MAP_SAVE_MS
  *                                   after the last one; the reply (cluster-reply,
  *                                   hud-reply, hud-size-reply, hud-pos-reply,
- *                                   hud-keep-shown-reply, fullscreen-reply)
+ *                                   hud-keep-shown-reply, fullscreen-reply,
+ *                                   fullscreen-fade-reply)
  *                                   follows the write and carries ok, the values
  *                                   saved, reason and the settings in effect.
  *                                   fullscreen also moves CarPlay's patch: an
@@ -293,7 +298,9 @@ var LOCAL_CONF = process.env.WOC_LOCAL_CONF || '/var/opt/waze-on-cluster/waze-on
  * configuration. Not in LOCAL_CONF, which waze-on-cluster 0.8 refuses to
  * start with any of MAP_KEYS in. */
 var MAP_STATE = path.join(STATE_DIR, 'map.state.conf');
-var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y', 'hud_keep_shown', 'fullscreen'];
+var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y', 'hud_keep_shown', 'fullscreen', 'fullscreen_fade'];
+/* The fullscreen map's edge fade, in pixels (the render's kFadeMin, kFadeMax). */
+var FADE_MIN = 28, FADE_MAX = 160;
 /* The opt-in settings: the render reads this file (its features_file) over
  * its configuration. Not in LOCAL_CONF, which every release up to 0.10.7
  * refuses to start with any of FEATURE_KEYS in; no release before 0.10.9
@@ -332,7 +339,8 @@ function rewriteConf(file, set, drop) {
 function mapValueOk(k, v) {
     var n = Number(v);
     return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= 100)
-        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : k === 'fullscreen' ? n >= 0 && n <= 2 : n === 0 || n === 1);
+        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : k === 'fullscreen' ? n >= 0 && n <= 2
+        : k === 'fullscreen_fade' ? n >= FADE_MIN && n <= FADE_MAX : n === 0 || n === 1);
 }
 
 /* Moves any of MAP_KEYS found in LOCAL_CONF into MAP_STATE, a value already
@@ -466,7 +474,10 @@ function saveLater(settings, withProfiles) {
 var PROFILES_FILE = path.join(STATE_DIR, 'profiles.json');
 var PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 var MAX_OWN = 16;
-var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, fullscreen: 0 };
+var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, fullscreen: 0,
+    fullscreen_fade: 52 };
+/* The keys a set saved before them lacks: each its default then. */
+var MAP_LATER_KEYS = ['hud_keep_shown', 'fullscreen', 'fullscreen_fade'];
 var profiles = null;          /* PROFILES_FILE as read at the start, and changed since */
 var currentProfile;           /* the profile the app last told (null: none; undefined: not told since the start) */
 var restored = false;         /* MAP_STATE written from PROFILES_FILE at the start, not yet told to the app */
@@ -481,14 +492,14 @@ function profilesKept(p) { return profilesInUse(p) || !!p.shared; }
 /* The settings in effect as PROFILES_FILE keeps them. */
 function profileEntry(p) { return p.active ? p.own[p.active] : p.shared; }
 /* Settings as PROFILES_FILE holds them, or null when any key is missing or
- * out of range; hud_keep_shown or fullscreen missing (a set saved before
- * them) is its default. */
+ * out of range; hud_keep_shown, fullscreen or fullscreen_fade missing (a
+ * set saved before them) is its default. */
 function profileSettings(o) {
     if (!o || typeof o !== 'object') return null;
     var s = {};
     for (var i = 0; i < MAP_KEYS.length; i++) {
         var k = MAP_KEYS[i];
-        var v = typeof o[k] === 'number' ? String(o[k]) : (k === 'hud_keep_shown' || k === 'fullscreen') && !(k in o) ? String(MAP_DEFAULTS[k]) : null;
+        var v = typeof o[k] === 'number' ? String(o[k]) : MAP_LATER_KEYS.indexOf(k) >= 0 && !(k in o) ? String(MAP_DEFAULTS[k]) : null;
         if (v === null || !mapValueOk(k, v)) return null;
         s[k] = Number(v);
     }
@@ -689,7 +700,7 @@ function profileCmd(msg, sock) {
  * null. A write without "profile" (an app before it, or one while no
  * driver has own settings) is saved only while no driver has own settings:
  * the shared settings are then the only ones. */
-var MAP_CMDS = ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'fullscreen'];
+var MAP_CMDS = ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'fullscreen', 'fullscreen-fade'];
 function ownSettings() { return !!profiles && profilesInUse(profiles); }
 function mapWriteRefusal(msg) {
     if (!('profile' in msg)) return ownSettings() ? 'drivers have their own map settings: update Maps on cluster' : null;
@@ -2737,6 +2748,15 @@ function handle(line, sock) {
         if (msg.on !== 0 && msg.on !== 1 && msg.on !== 2) { reply(sock, { ev: 'fullscreen-reply', ok: false, reason: 'on must be 0, 1 or 2' }); return; }
         saveMapSettings(sock, 'fullscreen-reply', { fullscreen: msg.on }, 'the cluster map fullscreen');
         followPanel('the cluster map fullscreen ' + fullscreenText(msg.on));
+        return;
+    }
+    if (msg.cmd === 'fullscreen-fade') {
+        var px = msg.px;
+        if (!(typeof px === 'number' && px === Math.floor(px) && px >= FADE_MIN && px <= FADE_MAX)) {
+            reply(sock, { ev: 'fullscreen-fade-reply', ok: false, reason: 'the fade must be a whole number from ' + FADE_MIN + ' to ' + FADE_MAX });
+            return;
+        }
+        saveMapSettings(sock, 'fullscreen-fade-reply', { fullscreen_fade: px }, "the fullscreen map's edge fade");
         return;
     }
     /* The driver profile and its own settings: not operations on carplay either. */

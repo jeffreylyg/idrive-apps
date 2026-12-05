@@ -202,7 +202,8 @@ that app nothing does; the central map area keeps the phone's. With
 `fullscreen = 1` the pictures are
 shown 1:1, centred, inside the KOMBI4 bezel's outline (`fullscreen_holes =
 kombi4`: Cockpit+ 0.9.22's, a band from y 86 to 606 in the middle of the
-cluster, its edge fading over 52 pixels, wider where the map's picture is
+cluster, its edge fading over `fullscreen_fade` pixels, 52 by default,
+wider where the map's picture is
 bright: a second mask, which cluster-render mixes in by each pixel's
 brightness), so a fullscreen frame costs up to
 about 2.25 times the upload of
@@ -230,6 +231,26 @@ picture's middle, a twentieth smaller). The setting is untouched: the
 status keeps `fullscreen` 1, with `target` `map` and `gave_way` 1 for as
 long. Without that app, or with a cluster-render that has no `give_way`,
 the map stays on the panel through a call, as before.
+
+**While the steering wheel's list shows** (the one its thumbwheel brings
+up: phone, media) the map leaves the panel the same way, and comes back
+1.5 seconds after the list has gone. The panel covers that list, so
+cluster-render releases the panel for it by itself (its
+`panel_yield_slots = 0x202`, as Cockpit+ 0.9.22 sets it) and tells its
+clients that the panel gives way, as for an ask. The widgets go with the
+panel. Needs the next cluster-render; with an older one the panel stays
+over the list.
+
+**The fade of the fullscreen map's edge** is `fullscreen_fade` (28 to 160
+pixels; 52 is Cockpit+'s standard, 36 its compact, 84 its soft). The app's
+Fullscreen fade width changes it while the map shows: the render
+writes the map's mask again and nothing else moves, and patchd saves it
+for the next start, for each driver's own settings where there are any.
+`kombi4:F` in `fullscreen_holes` fixes the fade at F instead; the status
+then carries no `fullscreen_fade`, and the app greys the row. Over a day
+map the two masks come within 4 % of full opacity of what Cockpit+'s
+shader works out for each pixel (within 6 % at 96 pixels), at every one
+of the app's widths.
 `src_crop` takes part of a picture of one size and scales it to `tex_size`
 (Android Auto's 1280x720 stream has its map in the top 1280x564).
 `map_rect` draws the map stretched into a rect of the map slot.

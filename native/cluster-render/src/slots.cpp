@@ -214,8 +214,10 @@ bool SlotManager::popup_blocks(int i, int64_t now_ms)
     /* Stock content parked behind ours in our own slot (the HMI mapped its
      * content after ours: Google Maps' turn cards on the HUD) - a target
      * that doesn't contend gives way to it, or the HMI moves that content
-     * elsewhere (the cluster). A contending one (the Waze map) keeps it. */
-    if (!t.contend) {
+     * elsewhere (the cluster). A contending one (the Waze map) keeps it.
+     * Only while a layer wants the target: behind nothing of ours, parked
+     * content is not ours to give way to. */
+    if (!t.contend && t.wanted) {
         auto rows = slots_.find(spec.slot);
         if (rows != slots_.end())
             for (const SlotInfo &r : rows->second)
@@ -238,7 +240,7 @@ bool SlotManager::popup_blocks(int i, int64_t now_ms)
         return false;
     if (now_ms - t.popup_ms < spec.yield_ms)
         return true;
-    log_info("target %s: the pop-up has gone; asking again", spec.name.c_str());
+    log_info("target %s: the pop-up has gone%s", spec.name.c_str(), t.wanted ? "; asking again" : "");
     t.popup_ms = -1;
     return false;
 }
@@ -1630,7 +1632,12 @@ void SlotManager::tick(int64_t now_ms)
          * contend: out of the display at once and not asked for until it has
          * gone. */
         if (!spec.yield_slots.empty()) {
-            if (t.wanted && popup_blocks(i, now_ms)) {
+            /* Once it began the pop-up is followed until it has gone, also
+             * while no layer wants the target (gives_way_to_popup): a client
+             * told of it takes its layer elsewhere, and is told again only
+             * when the pop-up has gone. */
+            const bool popup = (t.wanted || t.popup_ms >= 0) && popup_blocks(i, now_ms);
+            if (popup && t.wanted) {
                 if (s == TargetState::Acquiring || s == TargetState::Parked || s == TargetState::Shown ||
                     s == TargetState::Lingering || t.kept || (t.loaded && !t.load_done)) {
                     loss_hint_ = "yielded to a pop-up";
@@ -1842,6 +1849,8 @@ int64_t SlotManager::wake_in_ms(int64_t now_ms) const
     }
     for (size_t i = 0; i < specs_.size(); i++) {
         const Target &t = t_[i];
+        if (t.popup_ms >= 0)
+            at(t.popup_ms + specs_[i].yield_ms);   /* a pop-up it gives way to: gone for yield_ms then */
         if (t.kept) {
             at(t.kept_ms + kKeepMs);
             at(t.last_request_ms + kMinRequestGapMs);

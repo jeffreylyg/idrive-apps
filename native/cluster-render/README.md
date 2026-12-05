@@ -136,7 +136,13 @@ Every client's layers on a target are drawn in that target's scene.
   HUD (the media source list, playlists, recent calls), and comes back
   `hud_yield_ms` (1500) after they go; never for route guidance. A layer
   with `yield` 0 keeps it shown over them. `hud_yield_slots = 0x321,0x322`
-  also gives way to calls and other pop-ups.
+  also gives way to calls and other pop-ups. `panel` gives way the same way
+  to the list the steering wheel's thumbwheel brings up
+  (`panel_yield_slots = 0x202`, as Cockpit+ 0.9.22 sets it): the panel
+  covers that list. While a target gives way to a pop-up, every client is
+  told so as when a client asks (next), until the pop-up has gone and the
+  target's `yield_ms` after: a map on the panel goes back to its map slot
+  for as long, also when no layer is left that wants the panel.
 - **Giving way on request.** What the cluster shows only while a target is
   off the screen has no slot to watch: with `panel` shown it takes its
   right-side widget off, and a phone call's card with it. A client that

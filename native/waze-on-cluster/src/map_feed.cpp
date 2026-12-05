@@ -470,6 +470,24 @@ bool MapFeed::write_mask(const MapRect &at)
     return true;
 }
 
+void MapFeed::set_holes(const std::vector<Hole> &holes)
+{
+    if (holes == cfg_.holes)
+        return;
+    const bool wanted = wants_mask(), day = wants_day_mask();
+    cfg_.holes = holes;
+    if (!layer_ || !client_.connected())
+        return;   /* the next layer's mask is made of them */
+    if (masked_ && wants_mask() && day == wants_day_mask()) {
+        /* the same assets, other pixels: the layer keeps sampling them. Not
+         * taken: the old mask stays, and the next layer writes it again. */
+        write_mask(mask_at_);
+        return;
+    }
+    if (wanted || wants_mask())
+        remake_layer();
+}
+
 void MapFeed::set_wide_whole(bool whole)
 {
     if (whole == cfg_.wide_whole)

@@ -82,8 +82,12 @@ std::string status_line(const FeedStatus &s)
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
            ",\"fullscreen\":" + std::to_string(s.fullscreen) +
+           /* the fullscreen map's edge fade, while a shape of
+            * fullscreen_holes takes the setting */
+           (s.fullscreen_fade ? ",\"fullscreen_fade\":" + std::to_string(s.fullscreen_fade) : "") +
            /* only while hosted, or while the fullscreen map has left the
-            * panel for a phone call: otherwise the line is as it always was */
+            * panel that gives way (a phone call, the steering wheel's list):
+            * otherwise the line is as it always was */
            (s.hosted ? ",\"hosted\":1" : "") + (s.gave_way ? ",\"gave_way\":1" : "") + "}";
 }
 
@@ -96,8 +100,9 @@ public:
      * and places the HUD's; the map itself comes and goes with the stream.
      * fullscreen is the cluster map's layout: its slot (0), the whole
      * cluster (1) or its slot from the whole cluster's pictures (2)
-     * (map_feeds.h "Fullscreen"). guide is the app's switch for
-     * BMW's turn box (guide_setting.h). */
+     * (map_feeds.h "Fullscreen"), and with fade the fullscreen map's edge
+     * fade in pixels (the setting fullscreen_fade). guide is the app's
+     * switch for BMW's turn box (guide_setting.h). */
     void on_command(const std::map<std::string, std::string> &msg) override
     {
         const std::string &cmd = msg.at("cmd");
@@ -105,14 +110,28 @@ public:
         auto pct = msg.find("hud_width_pct");
         auto hx = msg.find("hud_x"), hy = msg.find("hud_y"), on = msg.find("on");
         auto keep = msg.find("hud_keep_shown");
+        auto fade = msg.find("fade");
         if (cmd == "guide" && hide != msg.end() && guide_->set(hide->second)) {
             log_info("guide: BMW's turn box %s while the map shows", guide_->hide() ? "hidden" : "shown");
             feeds_->set_guide_hold(guide_->hide());
         } else if (cmd == "cluster" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             feeds_->set_cluster(on->second == "1");
-        } else if (cmd == "fullscreen" && on != msg.end() &&
-                   (on->second == "0" || on->second == "1" || on->second == "2")) {
-            feeds_->set_fullscreen((unsigned)(on->second[0] - '0'));
+        } else if (cmd == "fullscreen" && (on != msg.end() || fade != msg.end())) {
+            if (on != msg.end()) {
+                if (on->second == "0" || on->second == "1" || on->second == "2")
+                    feeds_->set_fullscreen((unsigned)(on->second[0] - '0'));
+                else
+                    log_warn("fullscreen: on must be 0, 1 or 2, not %s", on->second.c_str());
+            }
+            /* and how wide its edge fades */
+            if (fade != msg.end()) {
+                char *end = nullptr;
+                const long v = std::strtol(fade->second.c_str(), &end, 10);
+                if (!fade->second.empty() && !*end && v >= (long)kFadeMin && v <= (long)kFadeMax)
+                    feeds_->set_fullscreen_fade((unsigned)v);
+                else
+                    log_warn("fullscreen: fade %s out of range (%u-%u)", fade->second.c_str(), kFadeMin, kFadeMax);
+            }
         } else if (cmd == "hud" && (on != msg.end() || pct != msg.end() || hx != msg.end() || hy != msg.end() ||
                                     keep != msg.end())) {
             if (on != msg.end()) {
@@ -238,7 +257,7 @@ int serve(Config cfg)
         {"stall_ms", 1000, 600000},
         {"cluster", 0, 1},          {"hud", 0, 1},                   {"hud_fps", 1, 30},
         {"fullscreen", 0, 2},       {"fullscreen_stretch", 0, 1},    {"fullscreen_full_res", 0, 1},
-        {"fullscreen_hole_feather", 0, 64},
+        {"fullscreen_hole_feather", 0, 64}, {"fullscreen_fade", 28, 160},
         {"hud_width_pct", 0, 100},  {"hud_offset_x", -800, 800},     {"hud_offset_y", -800, 800},
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
         {"hud_keep_shown", 0, 1},
@@ -306,6 +325,7 @@ int serve(Config cfg)
         if (parse_holes(cfg.str("fullscreen_holes"), &fc.holes, &why))
             log_warn("fullscreen_holes is ignored: %s; the fullscreen map covers the gauges whole", why.c_str());
         fc.hole_feather = (unsigned)cfg.num("fullscreen_hole_feather");
+        fc.fullscreen_fade = (unsigned)cfg.num("fullscreen_fade");   /* a kombi4 shape's without its own (MapFeeds) */
     }
     if (vc.wide_width) {
         const char *why = parse_map_rect(cfg.str("wide_crop"), &fc.wide_crop);
@@ -638,6 +658,7 @@ void define_keys(Config *cfg)
     cfg->define("fullscreen_full_res", "1");
     cfg->define("fullscreen_holes", "kombi4");
     cfg->define("fullscreen_hole_feather", "12");
+    cfg->define("fullscreen_fade", "52");
     cfg->define("wide_size", "1632x720");
     cfg->define("wide_crop", "278,134,1088,480");
     cfg->define("hud", "0");

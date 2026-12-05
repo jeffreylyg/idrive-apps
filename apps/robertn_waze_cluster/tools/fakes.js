@@ -148,6 +148,9 @@ class FakeRender extends LineServer {
         /* the cluster map's layout, achieved: 0 its slot, 1 under the dial
          * faces, 2 the windowed map (null: a tool without it) */
         this.fullscreen = 0;
+        /* the pixels the fullscreen map's edge fades over (null: a tool
+         * without the setting, or a mask that does not take it) */
+        this.fade = 52;
         this._showTimer = null;
     }
 
@@ -174,6 +177,7 @@ class FakeRender extends LineServer {
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
             if (this.fullscreen !== null) s.fullscreen = this.cluster ? this.fullscreen : 0;
+            if (this.fade !== null) s.fullscreen_fade = this.fade;
         }
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
@@ -213,6 +217,11 @@ class FakeRender extends LineServer {
         }
         if (msg.cmd === 'fullscreen' && this.fullscreen !== null && ['0', '1', '2'].includes(msg.on)) {
             this.fullscreen = Number(msg.on);
+            if (!this.statusDelayMs) this._broadcast(this._status());
+        }
+        /* its edge fade, alone or beside the layout; a tool without it leaves the key */
+        if (msg.cmd === 'fullscreen' && this.fade !== null && /^\d+$/.test(msg.fade) && msg.fade >= 28 && msg.fade <= 160) {
+            this.fade = Number(msg.fade);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
         if (msg.cmd === 'hud' || msg.cmd === 'cluster' || msg.cmd === 'fullscreen') {
@@ -259,7 +268,8 @@ class FakePatch extends LineServer {
         this.mute = false;         /* commands received and not answered */
         this.holdAa = false;       /* an Android Auto change stays busy until releaseAa(failure) */
         this.releaseAa = null;
-        this.map = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, fullscreen: 0 };
+        this.map = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, fullscreen: 0,
+            fullscreen_fade: 52 };
         this.shared = null;
         this.own = {};
         this.active = null;
@@ -381,7 +391,7 @@ class FakePatch extends LineServer {
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],
-            'hud-keep-shown': ['hud_keep_shown'], fullscreen: ['fullscreen'] };
+            'hud-keep-shown': ['hud_keep_shown'], fullscreen: ['fullscreen'], 'fullscreen-fade': ['fullscreen_fade'] };
         if (MAP[msg.cmd]) {
             if (!('profile' in msg) ? this._ownSettings() : this.current === undefined || msg.profile !== this.current ||
                     (msg.own === 1) !== !!(msg.profile && this.own[msg.profile])) {
@@ -389,7 +399,8 @@ class FakePatch extends LineServer {
                     settings: this.map, own_settings: this._ownSettings() });
                 return;
             }
-            const v = msg.cmd === 'hud-pos' ? [msg.hud_x, msg.hud_y] : [msg.cmd === 'hud-size' ? msg.hud_width_pct : msg.on];
+            const v = msg.cmd === 'hud-pos' ? [msg.hud_x, msg.hud_y]
+                : [msg.cmd === 'hud-size' ? msg.hud_width_pct : msg.cmd === 'fullscreen-fade' ? msg.px : msg.on];
             this.map = Object.assign({}, this.map);
             MAP[msg.cmd].forEach((k, i) => { this.map[k] = v[i]; });
             /* answered once saved, with the settings in effect */
