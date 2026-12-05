@@ -13,8 +13,9 @@
  * (GENERATED below): the RHMI data (the menus), the SOME/IP manifest, the
  * permissions, package.json, config/base.json, the runtime's copy of the
  * spec and its texts (zh-CN, LANGUAGE), and the licence notices. One part
- * of it is not kept: the RHMI text files of the languages that repeat
- * en_GB.json, which tools/build.js writes when it packs (tools/texts.js).
+ * of it is not kept: the RHMI text files that repeat the menus' texts, which
+ * are kept once (zh_CN.json; en_GB.json keeps the app's English name) and
+ * which tools/build.js writes when it packs (tools/texts.js).
  * Run this after changing app.json, the kit's tools or the locale;
  * test/fork_tests.js runs it with --check where Python 3 is installed.
  *
@@ -142,21 +143,15 @@ function finish(built, spec) {
     GENERATED.filter((rel) => !out.has(rel)).forEach((rel) => out.set(rel, fs.readFileSync(path.join(built, rel))));
     GENERATED_DIRS.forEach((dir) => walk(built, dir, []).forEach((rel) => out.set(rel, fs.readFileSync(path.join(built, rel)))));
     out.set('rhmiData/application.json', Buffer.from(pretty(json(path.join(built, 'rhmiData', 'application.json')))));
-    // The menus and the widgets' texts are in LANGUAGE alone: the kit builds one language a package. The
+    // The menus and the widgets' texts are in LANGUAGE alone: the kit builds one language a package, and
+    // writes that one table as every display language's. The repository keeps it once, as zh_CN.json. The
     // app's own name is English everywhere but in zh_CN: the car's app list shows it, and the Store's
-    // catalog takes its title from en_GB (release.js appTitle; release/texts has the Chinese one).
+    // catalog takes its title from en_GB (release.js appTitle; release/texts has the Chinese one). So
+    // en_GB.json keeps that name, its one entry, and tools/build.js packs every language's file but
+    // zh_CN's as the menus' texts under it (tools/texts.js). What the kit writes is checked here: these
+    // languages, each with the menus' texts.
     const titleId = 'SID_' + (spec.id + '_TITLE').toUpperCase().replace(/[^A-Z0-9]+/g, '_');
     const texts = `${TEXTS.DIR}/`;
-    [...out.keys()].filter((rel) => rel.startsWith(texts) && rel !== TEXTS.file('zh_CN')).forEach((rel) => {
-        const table = JSON.parse(out.get(rel).toString('utf8'));
-        if (typeof table[titleId] !== 'string') {
-            throw new Error(`${rel} has no ${titleId}`);
-        }
-        table[titleId] = spec.title;
-        out.set(rel, Buffer.from(JSON.stringify(table)));
-    });
-    // The repository keeps the text files of TEXTS.KEPT. Every other language's is en_GB.json byte for byte,
-    // and tools/build.js packs it as that: what the kit writes is checked against tools/texts.js here.
     const written = [...out.keys()].filter((rel) => rel.startsWith(texts)).sort();
     const listed = TEXTS.KEPT.concat(TEXTS.COPIES).map(TEXTS.file).sort();
     const only = (a, b) => a.filter((rel) => b.indexOf(rel) < 0).map((rel) => path.basename(rel)).join(', ') || 'none';
@@ -164,13 +159,19 @@ function finish(built, spec) {
         throw new Error('tools/texts.js does not list the text files the kit\'s build writes ' +
             `(not listed: ${only(written, listed)}; not written: ${only(listed, written)})`);
     }
-    const atPack = new Set(TEXTS.COPIES.map(TEXTS.file));
+    const menus = JSON.parse(out.get(TEXTS.file(TEXTS.MENUS)).toString('utf8'));
+    if (typeof menus[titleId] !== 'string') {
+        throw new Error(`${TEXTS.file(TEXTS.MENUS)} has no ${titleId}`);
+    }
+    const atPack = new Set([TEXTS.NAME].concat(TEXTS.COPIES).map(TEXTS.file));
     atPack.forEach((rel) => {
-        if (!out.get(rel).equals(out.get(TEXTS.file(TEXTS.SOURCE)))) {
-            throw new Error(`${rel} is not ${TEXTS.SOURCE}.json byte for byte, as tools/build.js packs it`);
+        if (JSON.stringify(JSON.parse(out.get(rel).toString('utf8'))) !== JSON.stringify(menus)) {
+            throw new Error(`the kit's ${rel} does not hold the menus' texts (${TEXTS.MENUS}.json), as tools/build.js packs it`);
         }
         out.delete(rel);
     });
+    atPack.delete(TEXTS.file(TEXTS.NAME));
+    out.set(TEXTS.file(TEXTS.NAME), Buffer.from(pretty({ [titleId]: spec.title })));
     // every other file of the build is a copy of ours: one that differs means the layout above is wrong
     walk(built, '', []).filter((rel) => !out.has(rel) && !atPack.has(rel)).forEach((rel) => {
         const ours = path.join(PKG, rel);

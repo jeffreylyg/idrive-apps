@@ -45,7 +45,7 @@ and temperatures, is a separate app.)*
 | [`native/cluster-render`](native/cluster-render) | the cluster renderer: one service that draws every app's layers on the instrument cluster and the HUD, on iDrive 7 and iDrive 8 |
 | [`native/waze-on-cluster`](native/waze-on-cluster) | the CarPlay map (Waze, Apple Maps or Google Maps), or Android Auto's, on the instrument cluster, drawn through cluster-render |
 | [`apps/robertn_waze_cluster`](apps/robertn_waze_cluster) | the iDrive app for it: where the map shows, the patches' status and buttons, Logs |
-| [`apps/jeffreylyg_cockpit`](apps/jeffreylyg_cockpit) | this fork's Cockpit widgets: a speed readout, a turn card, the arrival time and a right-side card over the cluster map, from Cockpit+ (GPL-3.0-only) |
+| [`apps/jeffreylyg_cockpit`](apps/jeffreylyg_cockpit) | this fork's Cockpit widgets: a speed readout, a turn card with the lanes to take, the arrival time and a right-side card over the cluster map, from Cockpit+ (GPL-3.0-only) |
 | [`release`](release) | builds and publishes the Store catalog |
 | `tools` | `oap_pack.js`, `oap_link.js`: pack the app |
 

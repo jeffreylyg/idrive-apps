@@ -6,10 +6,10 @@
  *   node tools/preview.js [out folder]        (default: the system's temp folder)
  *
  * One picture per layout: the 1920x720 cluster with Fullscreen with dials
- * (every widget and outer readout, on the panel), and with Windowed map (the turn card and
- * the arrival capsule, in the 1088x480 map slot at 416,120). The cluster's
+ * (every widget and outer readout, on the panel), and with Windowed map (the turn card, the
+ * lanes and the arrival capsule, in the 1088x480 map slot at 416,120). The cluster's
  * own gauges and the map are not drawn: a dark field stands for the map, an
- * outline for the map slot. The values are made up (a route, a song).
+ * outline for the map slot. The values are made up (a route with its lanes, a song).
  */
 const fs = require('fs');
 const os = require('os');
@@ -23,6 +23,18 @@ const units = require(path.join(JS, 'units'));
 const PANEL = { w: 1920, h: 720 };
 const SLOT_AT = { x: 416, y: 120 };
 
+/* The lanes before a right turn: two to take, of four. */
+const LANES = {
+    lanes: [
+        { follow: 'NONE', follows: [], others: ['LEFT'], hi: false, info: 'NONE' },
+        { follow: 'NONE', follows: [], others: ['STRAIGHT_ON'], hi: false, info: 'NONE' },
+        { follow: 'RIGHT', follows: ['RIGHT'], others: ['STRAIGHT_ON'], hi: true, info: 'NONE' },
+        { follow: 'RIGHT', follows: ['RIGHT'], others: [], hi: true, info: 'NONE' },
+    ],
+    rec: 3,
+    markers: ['SOLID', 'DASHED', 'DASHED', 'DASHED', 'SOLID'],
+};
+
 function model(road) {
     return {
         units: units.METRIC_PRESET,
@@ -34,7 +46,9 @@ function model(road) {
             oilTempC: 92, coolantTempC: 90, gearboxOilC: 78, v12: 14.1, soc12: 88, cabinTempC: 22, brakeBar: 14, frictionG: 0.18, driverBraking: true,
             hudNav: {
                 routeActive: true,
-                show: { kind: 'turn', dir: 'RIGHT', dist: '200', unit: 'm', road },
+                show: { kind: 'turn', dir: 'RIGHT', dist: '200', unit: 'm', road, lanes: LANES },
+                lanes: LANES,
+                hasLanes: true,
                 turnDistMeters: 200,
                 eta: { hour: 20, min: 45, text: '20:45', remainSec: 1320, remainMeters: 12400 },
             },

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+New: the lanes of the turn ahead, on the cluster. Where the route gives
+lane guidance (the phone's maps app through CarPlay or Android Auto, or
+BMW's navigation), a strip under the turn card shows the lanes before the
+turn: the ones to take bright with a blue line under them, the others dim,
+at most six. It shows with Fullscreen with dials and with Windowed map,
+under the turn card, and moves with the card. It has its own switch (on
+unless switched off), size and background on the Nav cards and speed page,
+and Widget positions moves it from its place under the card. Cockpit+
+draws lanes on its HUD only.
+
+Traditional Chinese is no longer shipped: this repository keeps its wording
+in Simplified Chinese and English only. A head unit set to Traditional
+Chinese shows the Simplified Chinese menus, as a head unit of any other
+language does, and Display language offers Simplified Chinese and English
+(a saved choice of Traditional Chinese shows Simplified Chinese).
+
 ## 0.1.0.1
 
 The widgets are now those of Cockpit+ 0.9.22 (0.1.0 had 0.9.15's), still

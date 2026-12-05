@@ -96,13 +96,14 @@ The app is in the head unit's display language.
 
   **Cockpit widgets**, a separate app of this repository
   ([its README](../jeffreylyg_cockpit/README.md)), draws over the map and
-  follows this layout: a digital speed readout, the gear, a turn card, the
-  arrival time, a right-side card (media, trip values, tyres) and readouts
-  round the gauges (brake pressure, oil and coolant temperature, cabin
-  temperature, the 12 V battery) with Fullscreen with dials, where the map
-  covers BMW's digital speed and the cluster takes its right-side widget
-  off the screen; the turn card and the arrival time with Windowed map;
-  nothing with Upstream small map.
+  follows this layout: a digital speed readout, the gear, a turn card with
+  the lanes to take under it, the arrival time, a right-side card (media,
+  trip values, tyres) and readouts round the gauges (brake pressure, oil
+  and coolant temperature, cabin temperature, the 12 V battery) with
+  Fullscreen with dials, where the map covers BMW's digital speed and the
+  cluster takes its right-side widget off the screen; the turn card, the
+  lanes and the arrival time with Windowed map; nothing with Upstream
+  small map.
   During a phone call that app also has the Fullscreen with dials map
   give the cluster back, as Cockpit+ does: the map moves to the central
   map area until the call is over, so the cluster shows its own speed and

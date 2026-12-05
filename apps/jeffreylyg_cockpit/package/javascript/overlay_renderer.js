@@ -36,6 +36,7 @@ const {
 const {
     NW: HUD_NAV_W, NH: HUD_NAV_H, ROAD_W: HUD_ROAD_W, ROAD_H: HUD_ROAD_H,
     drawHudNav, drawHudRoadBanner, drawExitBadge, measureExitBadge, hudNavKey, hudRoadKey,
+    drawLaneRow, laneWindow,
 } = require('./hud_nav_renderer');
 const { drawArrow } = require('./redline_hud_nav');
 const { metres } = require('./redline_nav');
@@ -257,6 +258,18 @@ const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
 // Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
 const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
+// The lanes of the turn ahead, under the turn card: this fork's (Cockpit+ 0.9.22 draws lanes on the
+// HUD only). Up to six lanes of 40x50 at its standard size, as a row of its HUD's
+// (hud_nav_renderer.js, drawLaneRow). It sits under the turn card and moves with it, and has its
+// own size, plate and offsets from that place (the last as far as LANE_BAR_NUDGE).
+const LANE_BAR_BASE = { w: 276, h: 74 };
+const LANE_BAR_CELL = { w: 40, h: 50 };
+const LANE_BAR_GAP = 4;
+const LANE_BAR_NUDGE = { minX: -520, maxX: 520, minY: -120, maxY: 520 };
+const LANE_BAR_COL = [244, 248, 255, 255];
+const LANE_BAR_DIM = [116, 136, 162, 240];
+const LANE_BAR_ACCENT = [56, 199, 255, 255];
+const LANE_BAR_RIM = [2, 6, 12, 150];
 
 // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
 const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
@@ -275,15 +288,16 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
 const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
 const PANEL_ALL_LAYERS = [
     'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
-    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill',
+    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'lane_bar', 'eta_pill',
 ];
 const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
 // The windowed map's cards, in the map slot's own pixels (1088x480, at panel 416,120): the
-// turn card at its top and the arrival capsule at its bottom, centred between the dials.
+// turn card at its top with the lanes under it and the arrival capsule at its bottom, centred
+// between the dials.
 const MAP_SLOT = { w: 1088, h: 480 };
 const SLOT_TURN_CARD_BASE = { x: 344, y: 8, w: 400, h: 96 };
 const SLOT_ETA_PILL_BASE = { x: 344, y: 426, w: 400, h: 46 };
-const SLOT_CARD_LAYERS = ['map_turn_card', 'map_eta_pill'];
+const SLOT_CARD_LAYERS = ['map_turn_card', 'map_lane_bar', 'map_eta_pill'];
 
 /* A card's place in the map slot: its base moved by the card's X/Y offsets, kept inside the slot. */
 function slotCardRect(base, nudgeX, nudgeY) {
@@ -293,6 +307,36 @@ function slotCardRect(base, nudgeX, nudgeY) {
         w: base.w,
         h: base.h,
     };
+}
+
+/* The lanes to draw: the route's lanes right now (NavTracker.snapshot: the shown manoeuvre's, or
+ * lanes that came before one), when there are any. */
+function laneRowOf(hn) {
+    const L = hn && (hn.lanes || (hn.show && hn.show.lanes));
+    return (L && Array.isArray(L.lanes) && L.lanes.length > 0) ? L : null;
+}
+
+/* The lane strip's place: centred under the turn card, a few pixels below it (at the card's own
+ * place where the card is switched off), moved by the strip's own offsets. Kept inside its target
+ * (the panel, or the map slot). */
+function laneBarRect(card, cardOn, scale, bounds, nudgeX, nudgeY) {
+    const w = Math.round(LANE_BAR_BASE.w * scale);
+    const h = Math.round(LANE_BAR_BASE.h * scale);
+    const nx = clamp(Math.round(Number(nudgeX) || 0), LANE_BAR_NUDGE.minX, LANE_BAR_NUDGE.maxX);
+    const ny = clamp(Math.round(Number(nudgeY) || 0), LANE_BAR_NUDGE.minY, LANE_BAR_NUDGE.maxY);
+    return {
+        x: clamp(Math.round(card.x + card.w / 2 - w / 2) + nx, 0, bounds.w - w),
+        y: clamp((cardOn ? card.y + card.h + LANE_BAR_GAP : card.y) + ny, 0, bounds.h - h),
+        w,
+        h,
+    };
+}
+
+/* What a painted lane strip shows: its lanes, their separators and which ones are cut off. */
+function laneBarKey(L) {
+    const win = laneWindow(L);
+    return win.lanes.map((l) => (l.hi ? '*' : '') + (l.follows || [l.follow]).join('+') + '/' + (l.others || []).join('+') + '/' + l.info).join(',') +
+        '|' + (win.markers || []).join(',') + '|' + (win.cutL ? 'L' : '') + (win.cutR ? 'R' : '');
 }
 
 const COL = {
@@ -1268,6 +1312,9 @@ class OverlayRenderer {
         const clusterSpeedEnabled = speedSettingOn && layoutState.widgets.speed.enabled !== false;
         const clusterTurnCardEnabled = s.clusterTurnCard !== false && layoutState.widgets.guidance_turn_card.enabled !== false;
         const clusterEtaEnabled = s.clusterEtaPill !== false && layoutState.widgets.eta_pill.enabled !== false;
+        const clusterLaneBarEnabled = s.clusterLaneBar !== false;
+        const laneBarScale = scaleFactorOf(s.laneBarScale);
+        const laneBarPlate = resolvePlateStyle(s.laneBarPlate, 'glass_light');
         const speedScale = scaleFactorOf(s.speedScale);
         const speedFontStyle = (s.speedFontStyle === 'oem' || s.speedFontStyle === 'num') ? 'oem' : 'sport';
         const showMediaBackdrop = s.mediaBackdrop !== false;
@@ -1490,6 +1537,11 @@ class OverlayRenderer {
         const showClusterEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj);
         const showSlotTurnCard = Boolean(slotCards && clusterTurnCardEnabled && turnCardGuide);
         const showSlotEtaPill = Boolean(slotCards && clusterEtaEnabled && clusterEtaObj);
+        // The lanes of the turn ahead, for as long as the route gives any: not held to the turn
+        // card's trigger distance (lanes can come before the card does).
+        const laneRow = (routeOn && clusterLaneBarEnabled) ? laneRowOf(hn) : null;
+        const showClusterLaneBar = Boolean(panelAllowed && laneRow);
+        const showSlotLaneBar = Boolean(slotCards && laneRow);
         const showHudMain = Boolean(
             showHud && (
                 hudLine1 !== 'off' ||
@@ -1510,6 +1562,7 @@ class OverlayRenderer {
             showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
             showHvSocGauge, showCabinTemp,
             showClusterSpeed, showClusterTurnCard, showClusterEtaPill, turnDistMeters,
+            showClusterLaneBar, showSlotLaneBar,
             hostModeActive: this.hostModeActive,
             userMapMode: this.userMapMode,
             mapLayout, slotCards, showSlotTurnCard, showSlotEtaPill,
@@ -1627,7 +1680,8 @@ class OverlayRenderer {
             this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
 
             // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
-            if (showClusterTurnCard) {
+            // (its place is the lane strip's anchor too, so it is worked out for either)
+            const tcRect = (showClusterTurnCard || showClusterLaneBar) ? (() => {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
                 const tcNy = clamp(Number(s.turnCardNudgeY) || 0, -18, 500);
                 const tcCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.guidance_turn_card);
@@ -1639,9 +1693,11 @@ class OverlayRenderer {
                     w: tcW,
                     h: tcH,
                 };
-                const tcRect = resolveWidgetRect(layoutState, 'guidance_turn_card', tcCustom ? TURN_CARD_BASE : tcScaledBase, cx + tcNx, cy + tcNy, {
+                return resolveWidgetRect(layoutState, 'guidance_turn_card', tcCustom ? TURN_CARD_BASE : tcScaledBase, cx + tcNx, cy + tcNy, {
                     minX: 220, maxX: 1740 - tcScaledBase.w, minY: 0, maxY: 540,
                 });
+            })() : null;
+            if (showClusterTurnCard) {
                 const lTc = this._ensureOrLocal('guidance_turn_card', Object.assign({ target: 'panel', visible: true, z: 15 }, tcRect));
                 const tk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
                 if (tk !== lTc._renderedKey || (this.cr && !lTc.prevBuf)) {
@@ -1652,6 +1708,21 @@ class OverlayRenderer {
                 this._upload('guidance_turn_card');
             } else {
                 this._setVisible('guidance_turn_card', false);
+            }
+
+            // 1a4. The lanes of the turn ahead, under the turn card (this fork's; Cockpit+ draws lanes on the HUD only)
+            if (showClusterLaneBar) {
+                const lbRect = laneBarRect(tcRect, clusterTurnCardEnabled, laneBarScale, { w: 1920, h: 720 }, s.laneBarNudgeX, s.laneBarNudgeY);
+                const lLb = this._ensureOrLocal('lane_bar', Object.assign({ target: 'panel', visible: true, z: 16 }, lbRect));
+                const lk = [laneBarKey(laneRow), laneBarPlate, lbRect.w + 'x' + lbRect.h].join('|');
+                if (lk !== lLb._renderedKey || (this.cr && !lLb.prevBuf)) {
+                    this._paintClusterLaneBar(lLb.cv, laneRow, laneBarPlate, laneBarScale);
+                    lLb._renderedKey = lk;
+                }
+                this._setVisible('lane_bar', true);
+                this._upload('lane_bar');
+            } else {
+                this._setVisible('lane_bar', false);
             }
 
             // 1a5. Bottom-Center iOS Arrival ETA Capsule (760..1160, 628..674 by default; scalable with GEAR_WIN guard)
@@ -2071,6 +2142,21 @@ class OverlayRenderer {
             this._upload('map_turn_card');
         } else {
             this._setVisible('map_turn_card', false);
+        }
+        if (showSlotLaneBar) {
+            // at its standard size, as the slot's cards are: the size settings are the panel's
+            const lbRect = laneBarRect(slotCardRect(SLOT_TURN_CARD_BASE, s.turnCardNudgeX, s.turnCardNudgeY), clusterTurnCardEnabled, 1, MAP_SLOT,
+                s.laneBarNudgeX, s.laneBarNudgeY);
+            const lLb = this._ensureOrLocal('map_lane_bar', Object.assign({ target: 'map', klass: 'overlay', contend: false, visible: true, z: 22 }, lbRect));
+            const lk = [laneBarKey(laneRow), laneBarPlate, lbRect.w + 'x' + lbRect.h].join('|');
+            if (lk !== lLb._renderedKey || (this.cr && !lLb.prevBuf)) {
+                this._paintClusterLaneBar(lLb.cv, laneRow, laneBarPlate, 1);
+                lLb._renderedKey = lk;
+            }
+            this._setVisible('map_lane_bar', true);
+            this._upload('map_lane_bar');
+        } else {
+            this._setVisible('map_lane_bar', false);
         }
         if (showSlotEtaPill) {
             const epRect = slotCardRect(SLOT_ETA_PILL_BASE, s.etaPillNudgeX, s.etaPillNudgeY);
@@ -3354,6 +3440,37 @@ class OverlayRenderer {
         return true;
     }
 
+    /* The lanes of the turn ahead as a row of Cockpit+'s HUD (hud_nav_renderer.js, drawLaneRow): the
+     * lanes to take bright with a blue line under them, the others dim; at most six, round the
+     * ones to take. BMW's navigation can give a second row, the lanes after these: not drawn. */
+    _paintClusterLaneBar(cv, L, plateOpt, scaleOpt) {
+        cv.clear(COL.clear);
+        if (!L || !Array.isArray(L.lanes) || !L.lanes.length) return false;
+
+        const plateStyle = resolvePlateStyle(plateOpt, 'glass_light');
+        const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
+        const n = laneWindow(L).lanes.length;
+        const cellW = LANE_BAR_CELL.w * sc;
+        const cellH = LANE_BAR_CELL.h * sc;
+        const rowW = n * cellW;
+        const boxW = Math.min(cv.w, Math.round(rowW + 36 * sc));
+        if (plateStyle !== 'none') {
+            paintNaturalGlassPlate(cv, Math.max(10, Math.round(14 * sc)), {
+                style: plateStyle,
+                box: { x: Math.round((cv.w - boxW) / 2), y: 0, w: boxW, h: cv.h },
+            });
+        }
+        const cx = cv.w / 2;
+        const cy = Math.round(cv.h / 2) - 3;   // the line under a lane to take has its six pixels below the row
+        const row = { maxW: rowW, cellMaxW: cellW, h: cellH, alpha: 1, underlineAlpha: 1 };
+        // a dark rim round the arrows and lines, so they read over a bright map through a light plate too
+        [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach((d) => {
+            drawLaneRow(cv, L, cx + d[0], cy + d[1], LANE_BAR_RIM, LANE_BAR_RIM, LANE_BAR_RIM, row);
+        });
+        drawLaneRow(cv, L, cx, cy, LANE_BAR_COL, LANE_BAR_DIM, LANE_BAR_ACCENT, row);
+        return true;
+    }
+
     _paintClusterEtaPill(cv, eta, units, plateOpt, scaleOpt) {
         cv.clear(COL.clear);
         if (!eta || (!eta.text && typeof eta.remainMeters !== 'number')) return false;
@@ -3485,4 +3602,5 @@ module.exports = {
     PANEL_ALL_LAYERS,
     MAP_LAYER_NAMES,
     SLOT_CARD_LAYERS, SLOT_TURN_CARD_BASE, SLOT_ETA_PILL_BASE, MAP_SLOT, slotCardRect, APP_NAME,
+    LANE_BAR_BASE, LANE_BAR_CELL, LANE_BAR_GAP, LANE_BAR_NUDGE, laneBarRect, laneBarKey, laneRowOf,
 };

@@ -8,8 +8,10 @@
  * The tree is package/ in the repository, and <id>@<version>/ in a release
  * build (release.js stageTree). It is packed as it is (tools/oap_pack.js:
  * the package.json files[], flat, the same bytes on any machine) with one
- * addition: the text file of each display language the tree does not keep,
- * which is en_GB.json's bytes (tools/texts.js). They are written into a
+ * addition: the display languages' text files. The tree keeps the menus'
+ * texts once (zh_CN.json) and the app's English name (en_GB.json); every
+ * other language's file, en_GB.json's whole table among them, is those
+ * texts under that name (tools/texts.js). They are written into a
  * scratch copy of the tree, and that copy is packed: the tree stays as it
  * is, which a release build asks of a build (release.js buildIn). The
  * app's modules are plain files in javascript/, and what is generated from

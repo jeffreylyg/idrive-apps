@@ -2708,11 +2708,13 @@ function inBox(x, y, box) {
                 hudNav: hn,
             },
         };
-        const settings = { enabled: true, hudNavMode: 'own_nav_minimap', turnCardTriggerM: '350', clusterSpeedOverlay: 'on' };
+        // As Cockpit+'s, with this fork's own lane strip (under the turn card; fork_tests.js) switched off
+        const settings = { enabled: true, hudNavMode: 'own_nav_minimap', turnCardTriggerM: '350', clusterSpeedOverlay: 'on', clusterLaneBar: false };
         r.render(model, settings, 1200);
 
         // Verify cluster lane_guidance is removed (stock OEM cluster lanes used) while ETA pill & speed work cleanly
         assert.strictEqual(r.layers.lane_guidance, undefined, 'cluster lane_guidance must not be created');
+        assert.strictEqual(r.layers.lane_bar, undefined, 'and this fork\'s lane strip is not made while it is switched off');
         assert.strictEqual(r.layers.eta_pill.visible, true);
         assert.strictEqual(r.layers.eta_pill.rect.x, 760);
         assert.strictEqual(r.layers.eta_pill.rect.y, 628);

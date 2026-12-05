@@ -7,7 +7,8 @@ iDrive 7 and the KOMBI4 cluster:
 
 - a **digital speed readout**, with the gear under it,
 - a **turn card** (arrow, distance, road) before each turn of the phone's
-  or the car's route,
+  or the car's route, with the **lanes** to take under it where the route
+  gives them,
 - an **arrival-time capsule** (arrival time, time and distance left),
 - a **right-side card** with pages for media (cover, title, artist,
   progress), trip values and tyre pressures, paged with the BC button,
@@ -18,14 +19,13 @@ iDrive 7 and the KOMBI4 cluster:
 It is Cockpit+'s own app (GPL-3.0-only), its 0.9.22, changed to work beside
 this repository's tools instead of Cockpit+'s builds of them and without
 its HUD widgets ([What is changed](#what-is-changed-from-cockpit)). Its
-menus are in Chinese: Simplified, or Cockpit+'s Traditional Chinese on a
-head unit set to that (the dozen texts this repository added are English
-there). The widgets' texts follow **Display language**: Simplified Chinese
-unless Traditional Chinese or English is chosen.
+menus are in Simplified Chinese, whatever the head unit's language. The
+widgets' texts follow **Display language**: Simplified Chinese unless
+English is chosen.
 
 ![Every widget, with Fullscreen with dials](docs/cockpit-fullscreen-with-dials.png)
 
-![The turn card and the arrival time, with Windowed map](docs/cockpit-windowed-map.png)
+![The turn card, the lanes and the arrival time, with Windowed map](docs/cockpit-windowed-map.png)
 
 The pictures are drawn on a computer (`node tools/preview.js`) with made-up
 values: a dark field stands for the map, the outline is the central map
@@ -40,12 +40,27 @@ chosen in Maps on cluster, and only while the map is on the cluster.
 | Cluster map layout | Drawn | BMW's own |
 |---|---|---|
 | **Fullscreen with dials** | Every widget, over the whole cluster. The speed readout is where the map covers BMW's digital speed; the right-side card is where the cluster takes its own right-side widget off the screen while a map covers the whole cluster; the readouts sit in the free corners and beside BMW's own: the brake bar under the right dial (not in Park), oil and coolant temperature bottom left, the 12 V battery bottom right, the cabin temperature in the bottom bar. | The dial rings, BMW's outer readouts, the bottom bar, the warning lights. |
-| **Windowed map** | The turn card and the arrival time, inside the central map area. | Everything else, the digital speed and the right-side widget (the one the BC button pages) among them. |
+| **Windowed map** | The turn card, the lanes and the arrival time, inside the central map area. | Everything else, the digital speed and the right-side widget (the one the BC button pages) among them. |
 | **Upstream small map**, or no map on the cluster | Nothing. | The whole cluster. |
 
 A change of layout is followed within about a second. Without a route the
-turn card and the arrival time are not drawn; the turn card shows from 350 m
-before a turn (a setting). Each widget and readout has its own switch.
+turn card, the lanes and the arrival time are not drawn; the turn card shows
+from 350 m before a turn (a setting). Each widget and readout has its own
+switch.
+
+**The lanes.** Where the route gives lane guidance, a strip under the turn
+card shows the lanes before the turn: the ones to take bright, with a blue
+line under them, the others dim. A road with more than six lanes shows the
+six round the ones to take, with dots at the end that is cut. The strip
+shows as soon as the route gives lanes, which can be before the turn card
+does, and goes when it gives none. It sits under the turn card and moves
+with it (with the card switched off, where the card would be). Its switch,
+its size and its background are beside the card's, each its own, and
+**Widget positions** moves it from its place under the card.
+Lane guidance comes from the phone's maps app through CarPlay or Android
+Auto, or from BMW's navigation. A route that gives none shows no strip:
+**Live data**'s navigation row says `[4 lanes]` while lanes arrive. BMW's
+navigation can give a second row, the lanes after these; it is not drawn.
 
 **During a phone call** (ringing, dialling, talking or on hold, and two
 seconds after it ends) Fullscreen with dials gives the whole cluster back,
@@ -89,13 +104,14 @@ The menus are Cockpit+'s, without its HUD page and its map settings.
   corners show; the gear's place; two optional lines under the speed
   (consumption, power; off unless chosen); whether a tyre, gearbox or 12 V
   warning brings its page up. The warnings can be previewed.
-- **Nav cards and speed:** the turn card, the arrival time and the speed
-  readout, each on or off, with its size and a translucent plate or none
-  behind it; how far before a turn the card shows and how its text is
-  aligned; the speed's digits (Cockpit+'s or BMW's) and an offset added to
-  the speed shown.
-- **Widget positions:** moves the turn card, the arrival time, the speed
-  readout and the gear in steps of 2, 10 or 30 pixels.
+- **Nav cards and speed:** the turn card, the lanes under it, the arrival
+  time and the speed readout, each on or off, with its size and a
+  translucent plate or none behind it; how far before a turn the card
+  shows and how its text is aligned; the speed's digits (Cockpit+'s or
+  BMW's) and an offset added to the speed shown.
+- **Widget positions:** moves the turn card (the lanes go with it), the
+  lanes from their place under it, the arrival time, the speed readout and
+  the gear in steps of 2, 10 or 30 pixels.
 - **Live data:** what the app receives right now, for a report when a
   widget shows nothing; **read the diagnostic values now**, and a 30-second
   recording of the brake values to a file (below).
@@ -108,7 +124,7 @@ them from the car and from CarPlay, Android Auto or BMW's navigation:
 | Widget | Service |
 |---|---|
 | Speed, units | `Vehicle2.statusCarSpeed2`, `Vehicle`, `EnvironmentalInformation`, `KombiIF` |
-| Turn card, arrival time | `Guidance`, `GuidanceEventList`, `GuidanceRenderedContent`, `ProjectedModeGuiding`, `CarPlayManager`, `AndroidAutoProjectedManager` |
+| Turn card, lanes, arrival time | `Guidance`, `GuidanceEventList`, `GuidanceRenderedContent`, `ProjectedModeGuiding`, `CarPlayManager`, `AndroidAutoProjectedManager` |
 | Media page | `HmiMediaState`, `MediaPlayer` |
 | BC button | `KombiIF.statusKombiSelection`, `Light` (the stalk) |
 | Trip and tyre pages | `KombiIF`, `CDS`, `CDS2`, `BasicDataSet`, `TPMS`, `Vehicle`, `Charging` |
@@ -180,6 +196,17 @@ Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
   map slot the map keeps its size and place (the part of the picture that
   was there); Cockpit+'s own waze-on-cluster shows the picture's middle,
   a twentieth smaller.
+- **Lanes under the turn card.** Cockpit+ 0.9.22 draws lane guidance on
+  its HUD and none on the cluster (its code leaves that to the cluster's
+  own lane bar). Here a strip under the turn card draws the lanes, in
+  either layout, with the lane painter of Cockpit+'s HUD
+  (`hud_nav_renderer.js`, `drawLaneRow`; `overlay_renderer.js`,
+  `_paintClusterLaneBar`). Switched off, the cluster is as Cockpit+'s.
+- **No Traditional Chinese.** Cockpit+ has a Traditional Chinese locale:
+  its menus on a head unit set to that language, and a choice of **Display
+  language**. This repository keeps its wording in Simplified Chinese and
+  English only, so that locale is not shipped: such a head unit shows the
+  Simplified Chinese menus, as a head unit of any other language does.
 - **Demo data is off** unless chosen; Cockpit+ shows it until the first
   value arrives from the car.
 - The renderer's client is this repository's
@@ -203,7 +230,7 @@ test/                    Cockpit+'s tests, adapted, and this repository's own
 
 ```sh
 node test/cockpit_plus_tests.js   # Cockpit+'s tests of what is unchanged
-node test/fork_tests.js           # the layouts, the speed's text layers, read-only UDS, the package, the menus
+node test/fork_tests.js           # the layouts, the phone call, the lanes, the speed's text layers, read-only UDS, the package, the menus
 node tools/gen.js                 # after changing app.json or the locale (needs python3)
 node tools/preview.js docs        # the pictures above
 ```
@@ -214,12 +241,13 @@ version is `package/package.json`'s, set by a release.
 
 The package has a menu text file for each of the head unit's 33 display
 languages, as the kit's build writes them: `zh_CN.json` (Simplified
-Chinese), `zh_TW.json` (Traditional Chinese, Cockpit+'s) and 31 that hold
-the Simplified Chinese menus under the app's English name. `package/`
-keeps those two and `en_GB.json`;
-`tools/build.js` writes the other 30, each `en_GB.json` byte for byte, into
-the copy of the tree it packs, and `tools/gen.js` checks the list in
-`tools/texts.js` against the kit's build.
+Chinese) and 32 that hold the same menus under the app's English name.
+`package/` keeps the menus' texts once, in `zh_CN.json`, and the English
+name as the one entry of `en_GB.json`, where the Store's catalog reads its
+title. `tools/build.js` writes the 32 files, `en_GB.json`'s whole table
+among them, into the copy of the tree it packs, and `tools/gen.js` checks
+the list in `tools/texts.js` against the kit's build. The app's wording is
+Simplified Chinese and English alone.
 
 ## License and credits
 

@@ -170,6 +170,9 @@
     "turnCardScale",
     "turnCardTextOffsetX",
     "turnCardPlate",
+    "clusterLaneBar",
+    "laneBarScale",
+    "laneBarPlate",
     "clusterEtaPill",
     "etaPillScale",
     "etaPillPlate",
@@ -319,10 +322,6 @@
     [
      "zh-CN",
      "简体中文"
-    ],
-    [
-     "zh-TW",
-     "繁体中文"
     ],
     [
      "en",
@@ -852,6 +851,64 @@
    ]
   },
   {
+   "key": "clusterLaneBar",
+   "label": "转向卡下方的车道指引",
+   "type": "bool",
+   "default": true
+  },
+  {
+   "key": "laneBarScale",
+   "label": "车道条尺寸大小",
+   "type": "choice",
+   "default": "standard",
+   "options": [
+    [
+     "compact",
+     "紧凑 (85%)"
+    ],
+    [
+     "standard",
+     "标准 (100%)"
+    ],
+    [
+     "large",
+     "大号 (115%)"
+    ],
+    [
+     "xlarge",
+     "超大号 (130%)"
+    ]
+   ]
+  },
+  {
+   "key": "laneBarPlate",
+   "label": "车道条背景样式",
+   "type": "choice",
+   "default": "glass_light",
+   "options": [
+    [
+     "glass_light",
+     "轻透半透明玻璃底板"
+    ],
+    [
+     "glass_frost",
+     "磨砂烟熏玻璃底板"
+    ],
+    [
+     "glass",
+     "深色半透明玻璃底板"
+    ],
+    [
+     "outline_only",
+     "仅细边框线 (透明背景)"
+    ],
+    [
+     "none",
+     "透明无背景 (仅显示文字)"
+    ]
+   ]
+  },
+  {
    "key": "clusterEtaPill",
    "label": "底部预计到达 ETA 胶囊",
    "type": "bool",
@@ -1081,6 +1138,39 @@
    ]
   },
   {
+   "key": "laneBarNudgeX",
+   "label": "车道条 X 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -160,
+    -80,
+    -30,
+    0,
+    30,
+    80,
+    160
+   ]
+  },
+  {
+   "key": "laneBarNudgeY",
+   "label": "车道条 Y 偏移",
+   "type": "number",
+   "unit": "px",
+   "default": 0,
+   "steps": [
+    -100,
+    -40,
+    -10,
+    0,
+    10,
+    40,
+    100,
+    200
+   ]
+  },
+  {
    "key": "etaPillNudgeX",
    "label": "ETA 胶囊 X 偏移",
    "type": "number",
@@ -1193,6 +1283,10 @@
     [
      "turn_card_text",
      "转向卡文字水平偏移"
+    ],
+    [
+     "lane_bar",
+     "车道指引条"
     ],
     [
      "eta_pill",
@@ -1513,7 +1607,7 @@
   "ALERTS": 31,
   "CLUSTER": 44,
   "COCKPIT_NAV": 65,
-  "LAYOUT_POS": 84,
-  "DIAG": 97
+  "LAYOUT_POS": 87,
+  "DIAG": 100
  }
 }

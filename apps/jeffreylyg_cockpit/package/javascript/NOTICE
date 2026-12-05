@@ -1,9 +1,10 @@
 Cockpit widgets (jeffreylyg_cockpit) - GNU General Public License v3.0 only (GPL-3.0-only, see LICENSE).
 This is the app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, id7_cockpit_plus 0.9.22, GPL-3.0-only),
 itself built upon chyiz/idrive7-cluster-plus (GPL-3.0), changed for github.com/jeffreylyg/idrive-apps:
-it draws over the map waze-on-cluster shows and follows its layout instead of hosting the map, and it draws on
-the cluster only, never on the HUD. The source, with every change in its history, is in that repository
-under apps/jeffreylyg_cockpit.
+it draws over the map waze-on-cluster shows and follows its layout instead of hosting the map, it draws on
+the cluster only, never on the HUD, it draws the lanes of the turn ahead under its turn card, and it has no
+Traditional Chinese texts. The source, with every change in its history, is in that repository under
+apps/jeffreylyg_cockpit.
 
 Bundled runtime dependencies retain their upstream licenses:
 - kit/*, redline_hud_nav.js, redline_nav.js: MIT License (cauliflowermossgrape/idrive7-apps)

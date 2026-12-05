@@ -409,11 +409,18 @@
   "Navigation (Turn Card & Arrival Time)": "导航（转向卡片与到达时间）",
   "Draw the cluster widgets": "在仪表盘上显示部件",
   "Fullscreen with dials: all widgets": "全屏双表盘：显示全部部件",
-  "Windowed map: turn card and arrival time": "小窗地图：显示转向卡片和到达时间",
+  "Windowed map: turn card, lanes and arrival time": "小窗地图：显示转向卡片、车道和到达时间",
   "Nothing drawn: no fullscreen or windowed map on the cluster": "未显示：仪表盘上没有全屏或小窗地图",
   "Phone call: map in its small slot, widgets hidden": "通话中：地图回到中间小地图位置，部件隐藏",
   "panel_scene_id 0x010004f0 conflicts with the map; set 0x010004f8": "panel_scene_id 0x010004f0 与地图冲突；请改为 0x010004f8",
   "Slot 0x202 hides the power gauge; restore panel_slot 0x203": "槽位 0x202 会遮住功率表；请恢复 panel_slot 0x203",
   "Tap any alert below to switch the right-side card for 30s": "点击下方任一报警，右侧卡片切换显示 30 秒",
-  "Nav cards & speed...": "导航卡片与车速..."
+  "Nav cards & speed...": "导航卡片与车速...",
+  "Lane guidance under the turn card": "转向卡下方的车道指引",
+  "Lanes": "车道",
+  "Lane strip size": "车道条尺寸大小",
+  "Lane strip background": "车道条背景样式",
+  "Lane strip X offset": "车道条 X 偏移",
+  "Lane strip Y offset": "车道条 Y 偏移",
+  "Lane guidance strip": "车道指引条"
 }

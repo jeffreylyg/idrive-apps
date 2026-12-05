@@ -13,9 +13,12 @@
  *     cluster-render's text where it has text layers, a picture where it has not.
  *     During a phone call the panel is asked to give way (cluster-render's give_way) and the
  *     fullscreen layout's widgets go, as Cockpit+ gives its panel back; they return with the map.
+ *     The lanes of the turn ahead are drawn under the turn card, in either layout: this fork's
+ *     own (Cockpit+ 0.9.22 draws lanes on its HUD only).
  *  2. Its diagnostics are Cockpit+'s, read-only, and no value is made up by default.
  *  3. The staged tree (package/) is what the Store installs and what tools/gen.js makes; the
- *     package is that tree and a text file for each display language (tools/build.js).
+ *     package is that tree and a text file for each display language (tools/build.js). Its
+ *     wording is Simplified Chinese and English alone: no Traditional Chinese is shipped.
  *  4. The menus work against the kit's head-unit stub, every row and button of them.
  */
 const assert = require('assert');
@@ -33,6 +36,7 @@ const APP_DIR = path.join(PKG, 'javascript');
 const {
     OverlayRenderer, PANEL_ALL_LAYERS, SLOT_CARD_LAYERS, SLOT_TURN_CARD_BASE, SLOT_ETA_PILL_BASE, MAP_SLOT, slotCardRect, APP_NAME,
     SPEED_BASE, TURN_CARD_BASE, ETA_PILL_BASE, RIGHT_WIDGET_BASE,
+    LANE_BAR_BASE, LANE_BAR_CELL, LANE_BAR_GAP, LANE_BAR_NUDGE, laneBarRect, laneBarKey,
 } = require(path.join(APP_DIR, 'overlay_renderer'));
 const { ClusterRender } = require(path.join(APP_DIR, 'cluster_render_client'));
 const unitsMod = require(path.join(APP_DIR, 'units'));
@@ -143,12 +147,13 @@ function fakeClusterRender(hello) {
             setImmediate(() => clientEnd.emit('connect'));
         }
     };
-    /* What each layer the client made looks like now: its `layer` message with every later `set`. */
+    /* What each layer the client has looks like now: its `layer` message with every later `set`; a dropped one is gone. */
     env.state = () => {
         const byRef = {};
         env.ops.forEach((m) => {
             if (m.op === 'layer') byRef[m.ref] = Object.assign({}, m);
             else if (m.op === 'set' && byRef[m.ref]) Object.assign(byRef[m.ref], m);
+            else if (m.op === 'drop') delete byRef[m.ref];
         });
         return Object.keys(byRef).map((k) => byRef[k]);
     };
@@ -187,6 +192,29 @@ function defaultSettings(over) {
  * under the speed and the outer readouts (brake bar, cabin temperature, the two corners). */
 const FULLSCREEN = ['brake_rail', 'cabin_temp', 'corner_left', 'corner_right', 'eta_pill', 'gear_badge', 'guidance_turn_card', 'right_widget', 'speed'];
 const WIDGETS = ['eta_pill', 'guidance_turn_card', 'right_widget', 'speed'];
+/* The windowed map's two cards, on a route that gives no lanes (drivingModel); the lane strip joins them with lanes. */
+const SLOT_CARDS = ['map_eta_pill', 'map_turn_card'];
+/* The lanes before a right turn: four, the two on the right to take (the third goes straight on too). */
+function rightTurnLanes() {
+    return {
+        lanes: [
+            { follow: 'NONE', follows: [], others: ['LEFT'], hi: false, info: 'NONE' },
+            { follow: 'NONE', follows: [], others: ['STRAIGHT_ON'], hi: false, info: 'NONE' },
+            { follow: 'RIGHT', follows: ['RIGHT'], others: ['STRAIGHT_ON'], hi: true, info: 'NONE' },
+            { follow: 'RIGHT', follows: ['RIGHT'], others: [], hi: true, info: 'NONE' },
+        ],
+        rec: 3,
+        markers: ['SOLID', 'DASHED', 'DASHED', 'DASHED', 'SOLID'],
+    };
+}
+/* The route's lanes as NavTracker.snapshot gives them: on the route, and on the manoeuvre shown. */
+function giveLanes(model, row) {
+    const hn = model.telemetry.hudNav;
+    hn.lanes = row;
+    hn.hasLanes = Boolean(row);
+    if (hn.show) hn.show = Object.assign({}, hn.show, { lanes: row });
+    model.telemetry.navHasLanes = Boolean(row);
+}
 function appFixed() {
     const src = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
     const m = /const FIXED_SETTINGS = (\{[\s\S]*?\n\});/.exec(src);
@@ -274,7 +302,7 @@ function appFixed() {
         assert.strictEqual(r.lastSummary.rightWidgetPage, 'off', 'the KOMBI\'s own right-side widget shows');
         assert.strictEqual(r.lastSummary.showSlotTurnCard, true);
         assert.strictEqual(r.lastSummary.showSlotEtaPill, true);
-        assert.deepStrictEqual(Object.keys(r.layers).filter((n) => r.layers[n].visible).sort(), SLOT_CARD_LAYERS.slice().sort());
+        assert.deepStrictEqual(Object.keys(r.layers).filter((n) => r.layers[n].visible).sort(), SLOT_CARDS);
 
         // the cards' offsets move them inside the slot, and no further
         assert.deepStrictEqual(slotCardRect(SLOT_TURN_CARD_BASE, 500, 500), { x: MAP_SLOT.w - 400, y: MAP_SLOT.h - 96, w: 400, h: 96 });
@@ -379,7 +407,7 @@ function appFixed() {
         const slot = new OverlayRenderer({ allowPanel: true, mapLayout: 'slot' });
         slot.render(model, defaultSettings(), 1000);
         assert.strictEqual(slot.lastSummary.mapLayout, 'slot');
-        assert.deepStrictEqual(Object.keys(slot.layers).filter((n) => slot.layers[n].visible).sort(), SLOT_CARD_LAYERS.slice().sort());
+        assert.deepStrictEqual(Object.keys(slot.layers).filter((n) => slot.layers[n].visible).sort(), SLOT_CARDS);
         assert.strictEqual(slot.layers.map_turn_card.target, 'map');
         // the cards carry what the panel's do: the same painter, the same size
         const panel = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
@@ -467,13 +495,13 @@ function appFixed() {
         // Windowed map: the panel is not up, so BMW's call card shows anyway and the two cards stay in the
         // map slot through a call; the ask goes all the same (the layout may change during the call)
         await frame(drive(), { state: 'showing', target: 'map', fullscreen: 2 });
-        assert.deepStrictEqual(visible(r), SLOT_CARD_LAYERS.slice().sort());
+        assert.deepStrictEqual(visible(r), SLOT_CARDS);
         await frame(drive(TALKING));
         assert.deepStrictEqual(asks(env), ['panel:1', 'panel:0', 'panel:1']);
         assert.strictEqual(r.lastSummary.phoneCallYield, true);
         assert.strictEqual(r.lastSummary.callYielding, false, 'nothing of the windowed map gives way');
-        assert.deepStrictEqual(visible(r), SLOT_CARD_LAYERS.slice().sort(), 'the cards stay');
-        assert.strictEqual(env.shown('map').length, SLOT_CARD_LAYERS.length);
+        assert.deepStrictEqual(visible(r), SLOT_CARDS, 'the cards stay');
+        assert.strictEqual(env.shown('map').length, SLOT_CARDS.length);
 
         // the widgets switched off during a call: the ask is taken back with them
         settings.enabled = false;
@@ -510,6 +538,319 @@ function appFixed() {
         assert.strictEqual(rh.lastSummary.phoneCallYield, true);
         assert.strictEqual(rh.lastSummary.panelAllowed, false);
         rh.close();
+    });
+
+    await test('Lanes: the lanes of the turn ahead under the turn card, in either layout; the strip moves with the card and has its own switch, size, background and offsets', async () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-lanes-'));
+        const confDir = path.join(tmp, 'conf');
+        fs.mkdirSync(confDir);
+        const waze = path.join(tmp, 'status.json');
+        const say = (st) => fs.writeFileSync(waze, JSON.stringify(Object.assign({ ev: 'status', page: '', reason: '', cluster: 1, hud: 0 }, st)));
+        const PANEL = { w: 1920, h: 720 };
+        const env = fakeClusterRender();
+        const r = new OverlayRenderer({ ClusterRender: env.Client, confDir, wazeStatusPath: waze });
+        const model = drivingModel();
+        const settings = defaultSettings();
+        assert.strictEqual(settings.clusterLaneBar, true, 'on unless switched off');
+        let now = 10000;
+        const frame = async (st) => {
+            if (st) say(st);
+            now += 600;   // past the 500 ms the status is kept for
+            r.render(model, settings, now);
+            await wait(30);
+        };
+        const visible = () => Object.keys(r.layers).filter((n) => r.layers[n].visible).sort();
+        const rectOf = (name) => Object.assign({}, r.layers[name].rect);
+        const px = (cv, x, y) => { const o = (y * cv.w + x) * 4; return [cv.d[o], cv.d[o + 1], cv.d[o + 2], cv.d[o + 3]]; };
+        const count = (cv, x0, x1, y0, y1, is) => {
+            let n = 0;
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (is(px(cv, x, y))) n++;
+            return n;
+        };
+        const bright = (p) => p[3] > 200 && p[0] > 225 && p[1] > 225 && p[2] > 225;                 // an arrow to follow
+        const dim = (p) => p[3] > 200 && p[0] > 95 && p[0] < 140 && p[2] > 140 && p[2] < 185;       // another arrow, a lane line
+        const blue = (p) => p[3] > 200 && p[0] < 110 && p[1] > 170 && p[2] > 230;                   // the line under a lane to take
+
+        // the strip's place: centred under the turn card, a few pixels below it; at the card's place without the card
+        assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL), { x: 822, y: 118, w: 276, h: 74 });
+        assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL),
+            { x: 960 - LANE_BAR_BASE.w / 2, y: TURN_CARD_BASE.y + TURN_CARD_BASE.h + LANE_BAR_GAP, w: LANE_BAR_BASE.w, h: LANE_BAR_BASE.h });
+        assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, false, 1, PANEL), { x: 822, y: TURN_CARD_BASE.y, w: 276, h: 74 });
+        assert.deepStrictEqual(laneBarRect(SLOT_TURN_CARD_BASE, true, 1, MAP_SLOT), { x: 406, y: 108, w: 276, h: 74 });
+        assert.deepStrictEqual(laneBarRect(slotCardRect(SLOT_TURN_CARD_BASE, 500, 500), true, 1, MAP_SLOT),
+            { x: MAP_SLOT.w - 276 - 62, y: MAP_SLOT.h - 74, w: 276, h: 74 }, 'a card at the slot\'s bottom: the strip stays inside the slot');
+        assert.deepStrictEqual(laneBarRect({ x: 0, y: 0, w: 100, h: 50 }, true, 1.3, PANEL), { x: 0, y: 54, w: 359, h: 96 }, 'kept inside its target');
+        assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL, 30, 12), { x: 852, y: 130, w: 276, h: 74 }, 'its own offsets, from its place under the card');
+        assert.deepStrictEqual(LANE_BAR_NUDGE, { minX: -520, maxX: 520, minY: -120, maxY: 520 });
+        assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL, -9999, 9999), { x: 822 - 520, y: 118 + 520, w: 276, h: 74 }, 'as far as the position page moves it');
+        assert.deepStrictEqual(laneBarRect(SLOT_TURN_CARD_BASE, true, 1, MAP_SLOT, 9999, 9999), { x: MAP_SLOT.w - 276, y: MAP_SLOT.h - 74, w: 276, h: 74 }, 'and never out of the slot');
+
+        // Fullscreen with dials, a route that gives no lanes: Cockpit+'s widgets alone, no layer made for the lanes
+        say({ state: 'showing', target: 'panel', fullscreen: 1 });
+        r.connect();
+        await wait(40);
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN);
+        assert.strictEqual(r.layers.lane_bar, undefined);
+        assert.strictEqual(r.lastSummary.showClusterLaneBar, false);
+
+        // the route gives lanes: the strip under the turn card, on the panel, never asking for a slot
+        giveLanes(model, rightTurnLanes());
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN.concat('lane_bar').sort());
+        assert.strictEqual(r.lastSummary.showClusterLaneBar, true);
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822, y: 118, w: 276, h: 74 });
+        const sent = env.shown('panel').find((l) => l.w === 276 && l.h === 74);
+        assert(sent, 'the renderer has the strip on the panel');
+        assert.deepStrictEqual([sent.x, sent.y, sent.kind, sent.contend], [822, 118, 'image', 0]);
+        assert.strictEqual(env.shown('panel').length, FULLSCREEN.length + 1);
+        const tc = rectOf('guidance_turn_card');
+        assert.strictEqual(rectOf('lane_bar').y, tc.y + tc.h + LANE_BAR_GAP, 'right under the card');
+        assert.strictEqual(rectOf('lane_bar').x + 276 / 2, tc.x + tc.w / 2, 'centred on it');
+
+        // what is drawn: four lanes of 40x50 in the middle; the two to take bright with a blue line under them, the
+        // others dim; on the turn card's plate
+        const strip = () => r.layers.lane_bar.cv;   // the layer is made anew when its size changes
+        const x0 = (LANE_BAR_BASE.w - 4 * LANE_BAR_CELL.w) / 2;
+        const lane = (i, is) => count(strip(), x0 + i * LANE_BAR_CELL.w + 3, x0 + (i + 1) * LANE_BAR_CELL.w - 3, 6, 60, is);
+        const under = (i) => count(strip(), x0 + i * LANE_BAR_CELL.w, x0 + (i + 1) * LANE_BAR_CELL.w, 60, 68, blue);
+        assert.deepStrictEqual([strip().w, strip().h], [276, 74]);
+        assert.deepStrictEqual([0, 1].map((i) => lane(i, bright)), [0, 0], 'the lanes not to take have no bright arrow');
+        [2, 3].forEach((i) => assert(lane(i, bright) > 150, 'lane ' + i + ' to take has a bright arrow: ' + lane(i, bright)));
+        [0, 1, 2].forEach((i) => assert(lane(i, dim) > 100, 'lane ' + i + ' has a dim arrow (the straight-on one is not the route\'s): ' + lane(i, dim)));
+        assert.deepStrictEqual([0, 1].map(under), [0, 0], 'no line under the lanes not to take');
+        [2, 3].forEach((i) => assert(under(i) > 60, 'a blue line under lane ' + i + ': ' + under(i)));
+        assert(px(strip(), 48, 37)[3] > 40, 'the turn card\'s plate (light glass) is behind the lanes');
+        assert.strictEqual(px(strip(), 20, 37)[3], 0, 'as wide as the lanes need, no wider');
+        const brightAtStandard = count(strip(), 0, 276, 0, 74, bright);
+
+        // the same lanes draw nothing again; neither does NavTracker's promotion animation or BMW's second row
+        // (the lanes after these), which the strip does not show
+        const framesThen = env.frames.length;
+        await frame();
+        const stacked = rightTurnLanes();
+        stacked.next = { lanes: [{ follow: 'LEFT', follows: ['LEFT'], others: [], hi: true, info: 'NONE' }], rec: 0, markers: ['SOLID', 'SOLID'] };
+        stacked.anim = { t: 0.5, droppedRow: stacked.next };
+        assert.strictEqual(laneBarKey(stacked), laneBarKey(rightTurnLanes()));
+        giveLanes(model, stacked);
+        await frame();
+        assert.strictEqual(env.frames.length, framesThen, 'nothing sent for the same lanes');
+        // other lanes to take: the strip alone is sent again
+        const left = rightTurnLanes();
+        left.lanes.forEach((l, i) => { l.hi = i === 0; l.follows = i === 0 ? ['LEFT'] : []; l.follow = i === 0 ? 'LEFT' : 'NONE'; l.others = i === 0 ? [] : ['STRAIGHT_ON']; });
+        assert.notStrictEqual(laneBarKey(left), laneBarKey(rightTurnLanes()));
+        giveLanes(model, left);
+        await frame();
+        const again = env.frames.slice(framesThen);
+        assert(again.length >= 1 && again.every((f) => f.ref === r.layers.lane_bar.ref), 'only the lane strip is redrawn');
+        assert(lane(0, bright) > 150 && lane(3, bright) === 0 && under(0) > 60 && under(3) === 0, 'now the left lane is the one to take');
+        giveLanes(model, rightTurnLanes());
+        await frame();
+
+        // lanes can come before the turn card does (it waits for its distance), or before any manoeuvre: the strip
+        // shows as soon as there are lanes, at the same place
+        const hn = model.telemetry.hudNav;
+        const turn = hn.show;
+        hn.turnDistMeters = 600;
+        hn.show = Object.assign({}, turn, { dist: '600' });
+        now += 3000;   // past the card's 2.5 s hold
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN.filter((n) => n !== 'guidance_turn_card').concat('lane_bar').sort());
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822, y: 118, w: 276, h: 74 });
+        hn.show = null;
+        await frame();
+        assert(visible().indexOf('lane_bar') >= 0, 'lanes without a manoeuvre are shown too');
+        hn.turnDistMeters = 200;
+        hn.show = turn;
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN.concat('lane_bar').sort());
+
+        // its switch (Nav cards and speed): off hides it and nothing else
+        settings.clusterLaneBar = false;
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN);
+        assert.strictEqual(r.lastSummary.showClusterLaneBar, false);
+        settings.clusterLaneBar = true;
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN.concat('lane_bar').sort());
+
+        // it sits under the turn card and moves with it; a larger card pushes it down and leaves its size alone, and
+        // the card's plate is not its own; with the card switched off it takes the card's place
+        settings.turnCardNudgeX = 40;
+        settings.turnCardNudgeY = 20;
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 862, y: 138, w: 276, h: 74 });
+        settings.turnCardNudgeX = 0;
+        settings.turnCardNudgeY = 0;
+        settings.turnCardScale = 'large';
+        settings.turnCardPlate = 'none';
+        await frame();
+        assert.deepStrictEqual(rectOf('guidance_turn_card'), { x: 730, y: 18, w: 460, h: 110 });
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822, y: 18 + 110 + LANE_BAR_GAP, w: 276, h: 74 }, 'under the larger card, at its own size');
+        assert(px(strip(), 48, 37)[3] > 40, 'on its own plate, the card having none');
+        settings.turnCardScale = 'standard';
+        settings.turnCardPlate = 'glass_light';
+        settings.clusterTurnCard = false;
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN.filter((n) => n !== 'guidance_turn_card').concat('lane_bar').sort());
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822, y: TURN_CARD_BASE.y, w: 276, h: 74 }, 'the card\'s place, the card being off');
+        settings.clusterTurnCard = true;
+        await frame();
+
+        // its own size and background (Nav cards and speed) and its own offsets (Widget positions)
+        const dflt = defaultSettings();
+        assert.deepStrictEqual([dflt.laneBarScale, dflt.laneBarPlate, dflt.laneBarNudgeX, dflt.laneBarNudgeY], ['standard', 'glass_light', 0, 0]);
+        settings.laneBarScale = 'large';
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 802, y: 118, w: 317, h: 85 });
+        assert.deepStrictEqual(rectOf('guidance_turn_card'), Object.assign({}, TURN_CARD_BASE), 'the card keeps its size');
+        assert(count(strip(), 0, 317, 0, 85, bright) > brightAtStandard * 1.2, 'larger arrows on the larger strip');
+        settings.laneBarScale = 'standard';
+        settings.laneBarPlate = 'none';
+        await frame();
+        assert.strictEqual(px(strip(), 48, 37)[3], 0, 'no plate behind the lanes');
+        assert(lane(3, bright) > 150 && under(3) > 60, 'the lanes are drawn all the same');
+        assert(px(r.layers.guidance_turn_card.cv, 200, 6)[3] > 40, 'the card keeps its plate');
+        settings.laneBarPlate = 'glass';
+        await frame();
+        assert(px(strip(), 48, 37)[3] > 140, 'the deep glass plate');
+        settings.laneBarPlate = 'glass_light';
+        settings.laneBarNudgeX = 30;
+        settings.laneBarNudgeY = 12;
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 852, y: 130, w: 276, h: 74 }, 'moved from its place under the card');
+        assert.deepStrictEqual(rectOf('guidance_turn_card'), Object.assign({}, TURN_CARD_BASE), 'the card stays');
+        settings.turnCardNudgeX = 40;
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 892, y: 130, w: 276, h: 74 }, 'and still with the card');
+        settings.turnCardNudgeX = 0;
+        settings.laneBarNudgeX = -9999;
+        settings.laneBarNudgeY = 9999;
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822 + LANE_BAR_NUDGE.minX, y: 118 + LANE_BAR_NUDGE.maxY, w: 276, h: 74 }, 'no further than the position page goes');
+        settings.laneBarNudgeX = 0;
+        settings.laneBarNudgeY = 0;
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822, y: 118, w: 276, h: 74 });
+        // the position page keeps to the limits the renderer has (app.js POS_TARGETS)
+        const appSrc = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+        const lim = /lane_bar:\s*\{[^}]*xKey: 'laneBarNudgeX',\s*yKey: 'laneBarNudgeY',\s*minX: (-?\d+), maxX: (-?\d+), minY: (-?\d+), maxY: (-?\d+)/.exec(appSrc);
+        assert(lim, 'app.js has the lane strip among the widgets to move');
+        assert.deepStrictEqual(lim.slice(1).map(Number), [LANE_BAR_NUDGE.minX, LANE_BAR_NUDGE.maxX, LANE_BAR_NUDGE.minY, LANE_BAR_NUDGE.maxY]);
+
+        // more lanes than six: the six round the ones to take, the cut ends marked; one lane: a narrow plate
+        const eight = { lanes: [], rec: 3, markers: [] };
+        for (let i = 0; i < 8; i++) {
+            const take = i >= 2 && i <= 4;
+            eight.lanes.push({ follow: take ? 'STRAIGHT_ON' : 'NONE', follows: take ? ['STRAIGHT_ON'] : [], others: take ? [] : [i < 2 ? 'LEFT' : 'RIGHT'], hi: take, info: 'NONE' });
+            eight.markers.push(i === 0 ? 'SOLID' : 'DASHED');
+        }
+        eight.markers.push('SOLID');
+        const k8 = laneBarKey(eight);
+        assert.strictEqual(k8.split('|')[0].split(',').length, 6, 'six lanes of eight: ' + k8);
+        assert(/\|LR$/.test(k8), 'cut at both ends: ' + k8);
+        giveLanes(model, eight);
+        await frame();
+        assert.deepStrictEqual(rectOf('lane_bar'), { x: 822, y: 118, w: 276, h: 74 }, 'the strip keeps its size');
+        assert(px(strip(), 8, 37)[3] > 40 && px(strip(), 267, 37)[3] > 40, 'six lanes fill the plate');
+        const of6 = (i, is) => count(strip(), 18 + i * 40 + 3, 18 + (i + 1) * 40 - 3, 6, 60, is);
+        assert.deepStrictEqual([0, 4, 5].map((i) => of6(i, bright)), [0, 0, 0], 'the lanes beside the ones to take are dim');
+        [1, 2, 3].forEach((i) => assert(of6(i, bright) > 150, 'lane ' + i + ' of the six is to take'));
+        giveLanes(model, { lanes: [{ follow: 'SLIGHT_LEFT', follows: ['SLIGHT_LEFT'], others: [], hi: true, info: 'NONE' }], rec: 0, markers: ['SOLID', 'SOLID'] });
+        await frame();
+        assert(px(strip(), 138, 8)[3] > 40 && px(strip(), 90, 37)[3] === 0, 'one lane: a plate one lane wide');
+        giveLanes(model, rightTurnLanes());
+        await frame();
+
+        // Windowed map: the strip in the map slot, under the slot's turn card, over the map's video layer
+        await frame({ state: 'showing', target: 'map', fullscreen: 2 });
+        assert.deepStrictEqual(visible(), SLOT_CARD_LAYERS.slice().sort());
+        assert.strictEqual(r.lastSummary.showSlotLaneBar, true);
+        assert.strictEqual(r.lastSummary.showClusterLaneBar, false);
+        assert.strictEqual(env.shown('panel').length, 0, 'nothing of this app keeps the panel');
+        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 406, y: 108, w: 276, h: 74 });
+        const inSlot = env.shown('map').find((l) => l.w === 276 && l.h === 74);
+        assert(inSlot, 'the renderer has the strip in the map slot');
+        assert.deepStrictEqual([inSlot.x, inSlot.y, inSlot.class, inSlot.contend], [406, 108, 'overlay', 0]);
+        assert(inSlot.x >= 0 && inSlot.y >= 0 && inSlot.x + inSlot.w <= MAP_SLOT.w && inSlot.y + inSlot.h <= MAP_SLOT.h, 'inside the 1088x480 slot');
+        settings.turnCardNudgeX = 40;
+        settings.turnCardNudgeY = 20;
+        await frame();
+        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 446, y: 128, w: 276, h: 74 }, 'it moves with the slot\'s card');
+        settings.turnCardNudgeX = 0;
+        settings.turnCardNudgeY = 0;
+        // its own offsets and background hold in the slot too; its size does not (the slot's cards are at their standard size)
+        Object.assign(settings, { laneBarNudgeX: -20, laneBarNudgeY: 10, laneBarScale: 'xlarge', laneBarPlate: 'none' });
+        await frame();
+        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 386, y: 118, w: 276, h: 74 });
+        assert.strictEqual(px(r.layers.map_lane_bar.cv, 48, 37)[3], 0, 'no plate in the slot either');
+        Object.assign(settings, { laneBarNudgeX: 0, laneBarNudgeY: 0, laneBarScale: 'standard', laneBarPlate: 'glass_light' });
+        await frame();
+        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 406, y: 108, w: 276, h: 74 });
+        settings.clusterLaneBar = false;
+        await frame();
+        assert.deepStrictEqual(visible(), SLOT_CARDS, 'switched off: the two cards alone');
+        settings.clusterLaneBar = true;
+
+        // the route ends: the strip goes with the cards; Upstream small map: nothing
+        const route = model.telemetry.hudNav;
+        model.telemetry.hudNav = { routeActive: false };
+        model.telemetry.navRouteActive = false;
+        model.telemetry.navHasLanes = false;
+        await frame();
+        assert.strictEqual(env.shown().length, 0, 'no route: no lanes');
+        await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
+        assert.strictEqual(r.lastSummary.showClusterLaneBar, false);
+        model.telemetry.hudNav = route;
+        model.telemetry.navRouteActive = true;
+        await frame();
+        assert.deepStrictEqual(visible(), FULLSCREEN.concat('lane_bar').sort());
+        await frame({ state: 'showing', target: 'map', fullscreen: 0 });
+        assert.strictEqual(env.shown().length, 0, 'Upstream small map: the cluster is BMW\'s');
+
+        // over every frame: never a host, never a layer that asks for a slot, never the HUD
+        assert.strictEqual(env.ops.filter((m) => m.op === 'host' || m.op === 'unhost').length, 0);
+        env.layers.forEach((l) => {
+            assert.strictEqual(l.kind, 'image');
+            assert.strictEqual(l.contend, 0);
+            assert(l.target === 'panel' || l.target === 'map', 'never the HUD: ' + l.target);
+        });
+        Object.keys(r.layers).forEach((n) => assert(PANEL_ALL_LAYERS.indexOf(n) >= 0 || SLOT_CARD_LAYERS.indexOf(n) >= 0, 'an unexpected layer: ' + n));
+        assert(PANEL_ALL_LAYERS.indexOf('lane_bar') >= 0 && SLOT_CARD_LAYERS.indexOf('map_lane_bar') >= 0);
+        r.close();
+
+        // the slot's strip is the panel's at its standard size: the same painter, the same picture
+        const slot = new OverlayRenderer({ allowPanel: true, mapLayout: 'slot' });
+        const panel = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
+        const withLanes = drivingModel();
+        giveLanes(withLanes, rightTurnLanes());
+        slot.render(withLanes, defaultSettings({ turnCardScale: 'xlarge', laneBarScale: 'xlarge' }), 1000);
+        panel.render(withLanes, defaultSettings(), 1000);
+        assert.deepStrictEqual(Object.assign({}, slot.layers.map_lane_bar.rect), { x: 406, y: 108, w: 276, h: 74 }, 'the size settings are the panel\'s alone');
+        assert(Buffer.from(slot.layers.map_lane_bar.cv.d).equals(Buffer.from(panel.layers.lane_bar.cv.d)), 'the same lane strip');
+
+        // a phone call gives the fullscreen layout's cluster back: the strip goes with the other widgets
+        const call = drivingModel();
+        giveLanes(call, rightTurnLanes());
+        Object.assign(call.telemetry, { callState: 2, callActive: true, callRinging: false, callEndedAt: 0, callHoldActive: true });
+        panel.render(call, defaultSettings(), 2000);
+        assert.strictEqual(panel.lastSummary.phoneCallYield, true);
+        assert.strictEqual(panel.lastSummary.showClusterLaneBar, false);
+        assert.deepStrictEqual(Object.keys(panel.layers).filter((n) => panel.layers[n].visible), []);
+
+        // the navigation services stay asked for while one of the three (turn card, lanes, arrival time) is on
+        const { SignalHub } = require(path.join(APP_DIR, 'signals'));
+        const values = defaultSettings();
+        const quiet = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
+        const hub = new SignalHub({ log: quiet, spec: json(path.join(ROOT, 'app.json')), dataDir: tmp,
+            settings: { values, get: (k) => values[k], set: (k, v) => { values[k] = v; }, onChange: () => {} } },
+        { ipcDir: path.join(tmp, 'ipc'), edriveWantedPath: path.join(tmp, 'edrive-wanted.json'), edriveSharedPath: path.join(tmp, 'edrive.json'),
+            probeLogPath: path.join(tmp, 'probe.log') });
+        assert.strictEqual(hub.syncDemand(values).nav, true);
+        assert.strictEqual(hub.syncDemand(Object.assign({}, values, { clusterTurnCard: false, clusterEtaPill: false })).nav, true, 'the lanes alone need the route');
+        assert.strictEqual(hub.syncDemand(Object.assign({}, values, { clusterTurnCard: false, clusterEtaPill: false, clusterLaneBar: false })).nav, false,
+            'all three off: the navigation services are not asked for');
+        fs.rmSync(tmp, { recursive: true, force: true });
     });
 
     await test('Speed: cluster-render\'s text layers where it has them; a change of speed sends the digits alone', async () => {
@@ -690,14 +1031,17 @@ function appFixed() {
         const texts = path.join(PKG, 'rhmiData', 'variantGroups', 'Common', 'texts');
         const en = json(path.join(texts, 'en_GB.json'));
         const zh = json(path.join(texts, 'zh_CN.json'));
-        assert.strictEqual(en[titleId], 'Cockpit widgets');
-        assert.strictEqual(en[titleId], spec.title);
         assert.strictEqual(zh[titleId], '仪表盘部件');
-        assert.deepStrictEqual(Object.assign({}, zh, { [titleId]: spec.title }), en, 'the same menus under either name');
-        const tw = json(path.join(texts, 'zh_TW.json'));
-        assert.deepStrictEqual(Object.keys(tw).sort(), Object.keys(en).sort(), 'zh_TW.json: Cockpit+\'s Traditional Chinese, the same rows');
-        assert.strictEqual(tw[titleId], spec.title);
-        assert.notDeepStrictEqual(tw, en);
+        // the menus' texts are kept once, in zh_CN.json; en_GB.json keeps what is English, the app's name, which the
+        // car's app list shows on a head unit of another language and the Store's catalog has for its title
+        assert.deepStrictEqual(en, { [titleId]: spec.title }, 'en_GB.json: the app\'s English name and nothing else');
+        assert.strictEqual(en[titleId], 'Cockpit widgets');
+        const release = require(path.join(ROOT, '..', '..', 'release', 'release.js'));
+        assert.strictEqual(release.components().find((c) => c.id === pkg.name).title, 'Cockpit widgets', 'the catalog\'s title (release.js appTitle)');
+        // the wording is Simplified Chinese and English alone: no Traditional Chinese table, catalogue or choice
+        assert.deepStrictEqual(fs.readdirSync(texts).sort(), ['en_GB.json', 'zh_CN.json'], 'zh_TW.json is written when the package is packed, like every other language\'s');
+        assert.deepStrictEqual(fs.readdirSync(path.join(APP_DIR, 'kit', 'locales')), ['zh-CN.json'], 'the one catalogue of the app\'s texts');
+        assert.deepStrictEqual(spec.settings.find((s) => s.key === 'uiLanguage').options.map((o) => o[0]), ['auto', 'zh-CN', 'en']);
         const icon = fs.readFileSync(path.join(PKG, 'rhmiData', 'variantGroups', 'Common', 'images', app.entryPoints[0].icon));
         assert.strictEqual(icon.slice(0, 8).toString('hex'), '89504e470d0a1a0a');
         assert(icon.length <= 128 << 10, 'the Store draws an icon of at most 128 KiB');
@@ -776,12 +1120,13 @@ function appFixed() {
         const { packTree } = require(path.join(ROOT, 'tools', 'build.js'));
         const TEXTS = require(path.join(ROOT, 'tools', 'texts.js'));
         const kept = TEXTS.KEPT.map((lang) => lang + '.json').sort();
-        assert.deepStrictEqual(kept, ['en_GB.json', 'zh_CN.json', 'zh_TW.json']);
-        assert.deepStrictEqual(fs.readdirSync(path.join(PKG, TEXTS.DIR)).sort(), kept, 'the repository keeps these three text files');
+        assert.deepStrictEqual(kept, ['en_GB.json', 'zh_CN.json']);
+        assert.deepStrictEqual(fs.readdirSync(path.join(PKG, TEXTS.DIR)).sort(), kept, 'the repository keeps these two text files');
         const all = TEXTS.KEPT.concat(TEXTS.COPIES).sort();
         assert.strictEqual(all.length, 33, 'the kit\'s languages (tools/gen.js --check holds the list to the kit\'s build)');
         assert.strictEqual(new Set(all).size, all.length, 'no language twice');
-        ['de_DE', 'en_US', 'ja_JP'].forEach((lang) => assert(TEXTS.COPIES.indexOf(lang) >= 0, lang + ' is packed as en_GB'));
+        ['de_DE', 'en_US', 'ja_JP', 'zh_TW'].forEach((lang) => assert(TEXTS.COPIES.indexOf(lang) >= 0, lang + ' is packed as en_GB'));
+        assert.deepStrictEqual([TEXTS.MENUS, TEXTS.NAME], ['zh_CN', 'en_GB'], 'the menus\' texts in one file, the app\'s English name in the other');
 
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-pack-test-'));
         try {
@@ -793,17 +1138,27 @@ function appFixed() {
             assert.deepStrictEqual(Object.keys(packed).sort(), members.slice().sort());
             assert.deepStrictEqual(members.filter((m) => m.startsWith(TEXTS.DIR + '/')).map((m) => path.basename(m, '.json')).sort(), all,
                 'a text file for each display language');
+            // en_GB.json as packed: the menus' texts (zh_CN.json, kept once) under the app's English name; the other
+            // languages' files are that, byte for byte
             const copies = TEXTS.COPIES.map(TEXTS.file);
-            const en = fs.readFileSync(path.join(PKG, TEXTS.file('en_GB')));
-            copies.forEach((m) => assert(packed[m].equals(en), m + ' is en_GB.json byte for byte'));
-            members.filter((m) => copies.indexOf(m) < 0)
+            const en = packed[TEXTS.file('en_GB')];
+            const menus = json(path.join(PKG, TEXTS.file('zh_CN')));
+            const name = json(path.join(PKG, TEXTS.file('en_GB')));
+            assert.deepStrictEqual(Object.keys(name).length, 1);
+            assert.deepStrictEqual(JSON.parse(en.toString('utf8')), Object.assign({}, menus, name), 'the menus under the English name');
+            assert.deepStrictEqual(Object.keys(JSON.parse(en.toString('utf8'))), Object.keys(menus), 'in the menus\' order');
+            assert(en.equals(TEXTS.table(fs.readFileSync(path.join(PKG, TEXTS.file('zh_CN'))), fs.readFileSync(path.join(PKG, TEXTS.file('en_GB'))))));
+            copies.forEach((m) => assert(packed[m].equals(en), m + ' is the packed en_GB.json byte for byte'));
+            members.filter((m) => copies.indexOf(m) < 0 && m !== TEXTS.file('en_GB'))
                 .forEach((m) => assert(packed[m].equals(fs.readFileSync(path.join(PKG, m))), m + ' is the tree\'s file'));
+            // a name that is no text of the menus is refused
+            assert.throws(() => TEXTS.table(Buffer.from('{"A":"x"}'), Buffer.from('{"B":"y"}')), /names B, which is no text of/);
 
             // a text file the repository does not keep is refused, not packed as it is
             const tree = path.join(tmp, 'tree');
             fs.cpSync(PKG, tree, { recursive: true });
             fs.writeFileSync(path.join(tree, TEXTS.file('de_DE')), '{}');
-            assert.throws(() => packTree(tree, path.join(tmp, 'stray.tgz')), /the repository keeps en_GB\.json, zh_CN\.json, zh_TW\.json/);
+            assert.throws(() => packTree(tree, path.join(tmp, 'stray.tgz')), /the repository keeps en_GB\.json, zh_CN\.json \(/);
             assert(!fs.existsSync(path.join(tmp, 'stray.tgz')));
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
@@ -916,6 +1271,14 @@ function appFixed() {
             rt.tick(Date.now() + 6000, true);
             await wait(20);
             assert(/全屏双表盘/.test(cells.STATUS_SUMMARY.Text1stRow), 'and Chinese again: ' + cells.STATUS_SUMMARY.Text1stRow);
+            // a choice of Traditional Chinese saved by an earlier version (it is no choice any more): Simplified Chinese
+            await choose('uiLanguage', 'en');
+            hu.settings.set('uiLanguage', 'zh-TW');
+            await wait(20);
+            rt.tick(Date.now() + 8000, true);
+            await wait(20);
+            assert(/全屏双表盘/.test(cells.STATUS_SUMMARY.Text1stRow), 'a saved zh-TW shows Simplified Chinese: ' + cells.STATUS_SUMMARY.Text1stRow);
+            await choose('uiLanguage', 'auto');
             rt.renderer.ready = false;
 
             await press('BTN_UNITS_MENU');
@@ -961,11 +1324,19 @@ function appFixed() {
             assert.strictEqual(hu.settings.get('etaPillNudgeY'), 0);
             for (const t of setting('posTarget').options.map((o) => o[0])) await choose('posTarget', t);
             assert(!setting('posTarget').options.some((o) => /hud/.test(o[0])), 'no HUD target to move');
+            // the lane strip is one of the widgets to move
+            await choose('posTarget', 'lane_bar');
+            await press('BTN_POS_RIGHT');
+            await press('BTN_POS_DOWN');
+            assert.strictEqual(hu.settings.get('laneBarNudgeX'), 2);
+            assert.strictEqual(hu.settings.get('laneBarNudgeY'), 2);
+            assert(cells.POS_STATUS.Text1stRow.indexOf(zh['Lane guidance strip']) >= 0, 'the position row names it: ' + cells.POS_STATUS.Text1stRow);
             await choose('posTarget', 'speed_overlay');
             await press('BTN_POS_RIGHT');
             assert.strictEqual(hu.settings.get('speedOverlayNudgeX'), 2);
             await press('BTN_POS_RESET_ALL');
             assert.strictEqual(hu.settings.get('speedOverlayNudgeX'), 0);
+            assert.deepStrictEqual([hu.settings.get('laneBarNudgeX'), hu.settings.get('laneBarNudgeY')], [0, 0], 'reset with the others');
             await choose('posTarget', setting('posTarget').default);
             await choose('posStep', setting('posStep').default);
             await press('BTN_LAYOUT_POS');

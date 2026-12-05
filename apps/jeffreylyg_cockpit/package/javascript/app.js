@@ -14,6 +14,9 @@
  *   - During a phone call it asks cluster-render for the whole-cluster panel to give way, so
  *     waze-on-cluster takes the fullscreen map to its slot and BMW's call card shows, as
  *     Cockpit+ gives its own panel and map back (overlay_renderer.js, _syncGiveWay).
+ *   - It draws the lanes of the turn ahead under the turn card (overlay_renderer.js,
+ *     _paintClusterLaneBar), with the lane painter of Cockpit+'s HUD; Cockpit+ 0.9.22 draws lanes
+ *     on its HUD only.
  * As in Cockpit+, some readouts come from read-only UDS requests (signals.js, kit/readonly-diag).
  *
  * Uses BMW's native full-screen-width RHMI list (`LT_State_Wide`):
@@ -421,6 +424,7 @@ mgu.run({
         const POS_TARGETS = {
             turn_card:      { label: 'Top-center iOS turn card', xKey: 'turnCardNudgeX',      yKey: 'turnCardNudgeY',     minX: -520, maxX: 520, minY: -18,  maxY: 500 },
             turn_card_text: { label: 'Turn card text offset',    xKey: 'turnCardTextOffsetX', yKey: 'turnCardNudgeY',     minX: -80,  maxX: 80,  minY: -18,  maxY: 500 },
+            lane_bar:       { label: 'Lane guidance strip',      xKey: 'laneBarNudgeX',       yKey: 'laneBarNudgeY',      minX: -520, maxX: 520, minY: -120, maxY: 520 },
             eta_pill:       { label: 'Bottom ETA capsule',       xKey: 'etaPillNudgeX',       yKey: 'etaPillNudgeY',      minX: -520, maxX: 520, minY: -560, maxY: 60  },
             speed_overlay:  { label: 'Digital speed overlay',    xKey: 'speedOverlayNudgeX',  yKey: 'speedOverlayNudgeY', minX: -300, maxX: 960, minY: -300, maxY: 220 },
             gear_d:         { label: 'Gear display',             xKey: 'gearNudgeX',          yKey: 'gearNudgeY',         minX: -300, maxX: 960, minY: -360, maxY: 220 },
@@ -489,7 +493,7 @@ mgu.run({
         function layoutNote(sum) {
             if (sum.callYielding) return tr('Phone call: map in its small slot, widgets hidden');
             if (sum.mapLayout === 'panel') return tr('Fullscreen with dials: all widgets');
-            if (sum.mapLayout === 'slot') return tr('Windowed map: turn card and arrival time');
+            if (sum.mapLayout === 'slot') return tr('Windowed map: turn card, lanes and arrival time');
             return tr('Nothing drawn: no fullscreen or windowed map on the cluster');
         }
 
@@ -540,6 +544,7 @@ mgu.run({
             if (sum.isCharging) rwParts.push(tr('Charging'));
             const clusExtras = [];
             if (settings.get('clusterTurnCard') !== false) clusExtras.push(tr('Turn'));
+            if (settings.get('clusterLaneBar') !== false) clusExtras.push(tr('Lanes'));
             if (settings.get('clusterEtaPill') !== false) clusExtras.push('ETA');
             if (sum.showClusterSpeed) clusExtras.push(tr('Spd'));
             if (settings.get('cabinTempDisplay') !== false) clusExtras.push(tr('Cabin'));
@@ -587,6 +592,7 @@ mgu.run({
 
             const hn = t.hudNav || {};
             const cockpitNavNote = ((sum.showClusterTurnCard || sum.showSlotTurnCard) ? ' | Card:On' : '') +
+                ((sum.showClusterLaneBar || sum.showSlotLaneBar) ? ' | Lanes:On' : '') +
                 ((sum.showClusterEtaPill || sum.showSlotEtaPill) ? ' | ETA:On' : '') +
                 (typeof sum.turnDistMeters === 'number' ? (' | Turn:' + sum.turnDistMeters + 'm') : '') +
                 (hn.show && hn.show.src ? (' | Src:' + hn.show.src) : '') +
