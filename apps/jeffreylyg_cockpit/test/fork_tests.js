@@ -418,6 +418,21 @@ function appFixed() {
         const d = slot.layers.map_turn_card.cv.d;
         for (let i = 3; i < d.length; i += 4) if (d[i] > 0) lit++;
         assert(lit > 2000, 'the turn card has something drawn on it: ' + lit);
+
+        // the gear: under the speed, next to D or not at all, the three the menu offers; a value
+        // that is none of them (no build's menu saved one) draws as Off does
+        const drawn = (gearDisplay) => {
+            const g = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
+            g.render(model, defaultSettings({ gearDisplay }), 1000);
+            return Object.keys(g.layers).filter((n) => g.layers[n].visible).sort()
+                .map((n) => n + ':' + (g.layers[n].cv ? crypto.createHash('sha1').update(Buffer.from(g.layers[n].cv.d)).digest('hex') : '-'))
+                .join(' ');
+        };
+        const off = drawn('off');
+        assert.notStrictEqual(drawn('below_speed'), off, 'the gear shows under the speed');
+        assert.notStrictEqual(drawn('next_to_d'), off, 'or next to D');
+        assert.notStrictEqual(drawn('below_speed'), drawn('next_to_d'), 'in another place');
+        assert.strictEqual(drawn('somewhere'), off, 'a value that is no option draws no gear');
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -1262,6 +1277,24 @@ function appFixed() {
             rt.tick(Date.now() + 2000, true);
             await wait(20);
             assert(/全屏双表盘/.test(cells.STATUS_SUMMARY.Text1stRow), 'the status names the layout drawn over: ' + cells.STATUS_SUMMARY.Text1stRow);
+            // the Cluster row says where the gear shows as that setting's own row does, never by the setting's value
+            const gear = setting('gearDisplay');
+            let later = 2000;
+            const clusterRow = async (v) => {
+                hu.settings.set('gearDisplay', v);
+                rt.tick(Date.now() + (later += 100), true);
+                await wait(20);
+                return cells.TAB_CLUSTER.Text2ndRow;
+            };
+            for (const o of gear.options) {
+                const row = await clusterRow(o[0]);
+                assert(zh[o[1]], 'the catalog has the option\'s name: ' + o[1]);
+                assert(row.indexOf(zh.Gear + ': ' + zh[o[1]]) >= 0, o[0] + ' reads as its menu row does: ' + row);
+                assert(!/below_speed|next_to_d/.test(row), 'and not as the setting\'s value: ' + row);
+            }
+            // a value that is no option draws no gear on the cluster, and the row says Off
+            assert((await clusterRow('somewhere')).indexOf(zh.Gear + ': ' + zh.Off) >= 0, 'an unknown value shows no gear: Off');
+            await clusterRow(gear.default);
             rt.renderer.ready = false;
 
             await press('TAB_GENERAL');
@@ -1280,6 +1313,12 @@ function appFixed() {
             rt.tick(Date.now() + 4000, true);
             await wait(20);
             assert(/Fullscreen with dials/.test(cells.STATUS_SUMMARY.Text1stRow), 'in English: ' + cells.STATUS_SUMMARY.Text1stRow);
+            later = 4000;
+            for (const o of gear.options) {
+                const row = await clusterRow(o[0]);
+                assert(row.indexOf('Gear: ' + o[1]) >= 0, o[0] + ' in English, as app.json names it: ' + row);
+            }
+            await clusterRow(gear.default);
             await choose('uiLanguage', 'auto');
             rt.tick(Date.now() + 6000, true);
             await wait(20);

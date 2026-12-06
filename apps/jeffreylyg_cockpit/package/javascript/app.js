@@ -54,6 +54,15 @@ function applyFixedSettings(settings) {
     Object.keys(FIXED_SETTINGS).forEach((k) => { settings.values[k] = FIXED_SETTINGS[k]; });
 }
 
+/* Where the current gear shows, in words: the names app.json gives gearDisplay's options, so
+ * the main page's Cluster row says it as the setting's own row does. With a value that is none
+ * of them the renderer draws no gear on the cluster, which the row calls Off. */
+const GEAR_DISPLAY_NAMES = {
+    below_speed: 'Below speed',
+    next_to_d: 'Next to D (bottom bar)',
+    off: 'Off',
+};
+
 function asciiOnly(str) {
     const out = tr(String(str == null ? '' : str));
     if (getLanguage() === 'en') {
@@ -549,9 +558,10 @@ mgu.run({
             if (sum.showClusterSpeed) clusExtras.push(tr('Spd'));
             if (settings.get('cabinTempDisplay') !== false) clusExtras.push(tr('Cabin'));
             if (settings.get('hvSocGauge') !== false && (model.profile.vehicleType === 'phev' || model.profile.vehicleType === 'bev')) clusExtras.push('HV%');
+            const gearName = GEAR_DISPLAY_NAMES[settings.get('gearDisplay') || 'below_speed'] || GEAR_DISPLAY_NAMES.off;
             const clusLine = tr('Widgets') + ': ' + (rwParts.length ? rwParts.join('+') : tr('Off')) +
                 (clusExtras.length ? ('  |  +' + clusExtras.join('/')) : '') +
-                '  |  ' + tr('Gear') + ': ' + (settings.get('gearDisplay') || 'below_speed');
+                '  |  ' + tr('Gear') + ': ' + tr(gearName);
             setTwoRow('TAB_CLUSTER', tr('Cluster'), clusLine);
         }
 
