@@ -207,8 +207,12 @@ function ok(name, cond) {
         bad.every(function (b) { return !b.ok && /28 to 160/.test(b.reason); }) && fs.readFileSync(STATE, 'utf8') === state);
     var f52 = out.split('CarPlay\'s patch planned again').length;
     await ask({ cmd: 'fullscreen-fade', px: 52 });
+    /* the save's log line comes on patchd's own pipe, apart from its reply: waited for (on a busy machine the reply came
+     * first) */
+    var saved52 = function () { return /the fullscreen map's edge fade: fullscreen_fade 52 \(saved for the next start\)/.test(out); };
+    for (t = 0; t < 5000 && !saved52(); t += 10) await sleep(10);
     ok('the fade plans nothing for CarPlay: the phone\'s geometry is the same',
-        out.split('CarPlay\'s patch planned again').length === f52 && /the fullscreen map's edge fade: fullscreen_fade 52 \(saved for the next start\)/.test(out));
+        out.split('CarPlay\'s patch planned again').length === f52 && saved52());
     /* CarPlay's patch follows fullscreen. */
     var st = await statusOf();
     ok('status: the map slot: no geometry asked beyond the high panel\'s default', st.res_wanted === undefined && st.safe_wanted === undefined);
