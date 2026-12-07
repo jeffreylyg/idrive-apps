@@ -1594,6 +1594,16 @@
       "min": -40,
       "max": 160,
       "timeoutMs": 1000
+     },
+     {
+      "did": "DA12",
+      "bytes": 1,
+      "at": 0,
+      "factor": 1,
+      "offset": -48,
+      "min": -40,
+      "max": 160,
+      "timeoutMs": 1000
      }
     ]
    }

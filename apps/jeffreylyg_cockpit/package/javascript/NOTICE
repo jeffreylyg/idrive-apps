@@ -1,5 +1,5 @@
 Cockpit widgets (jeffreylyg_cockpit) - GNU General Public License v3.0 only (GPL-3.0-only, see LICENSE).
-This is the app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, id7_cockpit_plus 0.9.22, GPL-3.0-only),
+This is the app of Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus, id7_cockpit_plus 0.9.22 with three fixes of 0.9.24, GPL-3.0-only),
 itself built upon chyiz/idrive7-cluster-plus (GPL-3.0), changed for github.com/jeffreylyg/idrive-apps:
 it draws over the map waze-on-cluster shows and follows its layout instead of hosting the map, it draws on
 the cluster only, never on the HUD, it draws the lanes of the turn ahead under its turn card, and it has no

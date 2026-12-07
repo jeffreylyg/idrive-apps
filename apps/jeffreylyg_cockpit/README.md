@@ -16,9 +16,10 @@ iDrive 7 and the KOMBI4 cluster:
   the cabin temperature, the 12 V battery, and a plug-in hybrid's or
   electric car's battery charge in its gauge.
 
-It is Cockpit+'s own app (GPL-3.0-only), its 0.9.22, changed to work beside
-this repository's tools instead of Cockpit+'s builds of them and without
-its HUD widgets ([What is changed](#what-is-changed-from-cockpit)). Its
+It is Cockpit+'s own app (GPL-3.0-only), its 0.9.22 with three fixes of
+its 0.9.24, changed to work beside this repository's tools instead of
+Cockpit+'s builds of them and without its HUD widgets
+([What is changed](#what-is-changed-from-cockpit)). Its
 menus are in Simplified Chinese, whatever the head unit's language. The
 widgets' texts follow **Display language**: Simplified Chinese unless
 English is chosen.
@@ -175,7 +176,13 @@ It changes no setting of the car.
 ## What is changed from Cockpit+
 
 Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
-`git log` of this folder has each change.
+Three changes of its 0.9.23 and 0.9.24 (commit 366ab0f) are in, as they
+are there: the gearbox oil temperature (the value in the car's data set
+is 48 above the temperature, and the gearbox's own answer comes first:
+`signals.js`, and a second identifier to read it by in `app.json`), the
+media card's cover and play state (`media_tracker.js`), and the lighter
+text shadow of the right-side cards (`overlay_renderer.js`,
+`drawTextBoldShadow`). `git log` of this folder has each change.
 
 - **The map is not this app's.** Cockpit+ hosts the map on the whole-cluster
   panel itself, with a mask its own build of cluster-render draws, and
@@ -227,6 +234,18 @@ Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.
   Simplified Chinese menus, as a head unit of any other language does.
 - **Demo data is off** unless chosen; Cockpit+ shows it until the first
   value arrives from the car.
+- **Not taken from Cockpit+ 0.9.23 and 0.9.24.** A long title still pages:
+  theirs scrolls, which redraws the card about fifteen times a second
+  from the upload budget the map shares. CarPlay is still told 138x61 mm
+  for the whole-cluster picture (waze-on-cluster's patch); theirs says
+  207x92 mm, for which, by its own account, the phone draws the map at
+  two thirds of the size, with more of it. Its zoom choice for the small
+  map goes with that. Its turn card and arrival time in the map slot
+  with the stock map are what Windowed map has here, with this app's own
+  sizes and the lanes. Its menus follow the head unit's language; these
+  are Simplified Chinese. Its check that the fullscreen map is live
+  before the speed shows is not needed: this app draws by
+  waze-on-cluster's status.
 - The renderer's client is this repository's
   (`native/cluster-render/js/cluster_render_client.js`).
 

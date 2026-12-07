@@ -2927,6 +2927,8 @@ function inBox(x, y, box) {
         assert.strictEqual(s1.everActive, true);
         assert.strictEqual(s1.title, 'Song A');
         const initialStartMs = s1.trackSinceMs;
+        const callsAfterInitial = coverCalls;
+        assert.strictEqual(callsAfterInitial, 1, 'Initial track with no cover must schedule cover refetch');
 
         // 2. CarPlay dynamic lyric changes `firstLineText` while `artist` & `trackId` stay identical -> preserves timer & skips cover refetch!
         mt.feedHmiMetadata({
@@ -2939,7 +2941,7 @@ function inBox(x, y, box) {
         const sLyric = mt.snapshot(12050, false);
         assert.strictEqual(sLyric.title, 'Lyric line 2...');
         assert.strictEqual(sLyric.trackSinceMs, initialStartMs, 'Lyric updates must preserve trackSinceMs without resetting card');
-        assert.strictEqual(coverCalls, 0, 'Lyric updates must not trigger redundant cover refetch');
+        assert.strictEqual(coverCalls, callsAfterInitial, 'Lyric updates must not trigger redundant cover refetch');
 
         // 3. Transient empty metadata + totalSize:0 cover drop during CarPlay buffer glitch / voice ducking holds active media (5000ms) instead of flashing TPMS!
         mt.feedHmiMetadata({ firstLineText: '', secondLineText: '' }, 13000);
@@ -3363,6 +3365,208 @@ function inBox(x, y, box) {
         assert.strictEqual(rClean.lastSummary.panelAllowed, false, 'Active call must keep panel 0x203 yielded so Call Card stays visible instead of BC Music');
         assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false, 'Active call allows HUD telemetry back');
         rClean.close();
+    });
+
+    /* What this fork took of Cockpit+ 0.9.23 and 0.9.24, with their tests of it (run_tests.js, tests 35
+     * and 36): Bluetooth/USB playback and the cover's stability, the gearbox oil temperature, the BC
+     * cards' lighter text shadows. Not taken (README.md): the title marquee, the native map zoom,
+     * its map-slot cards, the menus following the car's language, its speed guard. */
+    await test('Cockpit+ 0.9.23, the parts taken: Bluetooth/USB playback, the gearbox oil temperature, lighter BC card shadows', async () => {
+        // 5. BT/USB playback: stale CarPlayMedia PAUSED must not pause advancing BT/USB; lyrics preserved; cover refetch on 1st track
+        const mt = new MediaTracker();
+        mt._hmiSub = { proxy: { getValue: () => Promise.resolve(null) } };
+        mt.feedMediaPlayerState('PAUSED', 1000);
+        mt.feedHmiMainMenuMetadata({ firstLineText: 'Artist Name', secondLineText: 'Album Name', thirdLineText: 'Static Album Tag' });
+        mt.feedHmiMetadata({ firstLineText: 'First Lyric Line Over Bluetooth', firstLineType: 0, secondLineText: 'Artist Name', secondLineType: 1, trackId: 42 }, 1500);
+        mt.feedHmiProgress({ elapsed: 10, total: 240, hasProgress: true }, 2000);
+        mt.feedHmiProgress({ elapsed: 12, total: 240, hasProgress: true }, 4000);
+        mt.feedMediaPlayerState('PAUSED', 4200); // stale CarPlayMedia pause must NOT override active BT/USB!
+        const btSnap1 = mt.snapshot(4300, false);
+        assert.strictEqual(btSnap1.playing, true, 'Advancing BT/USB progress must stay playing=true despite stale CarPlayMedia PAUSED');
+        assert.strictEqual(btSnap1.title, 'First Lyric Line Over Bluetooth', 'BT/USB UNDEFINED-type lyrics must not be overwritten by hmiMainThird');
+        const ts1 = btSnap1.titleSinceMs;
+        // Next lyric line within same trackId resets titleSinceMs, so a long one pages from its first page (this fork
+        // keeps 0.9.22's paging; 0.9.23 scrolls the title instead)
+        mt.feedHmiMetadata({ firstLineText: 'Second Lyric Line Over Bluetooth', firstLineType: 0, secondLineText: 'Artist Name', secondLineType: 1, trackId: 42 }, 7000);
+        const btSnap2 = mt.snapshot(7100, false);
+        assert.strictEqual(btSnap2.title, 'Second Lyric Line Over Bluetooth');
+        assert(btSnap2.titleSinceMs > ts1, 'titleSinceMs must reset on every lyric change within the same track');
+        assert(mt._coverRefetchTimer && mt._coverRefetchTimer2, 'First BT/USB track must arm 2-stage cover refetch timers');
+        mt.stop();
+
+        // 6. Gearbox oil temp: DA12 fallback DID + BasicDataSet raw-48 fallback without overriding fresh EGS
+        const appSpec = loadSpec();
+        const egsDids = appSpec.config && appSpec.config.dids && appSpec.config.dids.egs && appSpec.config.dids.egs.gearboxOil;
+        assert(Array.isArray(egsDids) && egsDids.some((d) => d.did === '6000') && egsDids.some((d) => d.did === 'DA12'), 'app.json must include both 6000 and DA12 EGS DIDs');
+        const gbxHubOf = () => {
+            const watched = {};
+            const hub = new SignalHub({
+                log: { info: () => {}, warn: () => {}, error: () => {} },
+                spec: appSpec,
+                settings: { get: (k) => (k === 'demo' ? 'off' : undefined) },
+                signals: {
+                    watch(iface, _inst, handlers) { watched[iface] = handlers; return Promise.resolve({ shutdown() {} }); },
+                },
+            });
+            hub.start();
+            return { hub, bds: watched['de.bmw.infrastructure.analytics.BasicDataSet'].basicDataSet };
+        };
+        const gbx = gbxHubOf();
+        gbx.bds({ valueTemperatureTransmissionOil: 118 }); // 118 - 48 = 70 C
+        assert.strictEqual(gbx.hub.snapshot(Date.now()).gearboxOilC, 70, 'BasicDataSet raw 118 must decode to 70C (raw - 48)');
+        gbx.hub.live.gearboxOilEgsC = 84;
+        gbx.hub.live.gearboxOilEgsT = Date.now();
+        gbx.bds({ valueTemperatureTransmissionOil: 120 }); // 72 C stale BasicDataSet must NOT override fresh EGS 84 C
+        assert.strictEqual(gbx.hub.snapshot(Date.now()).gearboxOilC, 84, 'Fresh EGS UDS temp must take priority over BasicDataSet');
+        // (this fork's own cases) an EGS value older than 20 s gives way to a BasicDataSet value that has moved
+        gbx.hub.live.gearboxOilEgsT = Date.now() - 30000;
+        assert.strictEqual(gbx.hub.snapshot(Date.now()).gearboxOilC, 72, 'a stale EGS value gives way to a moving BasicDataSet one');
+        gbx.hub.stop();
+        // ... but not to one that never moved (a frozen value), and 255 is no value at all
+        const frozen = gbxHubOf();
+        frozen.bds({ valueTemperatureTransmissionOil: 255 });
+        assert.strictEqual(frozen.hub.snapshot(Date.now()).gearboxOilC, null, 'raw 255 is "no value"');
+        frozen.hub.live.gearboxOilEgsC = 84;
+        frozen.hub.live.gearboxOilEgsT = Date.now() - 30000;
+        frozen.bds({ valueTemperatureTransmissionOil: 118 });
+        frozen.bds({ valueTemperatureTransmissionOil: 118 });
+        assert.strictEqual(frozen.hub.snapshot(Date.now()).gearboxOilC, 84, 'a BasicDataSet value that never moved does not replace the EGS one');
+        frozen.hub.stop();
+
+        // 7. BC card shadow uniformity check: _paintRightTrip renders cleanly with lighter uniform shadows
+        const tripCv = new Canvas(536, 520);
+        const rSh = new OverlayRenderer({ allowPanel: true });
+        const tripTelemetry = {
+            speedKmh: 68, rpm: 1950, stage: 'D', program: 'D', gear: 5,
+            oilTempC: 92, coolantTempC: 90, gearboxOilC: 76, tripDistKm: 24.5, frangeKm: 420, v12: 14.2, soc12: 88,
+        };
+        rSh._paintRightTrip(tripCv, tripTelemetry, { value: '7.4', unit: 'L/100' },
+            { vehicleType: 'ice', engineOn: true, mode: 'gas_warm', isEv: false, isCold: false, alert: null },
+            unitsMod.METRIC_PRESET, { fuelLPer100km: 7.4, tripAvgFuelL100: 7.9 });
+        let nonZeroPx = 0;
+        for (let i = 3; i < tripCv.d.length; i += 4) if (tripCv.d[i] > 0) nonZeroPx++;
+        assert(nonZeroPx > 1000, 'BC trip card must render visible text with uniform lighter shadow');
+        rSh.close();
+        // (this fork's own check) the shadow's shape is 0.9.23's: one pixel of halo left and above, two right and
+        // below, three below from 52 px up (0.9.22 drew two left and above, three right, four below from 26 px up),
+        // and its outermost row is the far shadow alone, at most 115 of 255 dark
+        const { drawTextBoldShadow } = require(path.join(APP_DIR, 'overlay_renderer'));
+        const inkBox = (paint) => {
+            const cv = new Canvas(240, 140);
+            paint(cv);
+            let x0 = cv.w, y0 = cv.h, x1 = -1, y1 = -1;
+            for (let y = 0; y < cv.h; y++) {
+                for (let x = 0; x < cv.w; x++) {
+                    if (cv.d[(y * cv.w + x) * 4 + 3] > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+                }
+            }
+            return { x0, y0, x1, y1, cv };
+        };
+        [[30, 2], [52, 3]].forEach(([size, below]) => {
+            const plain = inkBox((cv) => cv.text('88', 60, 90, size, [255, 255, 255, 255], { font: 'bold', literal: true }));
+            const shaded = inkBox((cv) => drawTextBoldShadow(cv, '88', 60, 90, size, [255, 255, 255, 255], { font: 'bold' }));
+            assert(plain.x1 > plain.x0 && plain.y1 > plain.y0, 'the digits draw');
+            assert.deepStrictEqual(
+                [plain.x0 - shaded.x0, plain.y0 - shaded.y0, shaded.x1 - plain.x1, shaded.y1 - plain.y1], [1, 1, 2, below],
+                'the halo around ' + size + ' px text'
+            );
+            let darkest = 0;
+            for (let x = 0; x < shaded.cv.w; x++) darkest = Math.max(darkest, shaded.cv.d[(shaded.y1 * shaded.cv.w + x) * 4 + 3]);
+            assert(darkest > 0 && darkest <= 115, 'the far shadow is light: ' + darkest);
+        });
+    });
+
+    await test('Cockpit+ 0.9.24 cover art stability: poll immunity, timer cancel, same-track protection, inline-over-uri, strict chunking', () => {
+        const iconPng = fs.readFileSync(path.join(ROOT, 'icon.png'));
+
+        // 1. Transition { totalSize: 0 } followed by valid cover cancels _hmiEmptyRefetchTimer & never clears cover after +6s
+        const mt1 = new MediaTracker();
+        mt1.feedHmiMetadata({ firstLineText: 'Song 1', firstLineType: 3, secondLineText: 'Artist 1', secondLineType: 1, trackId: 1 }, Date.now());
+        mt1.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
+        assert(mt1._hmiEmptyRefetchTimer, 'Empty transition cover should arm _hmiEmptyRefetchTimer while pending');
+        assert(mt1._coverClearAt > 0, 'Empty transition cover should arm 5s grace clear while pending');
+        assert.strictEqual(mt1.feedHmiCoverArt({ coverArtId: 1, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+        assert.strictEqual(mt1._hmiEmptyRefetchTimer, null, 'Valid cover arrival must cancel _hmiEmptyRefetchTimer');
+        assert.strictEqual(mt1._coverClearAt, 0, 'Valid cover arrival must clear _coverClearAt');
+        assert.strictEqual(mt1._coverPending, false, 'Valid cover arrival must mark _coverPending=false');
+        const snap1 = mt1.snapshot(Date.now() + 6000, false);
+        assert(snap1.cover && snap1.cover.d, 'Cover must remain present past 5s window after valid arrival');
+        mt1.stop();
+
+        // 2. Cover arrives BEFORE playerMetadata and CarPlayMedia arrives after; poll { totalSize: 0 } never clears cover or _chunkState
+        const mt2 = new MediaTracker();
+        assert.strictEqual(mt2.feedHmiCoverArt({ coverArtId: 2, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+        mt2.feedHmiMetadata({ firstLineText: 'Song 2', firstLineType: 3, secondLineText: 'Artist 2', secondLineType: 1, trackId: 2 }, Date.now());
+        mt2.feedMediaPlayerMetadata([{ key: 'TITLE', value: 'Song 2' }, { key: 'ARTIST', value: 'Artist 2' }], Date.now());
+        assert.strictEqual(mt2._coverPending, false, 'Cover received just before metadata must keep _coverPending=false');
+        const half = Math.floor(iconPng.length / 2);
+        assert.strictEqual(mt2.feedHmiCoverArt({ coverArtId: 99, totalSize: iconPng.length, offset: 0, coverArt: iconPng.slice(0, half) }, true, false), false);
+        assert(mt2._chunkState, 'Chunk 0 should start multi-chunk state');
+        assert.strictEqual(mt2.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, false, true), false, 'Poll empty response must return false');
+        assert.strictEqual(mt2._coverClearAt, 0, 'fromPoll=true empty response must NEVER arm _coverClearAt');
+        assert(mt2._chunkState, 'fromPoll=true empty response must NEVER abort active _chunkState');
+        assert.strictEqual(mt2.snapshot(Date.now() + 6000, false).cover.id, mt2.cover.id, 'Poll empty response must NEVER clear cover');
+        mt2.stop();
+
+        // 3. Mid-song stray { totalSize: 0 } broadcast on same track after cover is shown must NOT wipe cover
+        const mt3 = new MediaTracker();
+        mt3.feedHmiMetadata({ firstLineText: 'Song 3', firstLineType: 3, secondLineText: 'Artist 3', secondLineType: 1, trackId: 3 }, Date.now());
+        assert.strictEqual(mt3.feedHmiCoverArt({ coverArtId: 3, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+        mt3.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
+        assert.strictEqual(mt3._coverClearAt, 0, 'Mid-song stray totalSize:0 broadcast must NOT arm _coverClearAt');
+        assert(mt3.snapshot(Date.now() + 6000, false).cover, 'Cover must remain intact on mid-song stray totalSize:0');
+        mt3.stop();
+
+        // 4a. Track A (with cover) -> Track B (no cover): meta -> empty clears stale Cover A after 5s
+        const mt4a = new MediaTracker();
+        mt4a.feedHmiMetadata({ firstLineText: 'Track A', firstLineType: 3, secondLineText: 'Artist A', secondLineType: 1, trackId: 10 }, Date.now());
+        assert.strictEqual(mt4a.feedHmiCoverArt({ coverArtId: 10, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+        mt4a._coverUpdatedAt = Date.now() - 3000;
+        mt4a._lastTrackChangeAt = Date.now() - 3000;
+        mt4a.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 11 }, Date.now());
+        assert.strictEqual(mt4a._coverPending, true, 'Switching to new track after >1.2s must set _coverPending=true');
+        mt4a.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
+        assert(mt4a._coverClearAt > 0, 'New track without cover must arm 5s clear on empty broadcast');
+        assert.strictEqual(mt4a.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace on Track B');
+        mt4a.stop();
+
+        // 4b. Track A (with cover) -> Track B (no cover): empty -> meta clears stale Cover A after 5s
+        const mt4b = new MediaTracker();
+        mt4b.feedHmiMetadata({ firstLineText: 'Track A', firstLineType: 3, secondLineText: 'Artist A', secondLineType: 1, trackId: 20 }, Date.now());
+        assert.strictEqual(mt4b.feedHmiCoverArt({ coverArtId: 20, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+        mt4b._coverUpdatedAt = Date.now() - 3000;
+        mt4b._lastTrackChangeAt = Date.now() - 3000;
+        mt4b.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
+        assert.strictEqual(mt4b._coverClearAt, 0, 'Empty before metadata must not clear Track A before switch');
+        mt4b.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 21 }, Date.now());
+        assert(mt4b._coverClearAt > 0, 'Track switch immediately after empty broadcast must arm 5s clear');
+        assert.strictEqual(mt4b.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace (empty->meta order)');
+        mt4b.stop();
+
+        // 5. Inline coverArt bytes take priority over unreadable uri/filePath
+        const mt5 = new MediaTracker();
+        mt5.feedHmiMetadata({ firstLineText: 'Song 5', firstLineType: 3, secondLineText: 'Artist 5', secondLineType: 1, trackId: 5 }, Date.now());
+        assert.strictEqual(mt5.feedHmiCoverArt({
+            coverArtId: 5,
+            uri: '/nonexistent/path/cover.png',
+            totalSize: iconPng.length,
+            offset: 0,
+            coverArt: iconPng,
+        }, true, false), true, 'Inline coverArt bytes must take priority over unreadable uri');
+        assert(mt5.cover && mt5.cover.d, 'Inline cover must decode cleanly despite unreadable uri');
+        mt5.stop();
+
+        // 6. Orphaned trailing chunk (offset > 0 without chunk 0) and non-image garbage do not clobber cover or _decodeSeq
+        const mt6 = new MediaTracker();
+        mt6.feedHmiMetadata({ firstLineText: 'Song 6', firstLineType: 3, secondLineText: 'Artist 6', secondLineType: 1, trackId: 6 }, Date.now());
+        assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 6, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+        const seqBefore = mt6._decodeSeq;
+        const coverIdBefore = mt6.cover.id;
+        assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 60, totalSize: iconPng.length, offset: 16, coverArt: iconPng.slice(16) }, true, false), false, 'Orphaned trailing chunk must be rejected');
+        assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 61, totalSize: 64, offset: 0, coverArt: Buffer.alloc(64, 0x00) }, true, false), false, 'Non-JPEG/PNG garbage buffer must be rejected');
+        assert.strictEqual(mt6._decodeSeq, seqBefore, 'Rejected orphan/garbage packets must not bump _decodeSeq');
+        assert.strictEqual(mt6.cover.id, coverIdBefore, 'Existing cover must remain intact after orphan/garbage packets');
+        mt6.stop();
     });
 
     if (failed.length) {

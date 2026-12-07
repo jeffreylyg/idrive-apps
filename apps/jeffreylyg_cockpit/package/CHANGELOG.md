@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+Three changes of Cockpit+ 0.9.23 and 0.9.24, as they are there:
+
+- The gearbox oil temperature is the right one. The value in the car's
+  data set is 48 above the temperature, so 70 °C showed as 118 °C, past
+  the warning at 105 °C. It is now read as Cockpit+ reads it, and the
+  gearbox's own answer, asked for every five seconds, comes first.
+- The media card keeps its cover: it no longer goes away after a track
+  change or in the middle of a track, and a track without one loses the
+  last track's after five seconds. Music over Bluetooth or USB shows as
+  playing while it plays, and its cover is asked for a second time, for
+  a source that sends it late.
+- The texts of the right-side cards have a lighter shadow, of one weight
+  at every size.
+
+Not taken from those versions: a long title still pages, where Cockpit+
+now scrolls it, and CarPlay is told the same size of the cluster as
+before.
+
 The main page's Cluster row names where the gear shows as that setting's
 own row does (Below speed, Next to D (bottom bar) or Off), not by the
 setting's internal value (`below_speed`).

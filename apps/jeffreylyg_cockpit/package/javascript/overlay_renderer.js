@@ -502,34 +502,23 @@ function drawTextOutline(cv, str, x, y, size, color, opts) {
 }
 
 /**
- * Razor-sharp OEM text over darkened media vignette: clean 1px drop shadow instead of heavy ±2px
- * 8-way outline so fine BMW glyphs and complex CJK Kanji/Hanzi stay crisp and un-choked.
+ * Uniform, subtle OEM text shadow for BC cards: consistent weight across all standard sizes (14..42px)
+ * so 24px fields (TRIP AVG, EFFICIENCY, 12V AUX) match 28px fields (GEARBOX, TRIP DIST, FUEL RANGE).
  */
 function drawTextBoldShadow(cv, str, x, y, size, color, opts) {
     const o = Object.assign({ literal: true }, opts || {});
-    const large = size >= 26;
-    const shFar = [0, 2, 6, large ? 190 : 165];
-    const shNear = [0, 2, 6, large ? 245 : 235];
-    if (large) {
-        cv.text(str, x + 3, y + 4, size, shFar, o);
-        cv.text(str, x + 2, y + 3, size, shNear, o);
-        cv.text(str, x + 1, y + 2, size, shNear, o);
-        cv.text(str, x - 2, y, size, COL.outline, o);
-        cv.text(str, x + 2, y, size, COL.outline, o);
-        cv.text(str, x, y - 2, size, COL.outline, o);
-        cv.text(str, x, y + 2, size, COL.outline, o);
-    } else {
-        cv.text(str, x + 2, y + 3, size, shFar, o);
-        cv.text(str, x + 1, y + 2, size, shNear, o);
-        cv.text(str, x - 1, y, size, COL.outline, o);
-        cv.text(str, x + 1, y, size, COL.outline, o);
-        cv.text(str, x, y - 1, size, COL.outline, o);
-        cv.text(str, x, y + 1, size, COL.outline, o);
+    const shFar = [0, 2, 6, 115];
+    const shNear = [0, 2, 6, 165];
+    const shHalo = [0, 2, 6, 130];
+    if (size >= 52) {
+        cv.text(str, x + 2, y + 3, size, [0, 2, 6, 105], o);
     }
-    cv.text(str, x - 1, y - 1, size, COL.outline, o);
-    cv.text(str, x + 1, y - 1, size, COL.outline, o);
-    cv.text(str, x - 1, y + 1, size, COL.outline, o);
-    cv.text(str, x + 1, y + 1, size, COL.outline, o);
+    cv.text(str, x + 2, y + 2, size, shFar, o);
+    cv.text(str, x + 1, y + 1, size, shNear, o);
+    cv.text(str, x - 1, y, size, shHalo, o);
+    cv.text(str, x + 1, y, size, shHalo, o);
+    cv.text(str, x, y - 1, size, shHalo, o);
+    cv.text(str, x, y + 1, size, shHalo, o);
     return cv.text(str, x, y, size, color, o);
 }
 
@@ -1918,7 +1907,7 @@ class OverlayRenderer {
                 } else if (rightWidgetPage === 'media') {
                     const remKey = media && typeof media.remainSec === 'number' ? Math.ceil(media.remainSec) : -1;
                     const totKey = media && typeof media.totalSec === 'number' ? Math.floor(media.totalSec) : -1;
-                    const tElapsed = media ? Math.max(0, now - (media.trackSinceMs || 0)) : 0;
+                    const tElapsed = media ? Math.max(0, now - (media.titleSinceMs || media.trackSinceMs || 0)) : 0;
                     const titleInfo = (media && media.active && media.title)
                         ? paginateTitle(lRw.cv, media.title, 392, [38, 35, 32], 32, tElapsed)
                         : null;
@@ -2519,7 +2508,7 @@ class OverlayRenderer {
         const showMediaBackdrop = s.mediaBackdrop !== false;
         const remKey = media && typeof media.remainSec === 'number' ? Math.ceil(media.remainSec) : -1;
         const totKey = media && typeof media.totalSec === 'number' ? Math.floor(media.totalSec) : -1;
-        const tElapsed = media ? Math.max(0, now - (media.trackSinceMs || 0)) : 0;
+        const tElapsed = media ? Math.max(0, now - (media.titleSinceMs || media.trackSinceMs || 0)) : 0;
         const titleInfo = (media && media.active && media.title)
             ? paginateTitle(lRw.cv, media.title, 392, [38, 35, 32], 32, tElapsed)
             : null;
@@ -2548,7 +2537,7 @@ class OverlayRenderer {
         const dScale = isMi ? 0.621371 : 1;
 
         drawTextBoldShadow(cv, tr('TRIP & POWERTRAIN'), midX, 122, 17, COL.tagGray, { font: 'bold', align: 'center' });
-        cv.fillRect(leftX, 136, rightX - leftX, 2, [0, 2, 6, 195]);
+        cv.fillRect(leftX, 136, rightX - leftX, 2, [0, 2, 6, 125]);
         cv.fillRect(leftX, 134, rightX - leftX, 2, COL.divider);
 
         const isBev = Boolean(profile && profile.vehicleType === 'bev');
@@ -3603,4 +3592,5 @@ module.exports = {
     MAP_LAYER_NAMES,
     SLOT_CARD_LAYERS, SLOT_TURN_CARD_BASE, SLOT_ETA_PILL_BASE, MAP_SLOT, slotCardRect, APP_NAME,
     LANE_BAR_BASE, LANE_BAR_CELL, LANE_BAR_GAP, LANE_BAR_NUDGE, laneBarRect, laneBarKey, laneRowOf,
+    drawTextBoldShadow,
 };
