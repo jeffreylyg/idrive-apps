@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0.1
+
 Upstream's 0.6.21 and 0.7.0 (below), with this fork's Cluster map layout
 and Fullscreen fade width. **Turn card** and **Show an example** are
 Upstream small map's: in Fullscreen with dials and Windowed map, where the

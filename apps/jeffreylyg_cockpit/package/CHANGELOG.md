@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.3
+
 Three changes of Cockpit+ 0.9.23 and 0.9.24, as they are there:
 
 - The gearbox oil temperature is the right one. The value in the car's

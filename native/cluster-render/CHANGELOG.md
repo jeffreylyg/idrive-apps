@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.3.1
+
 Upstream's 0.8.20 to 0.9.3 (below), with this fork's changes. The map
 steps aside for BMW's assisted driving view where it is in the central
 map area (Upstream small map, Windowed map), as upstream has it. The panel
