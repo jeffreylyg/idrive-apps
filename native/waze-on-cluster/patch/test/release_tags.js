@@ -40,7 +40,9 @@ function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0
 function fetch(pattern) {
     var shallow = false;
     try { shallow = git(['rev-parse', '--is-shallow-repository']).trim() === 'true'; } catch (e) {}
-    var args = ['fetch', '--no-tags'].concat(shallow ? ['--depth=1'] : [], ['origin', '+refs/tags/' + pattern + ':refs/tags/' + pattern]);
+    /* --no-prune: with fetch.prune set in the user's git config, a fetch by this refspec deletes every local tag of the
+     * pattern that origin lacks; in a fork those are the followed repository's, which its release counts from */
+    var args = ['fetch', '--no-tags', '--no-prune'].concat(shallow ? ['--depth=1'] : [], ['origin', '+refs/tags/' + pattern + ':refs/tags/' + pattern]);
     var end = Date.now() + FETCH_MS, wait = 50;
     for (;;) {
         var r = cp.spawnSync('git', args, { cwd: REPO, encoding: 'utf8' });

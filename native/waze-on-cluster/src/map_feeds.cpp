@@ -59,11 +59,12 @@ void MapFeeds::follow()
         fc.target = "hud";
         fc.rect = MapRect();   /* map_rect is the cluster's */
         fc.video.fps = hud_fps_;
-        /* the HUD's frames go exact, into debt, and wait while the HUD's
-         * share is in debt: no packing on the renderer's thread for the HUD */
-        fc.video.pan_blocks = false;
+        /* pan_blocks as the cluster's: while the cluster's writes wait for
+         * the budget, a moving HUD frame goes as packed blocks, a third of
+         * the bytes, so with both shown neither starves the other; alone,
+         * the HUD goes exact */
         fc.vpp_scale = false;   /* the HUD scales whole frames */
-        fc.always_packed = false;   /* and goes exact (cluster map only) */
+        fc.always_packed = false;   /* cluster map only */
         hud_ = make_feed(fc);
         hud_->changed(id_);
         log_info("hud: on, at most %u frames a second", hud_fps_);
@@ -73,6 +74,7 @@ void MapFeeds::follow()
          * KOMBI shows its own content again */
         if (cluster_on_) {
             cluster_ = make_feed(cluster_config());
+            send_card();
             if (hud_ && hud_->latest(&copy_))
                 cluster_->hold(&copy_, id_);
         } else {
@@ -93,6 +95,7 @@ void MapFeeds::follow()
         if (cluster_->latest(&copy_) || (hud_ && hud_->latest(&copy_)))
             next->hold(&copy_, id_);
         cluster_ = std::move(next);
+        send_card();   /* the new feed has none yet */
         log_info("cluster: the map %s", look());
     }
     if (!hud_on_ && hud_) {
@@ -131,6 +134,7 @@ void MapFeeds::set_fullscreen(unsigned mode)
     for (MapFeed *f : {cluster_.get(), hud_.get()})
         if (f)
             f->set_wide_whole(base_.wide_whole);
+    send_card();   /* the turn card is the small map's (send_card) */
     /* in its slot before and after: follow() said nothing */
     if (was != mode && cluster_ && (give_way_ || (was != 1 && mode != 1)))
         log_info("cluster: the map %s", look());
@@ -204,6 +208,41 @@ void MapFeeds::set_hud_keep_shown(bool keep)
     base_.hud_keep_shown = keep;
     if (hud_)
         hud_->set_hud_keep_shown(keep);
+}
+
+void MapFeeds::set_turn_card(bool on, bool top)
+{
+    card_on_ = on;
+    card_top_ = top;
+    send_card();
+}
+
+void MapFeeds::set_maneuver(const Maneuver &m)
+{
+    if (m == maneuver_)
+        return;
+    maneuver_ = m;
+    send_card();
+}
+
+void MapFeeds::send_card()
+{
+    if (!cluster_)
+        return;
+    /* none to draw, or no map to draw it over: nothing rendered. Nor with a
+     * whole-cluster layout (fullscreen 1 or 2): the card's place and size
+     * are the 1088x480 map's, and there the Cockpit widgets app draws the
+     * turn card over the map (the phone is asked for the map alone). */
+    if (!card_on_ || fullscreen_ || maneuver_.kind == Maneuver::None || !live_ || frozen_ || picture_ != Picture::Shown) {
+        cluster_->set_card(nullptr, 0, 0, 0, 0);
+        return;
+    }
+    /* below the arrow the compact card, clear of the phone's street name
+     * (turn_card.h) */
+    const bool compact = !card_top_;
+    render_turn_card(maneuver_, &card_, compact);
+    cluster_->set_card(&card_, kTurnCardW, compact ? kTurnCardCompactH : kTurnCardH, kTurnCardX,
+                       card_top_ ? kTurnCardTopY : kTurnCardBottomY);
 }
 
 void MapFeeds::set_guide_hold(bool hold)
@@ -346,6 +385,7 @@ void MapFeeds::repeat(uint64_t id, int64_t now_ms)
 
 void MapFeeds::set_stream(bool live, bool frozen, Picture picture)
 {
+    const bool was = live_ && !frozen_ && picture_ == Picture::Shown;
     live_ = live;
     frozen_ = frozen;
     picture_ = picture;
@@ -353,6 +393,8 @@ void MapFeeds::set_stream(bool live, bool frozen, Picture picture)
         cluster_->set_stream(live, frozen, picture);
     if (hud_)
         hud_->set_stream(live, frozen, picture);
+    if (was != (live && !frozen && picture == Picture::Shown))
+        send_card();   /* the card with the map */
 }
 
 FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream) const

@@ -81,8 +81,11 @@ otherwise. What apps compile in or copy from cluster-render, its `include/`,
 `client/`, `kit/`, `js/cluster_render_client.js` and `PROTOCOL.md`, is
 MPL-2.0 ([`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt)). Third-party files
 keep their own licenses: the RAMSES and vsomeip interfaces in cluster-render
-(MPL-2.0), the Intel Media SDK headers in waze-on-cluster (MIT), Project
-Nayuki's QR code generator in robertn_waze_cluster (MIT).
+(MPL-2.0), the Intel Media SDK headers in waze-on-cluster (MIT), the turn
+card's Roboto glyphs in waze-on-cluster (Apache-2.0,
+[`native/waze-on-cluster/LICENSES/Apache-2.0.txt`](native/waze-on-cluster/LICENSES/Apache-2.0.txt),
+installed with the tool), Project Nayuki's QR code generator in
+robertn_waze_cluster (MIT).
 [`apps/jeffreylyg_cockpit`](apps/jeffreylyg_cockpit) is Cockpit+'s app and stays GPL-3.0-only, with the
 idrive7-apps kit (MIT), jpeg-js (Apache-2.0 / BSD-3-Clause) and the Ubuntu and
 Noto fonts (UFL 1.0, OFL 1.1) it carries; its README lists them.

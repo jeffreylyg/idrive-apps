@@ -45,7 +45,7 @@ const zlib = require('zlib');
 const cp = require('child_process');
 const { buildArtifact } = require('../tool_artifact.js');
 const { components, catalogEntry, catalogTexts, retext, unmetRequires, exportHead, bumpVersion, releaseChangelog, plan, writePlan,
-    prLabels, rewrittenBehind } = require('../release.js');
+    prLabels, rewrittenBehind, highWater, regression, setHighest } = require('../release.js');
 const catalog = require('../catalog.js');
 const { forkMode, forkVersion, forkParts, displayVersion, releaseTag } = require('../tags.js');
 
@@ -332,7 +332,7 @@ function versionRepo() {
     };
     /* fork: a fork's release (tags.js), tagged as its version is shown */
     const stamp = (ids, fork = false) => {
-        const steps = plan(components(root), ids || [], root, fork);
+        const steps = plan(components(root), ids || [], root, null, [], fork);
         writePlan(root, steps);
         if (steps.length) {
             g(['commit', '-q', '-am', 'release']);
@@ -430,7 +430,7 @@ test('a fork\'s versions: .1 on upstream\'s, .2 on its own, .1 again on a merged
     // upstream's a 1.0.7, released (its plain tag)
     r.change('native/a/component.json', JSON.stringify(Object.assign(r.json('a'), { version: '1.0.7' }), null, 2));
     r.g(['tag', 'a@1.0.7']);
-    assert.deepStrictEqual(plan(components(r.root), [], r.root, true), [], 'nothing changed since the plain tags');
+    assert.deepStrictEqual(plan(components(r.root), [], r.root, null, [], true), [], 'nothing changed since the plain tags');
     r.change('native/a/hook.js', 'console.log(1);\n', 'Fork fix.');
     assert.deepStrictEqual(r.stamp([], true), ['a@1.0.7.1'], 'upstream\'s 1.0.7 and its first own release');
     assert.strictEqual(r.json('a').version, '1.0.701', 'folded into the third number');
@@ -439,7 +439,7 @@ test('a fork\'s versions: .1 on upstream\'s, .2 on its own, .1 again on a merged
     r.change('native/a/hook.js', 'console.log(2);\n', 'Another fork fix.');
     assert.deepStrictEqual(r.stamp([], true), ['a@1.0.7.2'], 'the next own release');
     assert.strictEqual(r.json('a').version, '1.0.702');
-    assert.deepStrictEqual(plan(components(r.root), [], r.root, false).map((p) => `${p.version} ${p.level}`), ['1.0.702 new'],
+    assert.deepStrictEqual(plan(components(r.root), [], r.root, null, [], false).map((p) => `${p.version} ${p.level}`), ['1.0.702 new'],
         'not a fork: no tag a@1.0.702, a version not released yet, kept');
     // upstream's 1.0.8 merged in: its version and its plain tag; then a change of the fork's
     r.change('native/a/component.json', JSON.stringify(Object.assign(r.json('a'), { version: '1.0.8' }), null, 2));
@@ -545,6 +545,42 @@ test('writePlan: regex metacharacters in a required component id match literally
     assert.deepStrictEqual(r.stamp(['b']), ['a.x@1.0.1', 'b@2.0.1']);
     assert.strictEqual(r.json('b').requires['a.x'], '1.0.1');
     assert.strictEqual(r.json('b').description, '"aZx": "next"', 'literal dot did not match aZx');
+});
+
+test('versions: nothing goes below the highest version of a component ever published', () => {
+    process.env.MGU_RELEASE_LABELS = 'off';
+    const high = highWater({ components: [{ id: 'a', version: '1.0.2', highest: '1.0.4' }, { id: 'b', version: '2.0.0' }] },
+        ['a@1.0.3', 'b@2.0.1', 'catalog', 'b@x']);
+    assert.deepStrictEqual(high, { a: '1.0.4', b: '2.0.1' }, 'the catalog\'s highest, its versions and the tags');
+    assert.match(regression({ id: 'a', version: '1.0.3' }, '1.0.4', [], true), /older than 1\.0\.4, the highest version of a published/);
+    assert.match(regression({ id: 'a', version: '1.0.4' }, '1.0.4', [], false), /was published before and its release is gone/);
+    assert.strictEqual(regression({ id: 'a', version: '1.0.4' }, '1.0.4', ['a@1.0.4'], null), null, 'its release there, no tag of it here: completed');
+    assert.match(regression({ id: 'a', version: '1.0.4' }, '1.0.4', ['a@1.0.4'], false), /was published before/, 'changed since its tag: refused');
+    assert.strictEqual(regression({ id: 'a', version: '1.0.4' }, '1.0.4', [], true), null, 'as its tag left it: a new folder or repository');
+    assert.strictEqual(regression({ id: 'a', version: '1.0.5' }, '1.0.4', [], false), null);
+    assert.strictEqual(regression({ id: 'n', version: '0.0.1' }, undefined, [], false), null);
+    const e = { id: 'a', version: '1.0.2' };
+    assert.ok(setHighest(e, '1.0.4') && e.highest === '1.0.4' && !setHighest(e, '1.0.4') && setHighest(e, '0.9.0') && e.highest === '1.0.2');
+    let r = versionRepo();
+    r.change('native/a/hook.js', 'console.log(1);\n', 'Fix.');
+    const got = (steps) => steps.map((p) => `${p.c.id}@${p.version}`).join();
+    assert.strictEqual(got(plan(components(r.root), [], r.root, { components: [{ id: 'a', version: '1.0.0', highest: '1.0.7' }] }, [])), 'a@1.0.8');
+    assert.strictEqual(got(plan(components(r.root), [], r.root, null, [{ tag: 'a@1.0.5', draft: true }])), 'a@1.0.6',
+        'a release of the target counts, a draft too');
+    r = versionRepo();
+    r.g(['tag', 'a@1.2.0']);
+    r.change('native/a/hook.js', 'console.log(1);\n', 'Fix.');
+    assert.strictEqual(got(plan(components(r.root), [], r.root)), 'a@1.2.1', 'a tag above component.json counts');
+    r = versionRepo();
+    r.g(['tag', '-d', 'a@1.0.0']);
+    const done = plan(components(r.root), [], r.root, null, [{ tag: 'a@1.0.0', draft: false }]);
+    assert.ok(got(done) === 'a@1.0.0' && done[0].level === 'new', 'without its tag here, its release there: kept, to complete');
+    assert.strictEqual(got(plan(components(r.root), [], r.root, { components: [{ id: 'a', version: '1.0.0' }] }, [{ tag: 'a@1.0.0', draft: false }])),
+        'a@1.0.1', 'a version the published catalog lists is not one to complete');
+    const steps = plan(components(r.root), [], r.root, { components: [{ id: 'a', version: '1.0.0' }] }, [{ tag: 'a@1.0.0', draft: true }]);
+    assert.strictEqual(got(steps), 'a@1.0.1', 'a published version whose tag is gone (its release a draft) gets the next one');
+    writePlan(r.root, steps);
+    assert.ok(r.log().startsWith('# Changelog\n\n## Unreleased\n\n## 1.0.1\n\nNo changes.\n\n## 1.0.0\n'), r.log());
 });
 
 let failed = 0;

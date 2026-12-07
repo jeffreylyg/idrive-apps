@@ -13,6 +13,7 @@
  *   cr.on('target', (name, state, holder, reason, guideDisabled, disabled) => { ... });
  *   cr.on('budget', (capKb, maxKb, reason) => { ... });
  *   cr.on('fps_cap', (fps, app) => { ... });   // another app holds this one's videos (0: released)
+ *   cr.on('quarantine', (reason) => { ... });   // kept off the display until the next ignition cycle ('': connection gone)
  *   cr.on('ready', () => cr.pixels(badge, null, rgba));   // after every (re)connect
  *   cr.connect();
  *   ...
@@ -206,6 +207,7 @@ class ClusterRender extends EventEmitter {
         this.targets = '';
         this.fpsCap = 0;        /* another app's others_fps holding this one's videos (fps_cap); 0: none */
         this.fpsCapApp = '';
+        this.quarantine = '';   /* why the service keeps this app off the display (quarantine); '': it does not */
         this.hostLayers = false;
         this.hostHide = false;
         this.layerHosts = new Map();   /* hosts from this app's layers: hosted target -> { into, msg } */
@@ -228,6 +230,7 @@ class ClusterRender extends EventEmitter {
         this.ready = false;
         this._releaseFpsCap();
         this._setGivingWay(new Map());
+        this._releaseQuarantine();
     }
 
     _open() {
@@ -257,6 +260,7 @@ class ClusterRender extends EventEmitter {
             this.pendingFrames.clear();
             this._releaseFpsCap();
             this._setGivingWay(new Map());
+            this._releaseQuarantine();
             if (wasReady) this.emit('disconnected');
             if (this.closed) return;
             const ms = BACKOFF_MS[Math.min(this.backoff, BACKOFF_MS.length - 1)];
@@ -370,6 +374,9 @@ class ClusterRender extends EventEmitter {
             this.emit('target', ev.target, ev.state, ev.holder, ev.reason, ev.guide_disabled === 1, ev.disabled === 1);
         } else if (ev.ev === 'budget') {
             this.emit('budget', ev.cap_kb_per_s, ev.max_kb_per_s, ev.reason);
+        } else if (ev.ev === 'quarantine') {
+            this.quarantine = ev.reason || 'quarantined';
+            this.emit('quarantine', this.quarantine);
         } else if (ev.ev === 'fps_cap') {
             this.fpsCap = ev.fps || 0;
             this.fpsCapApp = this.fpsCap ? ev.app || '' : '';
@@ -414,6 +421,13 @@ class ClusterRender extends EventEmitter {
         now.forEach((app, t) => { if (!was.has(t)) this.emit('give_way', t, true, app); });
     }
 
+    /* The connection gone: the quarantine it told of goes with it. */
+    _releaseQuarantine() {
+        if (!this.quarantine) return;
+        this.quarantine = '';
+        this.emit('quarantine', '');
+    }
+
     _send(obj) {
         if ((obj.ref !== undefined && obj.op !== 'hello' && this._held(obj.ref)) ||
             (obj.op === 'bind' && this._held(obj.asset))) return;
@@ -421,7 +435,7 @@ class ClusterRender extends EventEmitter {
     }
 
     _write(m) {
-        if (!this.sock || !this.connected) return;
+        if (!this.sock || !this.connected || this.quarantine) return;   /* quarantined: the service drops it */
         if (!this.sock.write(m)) this.blocked = true;
     }
 

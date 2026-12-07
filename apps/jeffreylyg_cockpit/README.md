@@ -90,12 +90,13 @@ renderer** and **Maps on cluster** from this repository, which the Store
 installs with it. It starts with the head unit and needs no further step;
 its tile opens its settings.
 
-**The phone's own cards.** With Fullscreen with dials and Windowed map,
-Maps on cluster asks the phone for its map alone (CarPlay's patch, since
-the waze-on-cluster this app requires; Cockpit+ does the same), so the turn
-card and the arrival time on the cluster are this app's and no other.
-Turned off here, there are none in those two layouts. With Upstream small
-map the phone draws its own, and this app nothing.
+**The phone's own cards.** Maps on cluster asks the phone for its map
+alone (CarPlay's patch; Cockpit+ does the same for its fullscreen), so
+with Fullscreen with dials and Windowed map the turn card and the arrival
+time on the cluster are this app's and no other. Turned off here, there
+are none in those two layouts. With Upstream small map, Maps on cluster
+draws a turn card of its own (its **Turn card** row), and this app
+nothing.
 
 ## Settings
 

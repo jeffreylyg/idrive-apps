@@ -24,6 +24,10 @@ The main page's Cluster row names where the gear shows as that setting's
 own row does (Below speed, Next to D (bottom bar) or Off), not by the
 setting's internal value (`below_speed`).
 
+Its copy of the renderer's client is cluster-render 0.9.3's: an app the
+renderer keeps off the display until the next ignition cycle (its loss
+guard) stops sending to it.
+
 ## 0.1.0.2
 
 New: the lanes of the turn ahead, on the cluster. Where the route gives

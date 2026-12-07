@@ -193,6 +193,11 @@ void Client::disconnect(int64_t now_ms)
             for (const auto &kv : was)
                 on_give_way(kv.first, false, "");
     }
+    if (!quarantine.empty()) {
+        quarantine.clear();
+        if (on_quarantine)
+            on_quarantine("");
+    }
     cur_.clear();
     cur_px_.clear();
     cur_off_ = 0;
@@ -363,6 +368,10 @@ void Client::read_events()
         } else if (ev == "budget" && on_budget) {
             on_budget((unsigned)std::strtoul(j["cap_kb_per_s"].c_str(), nullptr, 10),
                       (unsigned)std::strtoul(j["max_kb_per_s"].c_str(), nullptr, 10), j["reason"]);
+        } else if (ev == "quarantine") {
+            quarantine = j["reason"].empty() ? std::string("quarantined") : j["reason"];
+            if (on_quarantine)
+                on_quarantine(quarantine);
         } else if (ev == "fps_cap") {
             fps_cap = (unsigned)std::strtoul(j["fps"].c_str(), nullptr, 10);
             fps_cap_app = fps_cap ? j["app"] : std::string();
@@ -505,14 +514,14 @@ void Client::write_out()
 
 void Client::queue(const std::string &json)
 {
-    if (fd_ < 0)
+    if (fd_ < 0 || !quarantine.empty())   /* quarantined: the service drops it */
         return;
     ctl_.push_back(encode(kJson, json));
 }
 
 void Client::queue_message(const std::string &msg)
 {
-    if (fd_ >= 0)
+    if (fd_ >= 0 && quarantine.empty())   /* quarantined: the service drops it */
         ctl_.push_back(msg);
 }
 

@@ -16,11 +16,12 @@
  * status names the size and safe area its Patch button's high panel gets
  * (1632x720, 840x570+396+40; none in the map slot, as upstream); a change
  * of fullscreen plans an enabled plan made for another geometry (the high
- * panel's default, the whole cluster's, an earlier release's mid panel, or
- * the whole cluster's with the phone's own cards, which an earlier release
- * planned: the whole cluster's asks the phone for its map without them)
+ * panel's default, the whole cluster's or an earlier release's mid panel)
  * again, its capture mode kept, and nothing without a plan, with one turned
- * off, or with one of the wanted geometry already; the centred look (2)
+ * off, or with one of the wanted geometry already, whether or not its
+ * record names --showui map, an option of fork releases up to 0.14.25.4
+ * (the patcher asks the phone for the map alone with every plan now); the
+ * centred look (2)
  * wants the same geometry as the one under the dial faces (1), so a change
  * between them plans nothing. */
 'use strict';
@@ -134,7 +135,8 @@ function ok(name, cond) {
 }
 
 (async function () {
-    for (var t = 0; t < 5000 && !fs.existsSync(SOCK); t += 50) await sleep(50);
+    /* patchd's line once its socket takes connections (the file is there a moment before) */
+    for (var t = 0; t < 5000 && out.split('patchd listening').length < 2; t += 50) await sleep(50);
     ok('at the start: the local conf\'s map settings moved, one already saved kept, one out of range dropped',
        fs.readFileSync(STATE, 'utf8') === 'hud_width_pct = 50\nhud = 1\n');
     ok('the local conf\'s other lines kept', fs.readFileSync(CONF, 'utf8') === 'upload_kb_per_s = 3000\n# the HUD\ntarget_fps = 15\n');
@@ -245,16 +247,14 @@ function ok(name, cond) {
     ok('fullscreen on, a mid-panel plan: planned again for the whole cluster at 1632x720',
        follows() === f1 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40/.test(out));
     for (t = 0; t < 5000 && ends() === e1; t += 50) await sleep(50);
-    /* a whole-cluster plan that asks the phone for its page with its own cards (an earlier fork release's) is planned again */
+    /* a whole-cluster plan whose record names no --showui map has the wanted geometry too: what the phone is asked for is
+     * the patcher's own, the map alone, not an argument of the plan */
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
         '--safe', '840x570+396+40'] }));
-    var f2 = follows(), e2 = ends();
+    var f2 = follows();
     await ask({ cmd: 'fullscreen', on: 2 });
-    for (t = 0; t < 2000 && follows() === f2; t += 50) await sleep(50);
-    ok('the windowed map, a whole-cluster plan with the phone\'s own cards: planned again for the phone\'s map without them',
-       follows() === f2 + 1 &&
-       /fullscreen the windowed map: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40, the phone's map without its cards/.test(out));
-    for (t = 0; t < 5000 && ends() === e2; t += 50) await sleep(50);
+    await sleep(300);
+    ok('the windowed map, a whole-cluster plan recorded without --showui map: the wanted geometry, nothing planned', follows() === f2);
     /* The log line of a save comes on patchd's own pipe, apart from its
      * reply: the burst below counts those lines, so this save's is waited
      * for (a count taken before it arrived made the burst seem to write

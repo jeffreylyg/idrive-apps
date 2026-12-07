@@ -70,7 +70,7 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
-const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, SAFE, HUD_SIZE_STEPS, FADE_STEPS } = require('../src/waze_cluster_control.js');
+const { RENDER_PATH, PATCH_PATH, PENDING_PATH, SIZE, HUD_SIZE_STEPS, FADE_STEPS } = require('../src/waze_cluster_control.js');
 /* The fade drop-down's rows in English: Cockpit+'s Standard, Compact and Soft named. */
 const FADE_TEXTS = FADE_STEPS.map((px) => (px === 52 ? '52 px (standard)' : px === 36 ? '36 px (compact, wider map)'
     : px === 84 ? '84 px (soft, wider fade)' : `${px} px`));
@@ -299,7 +299,7 @@ async function main() {
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocFullscreen Cluster map layout: Upstream small map', 'wocFade Fullscreen fade width: 52 px (standard)',
-        'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
+        'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocTurnCard Turn card: \u2014', 'wocTurnCardShow Show an example', 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
@@ -329,8 +329,8 @@ async function main() {
         'a drop-down of fourteen; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
     assert.deepStrictEqual(components['31'].rows.map((r) => r.ItemText.value), ['Upstream small map', 'Fullscreen with dials', 'Windowed map']);
-    assert.deepStrictEqual(components['40'].rows.map((r) => r.ItemText.value), FADE_TEXTS, 'the fade widths, Cockpit+\'s three named');
-    assert.strictEqual(FADE_STEPS[components['40'].cells.SelectedItem.value], 52, 'shipped on the standard width');
+    assert.deepStrictEqual(components['70'].rows.map((r) => r.ItemText.value), FADE_TEXTS, 'the fade widths, Cockpit+\'s three named');
+    assert.strictEqual(FADE_STEPS[components['70'].cells.SelectedItem.value], 52, 'shipped on the standard width');
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -363,7 +363,7 @@ async function main() {
     await render.listen();
     await patch.listen();
     patch.res = SIZE;
-    patch.safe = SAFE;
+    patch.safe = null;
     patch.announce('patched', 'high', null);
     render.stream(true);
     await until('fake showing', () => render.state === 'showing');
@@ -378,7 +378,7 @@ async function main() {
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave',
-            'wocProfile', 'wocRestart'],
+            'wocProfile', 'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
@@ -438,6 +438,24 @@ async function main() {
         console.log('ok   Android Auto: its own line, Patch, Remove patch, the zoom and the Hide phone\'s turn card checkbox with their values, marked while waiting; ' +
             'not supported on this cluster: every button greyed');
 
+        {
+            /* the turn card: at the top as shipped, then off, below the arrow, at the top, in turn; the example only while it is on */
+            const card = byName.wocTurnCard, show = byName.wocTurnCardShow;
+            await until('the turn card at the top, its example enabled', () => card.text === 'Turn card: At the top' && card.enabled === true && show.enabled === true);
+            card.press();
+            await until('off', () => render.turnCard === 'off' && card.text === 'Turn card: Off' && show.enabled === false);
+            await sleep(450);   /* past the press debounce */
+            card.press();
+            await until('below the arrow', () => render.turnCard === 'bottom' && card.text === 'Turn card: Below the arrow' && show.enabled === true);
+            show.press();
+            await until('the example sent', () => (render.maneuvers || []).length === 1);
+            assert.deepStrictEqual(render.maneuvers[0], { cmd: 'maneuver', kind: 'left', distance: '200 m', road: 'Example street' }, 'the example manoeuvre');
+            await sleep(450);
+            card.press();
+            await until('at the top again', () => render.turnCard === 'top' && card.text === 'Turn card: At the top' && show.enabled === true);
+            render.received = render.received.filter((m) => m.cmd !== 'turn_card' && m.cmd !== 'maneuver');
+            console.log('ok   the turn card: At the top as shipped, then Off, Below the arrow, At the top in turn as the render says; Show an example sends one, greyed while off');
+        }
         const guide = byName.wocGuide;
         await until('the switch enabled, ticked', () => guide.enabled === true && guide.selected === true);
         guide.press();
@@ -586,11 +604,16 @@ async function main() {
         assert.deepStrictEqual(layouts(), fromWide, 'from Fullscreen with dials only Upstream small map restarts CarPlay');
         assert.deepStrictEqual(render.received, [{ cmd: 'fullscreen', on: '1' }], 'one command to the render');
         await until('saved', () => patch.received.some((m) => m.cmd === 'fullscreen' && m.on === 1) && patch.map.fullscreen === 1);
+        /* over a whole-cluster map the render draws no turn card (the Cockpit widgets app does): its rows greyed, no place named */
+        await until('the turn card rows greyed', () => byName.wocTurnCard.text === 'Turn card: \u2014' && byName.wocTurnCard.enabled === false &&
+            byName.wocTurnCardShow.enabled === false);
         await sleep(450);
         full.pick(2);
         await until('the windowed map', () => render.fullscreen === 2 && full.shown() === 'Cluster map layout: Windowed map' &&
             patch.map.fullscreen === 2);
         assert.deepStrictEqual(layouts(), fromWide, 'from Windowed map too: Fullscreen with dials is a pick without a restart');
+        assert.deepStrictEqual([byName.wocTurnCard.text, byName.wocTurnCard.enabled, byName.wocTurnCardShow.enabled], ['Turn card: \u2014', false, false],
+            'the windowed map: the turn card rows greyed too');
         await sleep(450);
         render.received.length = 0;
         full.pick(2);
@@ -601,6 +624,8 @@ async function main() {
         await until('in its slot again', () => render.fullscreen === 0 && full.shown() === 'Cluster map layout: Upstream small map' &&
             patch.map.fullscreen === 0);
         assert.deepStrictEqual(layouts(), fromUpstream, 'the notes follow the layout shown');
+        await until('in the map slot the turn card rows are offered again', () => byName.wocTurnCard.text === 'Turn card: At the top' &&
+            byName.wocTurnCard.enabled === true && byName.wocTurnCardShow.enabled === true);
         /* how wide the fullscreen map's edge fades: offered in Fullscreen
          * with dials alone; a pick goes to the render and is saved, and
          * shows once the render's status has it */

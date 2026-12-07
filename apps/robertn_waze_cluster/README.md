@@ -3,8 +3,7 @@
 Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7. It can also show it on the head-up display (experimental).
 
-- **CarPlay:** Waze, Apple Maps or Google Maps. During a route, Apple Maps
-  and Google Maps also show their arrival-time card on the cluster.
+- **CarPlay:** Waze, Apple Maps, Google Maps or Yandex Maps.
 - **Android Auto:** Google Maps.
 
 Whether your car and its software are supported can differ for CarPlay and
@@ -79,12 +78,14 @@ The app is in the head unit's display language.
 
   In Fullscreen with dials and Windowed map CarPlay's patch gives the
   phone the whole cluster's layout (1632x720, as Cockpit+ does on this
-  cluster) and asks it for its map alone: the phone draws neither its turn
-  card nor its arrival-time card there. The Cockpit widgets app (below)
-  draws both over the map in these two layouts; **without that app the
-  cluster shows the map and no turn card**, as with Cockpit+'s own
-  fullscreen. In Upstream small map the patch is the central map area's, as
-  before, with the phone's own cards. Switching between those two is immediate (the map moves between
+  cluster). In every layout it asks the phone for its map alone: the phone
+  draws neither its turn card nor its arrival-time card on the cluster.
+  The Cockpit widgets app (below) draws both over the map in these two
+  layouts; **without that app the cluster shows the map and no turn
+  card**, as with Cockpit+'s own fullscreen. In Upstream small map the
+  patch is the central map area's, as upstream, and the turn card is this
+  tool's own (**Turn card**, below). Switching between Fullscreen with
+  dials and Windowed map is immediate (the map moves between
   the whole cluster and the central map area; CarPlay keeps running);
   switching to or from Upstream small map restarts CarPlay (the phone
   reconnects), or waits for a head-unit restart where CarPlay cannot be
@@ -134,13 +135,24 @@ The app is in the head unit's display language.
   greyed and the page says `Driver profile can't be read`.
 - **Hide BMW's turn box:** ticked (the default), BMW's turn-by-turn box on
   the cluster is hidden while the map shows.
+- **Turn card:** the next manoeuvre (arrow, distance, road), the arrival
+  time and the time left drawn over the cluster map during a route: **At the top** (the
+  default), **Below the arrow** or **Off**. With CarPlay, your phone draws no
+  turn card or arrival time of its own on the cluster map. Android Auto draws
+  its own, so ours shows over it only once you choose a place. This card
+  is Upstream small map's: in Fullscreen with dials and Windowed map the
+  Cockpit widgets app draws the turn card, and this row reads
+  `Turn card: —`, greyed with **Show an example**.
+- **Show an example:** an example turn card on the cluster for 10 seconds,
+  to see where it sits.
 - **Logs:** opens the Logs page (see below).
 
 **HUD**
 
 - **HUD map:** what the HUD map is doing.
 - **Keep HUD map over BMW's pop-ups:** unticked (the default), the map steps
-  aside while BMW's media and list pop-ups show on the HUD. Ticked, it
+  aside while BMW's pop-ups and lists show on the HUD (calls, Traffic
+  Camera Information, the media source list). Ticked, it
   stays.
 - **Size:** how wide the map is on the HUD.
 - **Move left / Move right / Move up / Move down** and **Centre:** where the

@@ -508,6 +508,12 @@ public:
     std::function<void(const std::string &target, bool on, const std::string &app)> on_give_way;
     /* The service's hello takes give_way and says which targets give way. */
     bool takes_give_way() const { return give_way_; }
+    /* The service keeps this app off the display until the next ignition
+     * cycle (PROTOCOL.md "quarantine"): why; empty: it does not, or not
+     * connected. on_quarantine: it changed, also to empty when the
+     * connection goes. */
+    std::string quarantine;
+    std::function<void(const std::string &reason)> on_quarantine;
     void request_status();
     /* The service's hello: its backend ("id7", "id8") and targets ("map:1088x480,..."). */
     std::string backend, targets;

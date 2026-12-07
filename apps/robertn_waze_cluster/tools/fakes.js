@@ -151,6 +151,7 @@ class FakeRender extends LineServer {
         /* the pixels the fullscreen map's edge fades over (null: a tool
          * without the setting, or a mask that does not take it) */
         this.fade = 52;
+        this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
         this._showTimer = null;
     }
 
@@ -179,6 +180,8 @@ class FakeRender extends LineServer {
             if (this.fullscreen !== null) s.fullscreen = this.cluster ? this.fullscreen : 0;
             if (this.fade !== null) s.fullscreen_fade = this.fade;
         }
+        /* turnCard null: a tool without the turn card */
+        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;
@@ -230,6 +233,13 @@ class FakeRender extends LineServer {
                 this._statusTimer = setTimeout(() => this._broadcast(this._status()), this.statusDelayMs);
             }
         }
+        if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
+            this.turnCard = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'maneuver') {
+            this.maneuvers = (this.maneuvers || []).concat([msg]);
+        }
         if (msg.cmd === 'hud') {
             if (msg.on !== undefined) this.hud = Number(msg.on);
             if (msg.hud_width_pct !== undefined) this.hudWidth = Number(msg.hud_width_pct);
@@ -249,10 +259,10 @@ class FakePatch extends LineServer {
         this.state = 'original';   /* original | patched | unknown | error */
         this.panel = null;
         this.res = null;    /* the advertised geometry patchd reports: "WxH" */
-        this.safe = null;   /* and its safe area: "WxH+X+Y" */
+        this.safe = null;   /* and its safe area: "WxH+X+Y", null for the default */
         this.resWanted = null;     /* res_wanted and safe_wanted in each status (fullscreen); null: none, as before them */
         this.safeWanted = null;
-        this.mapurl = undefined;   /* the map URL edit: 'eta' | 'no-eta' | 'off' | null; undefined: a daemon that does not send it */
+        this.mapurl = undefined;   /* the URL edits: 'map' | 'outdated' | 'off' | null; undefined: a daemon that does not send it */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
         this.pending = null;  /* 'apply' | 'revert': the change waiting for a head-unit start */
         this.conflict = null; /* why the install left carplay as it was */
@@ -459,8 +469,9 @@ class FakePatch extends LineServer {
                 /* The geometry the patcher writes: the high panel's size and
                  * safe area; the mid panel keeps the stock geometry. */
                 this.res = msg.panel === 'high' ? this.resWanted || '1088x480' : null;
-                this.safe = msg.panel === 'high' ? this.safeWanted || '504x368+286+72' : null;
-                if (this.mapurl !== undefined) this.mapurl = 'eta';
+                /* the default (null), or none on the mid panel; while fullscreen, the whole cluster's */
+                this.safe = msg.panel === 'high' ? this.safeWanted || null : null;
+                if (this.mapurl !== undefined) this.mapurl = 'map';
                 this.reason = 'restarted';
                 this.log('apply done');
                 this._broadcast(this._status());
