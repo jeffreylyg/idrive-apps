@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.4
+
 The cabin temperature is larger: as large as the 12V readout beside it
 (its digits 28 px, were 20; its label 16 px, was 11), on the same two
 rows. Where the bottom bar has room its box is wider; between the gear
