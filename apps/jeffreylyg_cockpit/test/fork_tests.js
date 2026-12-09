@@ -881,6 +881,53 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
+    await test('Cabin temperature: as large as the 12V readout and on its rows (Cockpit+ draws 11 and 20 px); a wider box where the bottom bar ' +
+        'has room, the digits a size down at a time where it has none, never cut at the box\'s edge', () => {
+        /* the painted rows and columns of a layer from row y0 down (alpha over half) */
+        const span = (l, y0) => {
+            let top = -1, bot = -1, left = l.cv.w, right = -1;
+            for (let y = y0; y < l.cv.h; y++) {
+                for (let x = 0; x < l.cv.w; x++) {
+                    if (l.cv.d[(y * l.cv.w + x) * 4 + 3] <= 128) continue;
+                    if (top < 0) top = y;
+                    bot = y;
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                }
+            }
+            return { h: bot - top + 1, left, right };
+        };
+        const draw = (type, units, cabinTempC) => {
+            const m = drivingModel();
+            m.units = units;
+            m.profile = Object.assign({}, m.profile, { vehicleType: type, mode: type === 'phev' ? 'hybrid' : 'ice' });
+            m.telemetry = Object.assign({}, m.telemetry, { cabinTempC, hvSocPct: 60 });
+            const r = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
+            r.render(m, defaultSettings(), 1000);
+            return r;
+        };
+        /* a petrol car (metric): right of the stock outside temperature (<= 1674), left of the 12V readout (>= 1816) */
+        let r = draw('ice', unitsMod.METRIC_PRESET, 22);
+        const ct = r.layers.cabin_temp, v12 = r.layers.corner_right;
+        assert.deepStrictEqual(ct.rect, { x: 1696, y: 646, w: 84, h: 66 }, 'a petrol car: 84 px wide about Cockpit+\'s centre');
+        assert.deepStrictEqual([ct.rect.y, ct.rect.h], [v12.rect.y, v12.rect.h], 'the 12V readout\'s rows');
+        assert.strictEqual(span(ct, 30).h, span(v12, 30).h, 'digits as tall as the 12V readout\'s');
+        assert(span(ct, 0).h - span(ct, 30).h >= 14, 'the label above them, its own row');
+        /* a plug-in hybrid (metric): the whole room between the ETA capsule (<= 1160) and the stock drive mode (>= 1230) */
+        r = draw('phev', unitsMod.METRIC_PRESET, -12);
+        const ctPhev = r.layers.cabin_temp;
+        assert.deepStrictEqual(ctPhev.rect, { x: 1164, y: 646, w: 64, h: 66 }, 'a plug-in hybrid: 64 px, 1164..1228');
+        assert(Math.abs(span(ctPhev, 30).h - span(ct, 30).h) <= 1, '-12 °C at the full size there too (the shapes of the digits give a pixel either way)');
+        assert(span(ctPhev, 30).left > 0 && span(ctPhev, 30).right < ctPhev.rect.w - 1, 'not cut at the edge');
+        /* a US plug-in hybrid: 51 px between the gear (<= 1487) and the stock outside temperature (>= 1540) */
+        r = draw('phev', unitsMod.US_PRESET, -30);
+        const ctUs = r.layers.cabin_temp;
+        assert.deepStrictEqual(ctUs.rect, { x: 1488, y: 646, w: 51, h: 66 }, 'a US plug-in hybrid: as narrow as Cockpit+\'s');
+        const us = span(ctUs, 30);
+        assert(us.h < span(ct, 30).h - 1 && us.h >= 15, 'smaller digits where -22 °F does not fit at the full size: ' + us.h);
+        assert(us.left > 0 && us.right < ctUs.rect.w - 1, 'not cut at the edge');
+    });
+
     await test('Speed: cluster-render\'s text layers where it has them; a change of speed sends the digits alone', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-speed-'));
         const waze = path.join(tmp, 'status.json');

@@ -228,6 +228,16 @@ text shadow of the right-side cards (`overlay_renderer.js`,
   either layout, with the lane painter of Cockpit+'s HUD
   (`hud_nav_renderer.js`, `drawLaneRow`; `overlay_renderer.js`,
   `_paintClusterLaneBar`). Switched off, the cluster is as Cockpit+'s.
+- **A larger cabin temperature.** Cockpit+ draws it in 11 px (the label)
+  and 20 px (the digits). Here it is as large as the 12V readout in the
+  corner beside it, a 16 px label and 28 px digits, on the same two rows.
+  Its box is wider where the bottom bar has room: 84 px on a petrol car
+  (1696..1780, between BMW's outside temperature and the 12V readout),
+  64 px on a metric plug-in hybrid or electric car (1164..1228, between the
+  arrival capsule and BMW's drive mode). Between the gear and the outside
+  temperature (a US plug-in hybrid) it stays 51 px, and a long value
+  shrinks to fit (`overlay_renderer.js`, `CABIN_TEMP_PLACES`,
+  `_paintCabinTemp`).
 - **No Traditional Chinese.** Cockpit+ has a Traditional Chinese locale:
   its menus on a head unit set to that language, and a choice of **Display
   language**. This repository keeps its wording in Simplified Chinese and

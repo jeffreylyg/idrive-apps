@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The cabin temperature is larger: as large as the 12V readout beside it
+(its digits 28 px, were 20; its label 16 px, was 11), on the same two
+rows. Where the bottom bar has room its box is wider; between the gear
+and the outside temperature (US plug-in hybrids) a long value shrinks to
+fit.
+
 ## 0.1.0.3
 
 Three changes of Cockpit+ 0.9.23 and 0.9.24, as they are there:

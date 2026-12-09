@@ -482,7 +482,8 @@ function inBox(x, y, box) {
             telemetry: { speedKmh: 60, rpm: 1800, oilTempC: 92, coolantTempC: 90, cabinTempC: 22.0, stage: 'D', program: 'D', gear: 4, frictionG: 0 },
             efficiency: { evKmPerKwh: null, fuelLPer100km: 7.5, isDfco: false },
         }, { enabled: true, gearDisplay: 'next_to_d' }, 3500);
-        assert.strictEqual(rIce.layers.cabin_temp.rect.x, 1712, 'Metric ICE cabin_temp must sit right of stock +14.5C at x=1712');
+        // this fork: a wider box about Cockpit+'s centre (CABIN_TEMP_PLACES), where Cockpit+'s starts at 1712
+        assert.strictEqual(rIce.layers.cabin_temp.rect.x, 1696, 'Metric ICE cabin_temp must sit right of stock +14.5C at x=1696');
         assert(rIce.layers.cabin_temp.rect.x >= 1678 && rIce.layers.cabin_temp.rect.x + rIce.layers.cabin_temp.rect.w <= 1810,
             'Metric ICE cabin_temp must clear both stock +14.5C (<=1674) and corner_right (>=1816)');
 
@@ -493,7 +494,8 @@ function inBox(x, y, box) {
             telemetry: { speedKmh: 60, rpm: 0, hvKw: 12, soc: 65, oilTempC: 50, coolantTempC: 72, cabinTempC: 22.0, stage: 'D', program: 'D', gear: 5, frictionG: 0 },
             efficiency: { evKmPerKwh: 6.1, fuelLPer100km: null, isDfco: false },
         }, { enabled: true, gearDisplay: 'next_to_d' }, 3600);
-        assert.strictEqual(rPhevMetric.layers.cabin_temp.rect.x, 1170, 'Metric PHEV cabin_temp must sit left of COMFORT at x=1170');
+        // this fork: the whole room between the ETA pill and COMFORT (CABIN_TEMP_PLACES), where Cockpit+'s starts at 1170
+        assert.strictEqual(rPhevMetric.layers.cabin_temp.rect.x, 1164, 'Metric PHEV cabin_temp must sit left of COMFORT at x=1164');
         assert(rPhevMetric.layers.cabin_temp.rect.x >= 1164 && rPhevMetric.layers.cabin_temp.rect.x + rPhevMetric.layers.cabin_temp.rect.w <= 1228,
             'Metric PHEV cabin_temp must clear ETA pill (<=1160) and DRIVE_MODE_STOCK_D (>=1230)');
     });
@@ -2889,7 +2891,8 @@ function inBox(x, y, box) {
         }, 1200);
         assert.strictEqual(r.layers.gear_d.visible, false, 'mdriveActive must auto-hide bottom-bar gear_d to prevent BLACK_BOX');
         assert.strictEqual(r.layers.below_speed.visible, true, 'mdriveActive must keep D5 readable under speed');
-        assert.strictEqual(r.layers.cabin_temp.rect.x, 1170, 'mdriveActive must keep US PHEV cabin_temp clear of 1488..1539');
+        // this fork: 1164, the wider box in the place Cockpit+ puts at 1170 (CABIN_TEMP_PLACES)
+        assert.strictEqual(r.layers.cabin_temp.rect.x, 1164, 'mdriveActive must keep US PHEV cabin_temp clear of 1488..1539');
         assert(r.layers.eta_pill.rect.x + r.layers.eta_pill.rect.w <= 1258, 'mdriveActive must guard bottom-right bar before x=1258');
 
         // 3. BEV rendering: corner_left draws BAT/SOC & hv_soc_gauge stays active without ICE coolant/oil

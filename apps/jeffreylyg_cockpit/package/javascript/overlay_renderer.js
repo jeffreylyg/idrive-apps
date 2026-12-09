@@ -240,7 +240,14 @@ const BELOW_SPEED_BASE = { x: 392, y: 445, w: 214, h: 84 };
 // and latches BMW's safety BLACK_BOX over the Right Wing (1406..1597, 342..419).
 const GEAR_D_BASE = { x: 1461, y: 650, w: 26, h: 56 };
 // Compact stacked OEM 'CABIN' micro-header + HVAC-colored interior temp between gear_d (1461..1487) and stock ambient (+57°F at 1540+)
-const CABIN_TEMP_BASE = { x: 1488, y: 654, w: 51, h: 50 };
+// This fork: as tall as the 12V readout (CORNER_RIGHT_BASE), its two rows at the same heights and sizes (a 16 px
+// label, 28 px digits; _paintCabinTemp), where Cockpit+ draws 11 and 20 px in 51x50 at y 654.
+const CABIN_TEMP_BASE = { x: 1488, y: 646, w: 51, h: 66 };
+// This fork: the box in each place, about the centre of Cockpit+'s 51 px one, as wide as the bottom bar leaves room
+// for (test/visible.js): ICE cars between the stock outside temperature (<=1674) and the 12V readout (>=1816);
+// metric PHEV / BEV cars between the ETA capsule (<=1160) and the stock drive mode (>=1230); US PHEV cars between
+// gear_d (<=1487) and the stock outside temperature (>=1540), where it stays 51 px and its digits shrink to fit.
+const CABIN_TEMP_PLACES = { 1712: { x: 1696, w: 84 }, 1170: { x: 1164, w: 64 }, 1488: { x: 1488, w: 51 } };
 const BRAKE_RAIL_BASE = { x: 1280, y: 609, w: 296, h: 31 };
 const CORNER_LEFT_BASE = { x: 8, y: 643, w: 116, h: 66 };
 // Bottom-right corner readout below battery icon (12V SoC % by default now that PHEV HV SoC overlays the HV battery gauge)
@@ -1798,21 +1805,23 @@ class OverlayRenderer {
             //   - ICE cars: x=1712..1763 (empty black pocket right of stock ambient +14.5°C [1510..1674] & left of 12V [1816+])
             //   - Metric / autoSafeBottom PHEV / BEV cars: x=1170..1221 (left of COMFORT [1230+], clear of ETA pill, +14.5°C & EV_RANGE)
             //   - US PHEV cars: x=1488..1539 (between gear_d [1461..1487] and shorter stock +57°F [1540+])
+            //   This fork: wider in the first two pockets, 1696..1780 and 1164..1228 (CABIN_TEMP_PLACES).
             if (showCabinTemp) {
                 const isMetricTemp = Boolean(units && units.tempUnit === 'C');
                 const defaultCabinX = autoSafeBottom
                     ? ((isPhevCar || isBevCar) ? 1170 : 1712)
                     : (!isPhevCar ? 1712 : (isMetricTemp ? 1170 : 1488));
                 const cabinCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.cabin_temp);
-                const cabinBase = Object.assign({}, CABIN_TEMP_BASE, { x: defaultCabinX });
-                const minCabinX = defaultCabinX === 1488 ? 1487 : defaultCabinX - 12;
-                const maxCabinX = defaultCabinX === 1488 ? 1489 : defaultCabinX + 12;
+                const cabinPlace = CABIN_TEMP_PLACES[defaultCabinX];
+                const cabinBase = Object.assign({}, CABIN_TEMP_BASE, cabinPlace);
+                const minCabinX = defaultCabinX === 1488 ? 1487 : cabinPlace.x - 12;
+                const maxCabinX = defaultCabinX === 1488 ? 1489 : cabinPlace.x + 12;
                 const ctRect = cabinCustom
                     ? resolveWidgetRect(layoutState, 'cabin_temp', cabinBase, cx, cy, null)
                     : {
-                        x: clamp(defaultCabinX + cx, minCabinX, maxCabinX),
-                        y: clamp(CABIN_TEMP_BASE.y + cy, 650, 658),
-                        w: CABIN_TEMP_BASE.w,
+                        x: clamp(cabinPlace.x + cx, minCabinX, maxCabinX),
+                        y: clamp(CABIN_TEMP_BASE.y + cy, CABIN_TEMP_BASE.y - 4, CABIN_TEMP_BASE.y + 4),
+                        w: cabinPlace.w,
                         h: CABIN_TEMP_BASE.h,
                     };
                 const lCt = this._ensureOrLocal('cabin_temp', Object.assign({ target: 'panel', visible: true, z: 14 }, ctRect));
@@ -2280,6 +2289,10 @@ class OverlayRenderer {
     }
 
     /**
+     * This fork: the 12V readout's rows and sizes (_paintCornerRight: a 16 px label at y 21, 28 px digits at y 55,
+     * the unit 20 px), the digits and unit one size down at a time where the box is too narrow (51 px between the gear
+     * and the stock outside temperature), down to Cockpit+'s 18 and 13 px.
+     *
      * Option A: Unboxed OEM two-row stacked interior cabin temperature (`51x50` at 1488..1539),
      * matching `12V` and `SOC` micro-header hierarchy, with HVAC thermal color coding:
      *   - `'cooling'` (AC cooling) -> Blue (`#5bc8ff`)
@@ -2294,22 +2307,26 @@ class OverlayRenderer {
         const pal = cabinHvacPalette(hvacMode);
         const cx = Math.round(cv.w / 2);
 
-        drawTextOutline(cv, tr('CABIN'), cx, 17, 11, '#9ab0c9', { font: 'bold', align: 'center' });
+        const label = tr('CABIN');
+        const labelSz = cv.textWidth(label, 16, { font: 'bold' }) <= cv.w - 2 ? 16 : 13;
+        drawTextOutline(cv, label, cx, 21, labelSz, '#9ab0c9', { font: 'bold', align: 'center' });
 
-        let numSz = 20;
-        let unitSz = 14;
-        let nw = cv.textWidth(numPart, numSz, { font: 'bold' });
-        let uw = cv.textWidth(unitPart, unitSz, { font: 'bold' });
-        if (nw + uw + 1 > cv.w - 3) {
-            numSz = 18;
-            unitSz = 13;
+        const SIZES = [[28, 20], [26, 18], [24, 17], [22, 16], [20, 14], [18, 13]];
+        let numSz = 0;
+        let unitSz = 0;
+        let nw = 0;
+        let uw = 0;
+        for (let i = 0; i < SIZES.length; i++) {
+            numSz = SIZES[i][0];
+            unitSz = SIZES[i][1];
             nw = cv.textWidth(numPart, numSz, { font: 'bold' });
             uw = cv.textWidth(unitPart, unitSz, { font: 'bold' });
+            if (nw + uw + 1 <= cv.w - 3) break;
         }
         const total = nw + uw + 1;
         const x0 = Math.max(1, Math.round(cx - total / 2));
-        drawTextOutline(cv, numPart, x0, 42, numSz, pal.val, { font: 'bold', align: 'left' });
-        drawTextOutline(cv, unitPart, x0 + nw + 1, 42, unitSz, pal.unit, { font: 'bold', align: 'left' });
+        drawTextOutline(cv, numPart, x0, 55, numSz, pal.val, { font: 'bold', align: 'left' });
+        drawTextOutline(cv, unitPart, x0 + nw + 1, 55, unitSz, pal.unit, { font: 'bold', align: 'left' });
     }
 
     /**

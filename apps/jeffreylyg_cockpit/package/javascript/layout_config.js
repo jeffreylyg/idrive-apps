@@ -100,9 +100,9 @@ const DEFAULT_LAYOUT = {
     cabin_temp: {
         enabled: true,
         x: 1488,
-        y: 654,
+        y: 646,
         w: 51,
-        h: 50,
+        h: 66,
     },
     hv_soc_gauge: {
         enabled: true,
