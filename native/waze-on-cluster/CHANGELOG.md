@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.2.2
+
 Save logs takes the Cockpit widgets app's recording of the car's data (Live
 data > Record vehicle data), the one before it and its list of the head
 unit's SOME/IP services, scrubbed like the rest of the archive:
