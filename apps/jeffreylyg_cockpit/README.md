@@ -238,6 +238,10 @@ text shadow of the right-side cards (`overlay_renderer.js`,
   temperature (a US plug-in hybrid) it stays 51 px, and a long value
   shrinks to fit (`overlay_renderer.js`, `CABIN_TEMP_PLACES`,
   `_paintCabinTemp`).
+- **The gear under the speed in cyan.** Cockpit+ draws D1..D8 white, which
+  a day map washes out; here it is the app's cyan (`COL.gear`), on its own
+  and beside the readings under the speed. Next to BMW's D, in the black
+  bottom bar, the digit stays white, as that D.
 - **No Traditional Chinese.** Cockpit+ has a Traditional Chinese locale:
   its menus on a head unit set to that language, and a choice of **Display
   language**. This repository keeps its wording in Simplified Chinese and

@@ -433,6 +433,25 @@ function appFixed() {
         assert.notStrictEqual(drawn('next_to_d'), off, 'or next to D');
         assert.notStrictEqual(drawn('below_speed'), drawn('next_to_d'), 'in another place');
         assert.strictEqual(drawn('somewhere'), off, 'a value that is no option draws no gear');
+        // its colour: under the speed the app's cyan (COL.gear), where white washed out over a day map; beside
+        // BMW's own D in the black bottom bar white, as that D
+        const has = (layer, rgb) => {
+            const px = layer.cv.d;
+            for (let i = 0; i < px.length; i += 4) {
+                if (px[i + 3] === 255 && px[i] === rgb[0] && px[i + 1] === rgb[1] && px[i + 2] === rgb[2]) return true;
+            }
+            return false;
+        };
+        const CYAN = [0x38, 0xc7, 0xff], WHITE = [0xf2, 0xf5, 0xfa];
+        const under = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
+        under.render(model, defaultSettings({ gearDisplay: 'below_speed' }), 1000);
+        assert(has(under.layers.gear_badge, CYAN) && !has(under.layers.gear_badge, WHITE), 'under the speed: cyan, not white');
+        const lines = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
+        lines.render(model, defaultSettings({ gearDisplay: 'below_speed', belowSpeedLine1: 'efficiency', belowSpeedLine2: 'power' }), 1000);
+        assert(has(lines.layers.below_speed, CYAN), 'beside the readings under the speed: cyan too');
+        const besideD = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
+        besideD.render(model, defaultSettings({ gearDisplay: 'next_to_d' }), 1000);
+        assert(has(besideD.layers.gear_d, WHITE) && !has(besideD.layers.gear_d, CYAN), 'next to D: white');
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 

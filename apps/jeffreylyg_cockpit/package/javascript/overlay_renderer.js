@@ -362,6 +362,9 @@ const COL = {
     amber: '#ffb347',
     orange: '#f97316',
     red: '#ef4444',
+    // This fork: the gear under the speed (D1..D8), the app's cyan, where Cockpit+ draws it white, which a day map
+    // washes out. Beside BMW's own D in the black bottom bar (next_to_d) it stays white, as that D.
+    gear: '#38c7ff',
     dim: '#9ec5eb',
     label: '#7fb8f0',
     railDim: [48, 66, 90, 125],
@@ -1792,7 +1795,7 @@ class OverlayRenderer {
                 const gbKey = dGearText + '|' + gbRect.w + 'x' + gbRect.h;
                 if (gbKey !== lGb._renderedKey || (this.cr && !lGb.prevBuf)) {
                     lGb.cv.clear(COL.clear);
-                    drawTextBoldShadow(lGb.cv, dGearText, Math.round(lGb.cv.w / 2), 30, 26, COL.white, { font: 'bold', align: 'center' });
+                    drawTextBoldShadow(lGb.cv, dGearText, Math.round(lGb.cv.w / 2), 30, 26, COL.gear, { font: 'bold', align: 'center' });
                     lGb._renderedKey = gbKey;
                 }
                 this._setVisible('gear_badge', true);
@@ -2228,7 +2231,7 @@ class OverlayRenderer {
                     drawLightningBolt(cv, bx, line2Y - subBoltH + 1, subCol, subBoltH);
                 }
                 if (gearStr) {
-                    drawTextOutline(cv, gearStr, rx + 32, line2Y, 22, COL.white, { font: 'bold', align: 'left' });
+                    drawTextOutline(cv, gearStr, rx + 32, line2Y, 22, COL.gear, { font: 'bold', align: 'left' });
                 }
             } else {
                 const sFit = fitTextLine(cv, subText, Math.max(40, cv.w - 12 - subBoltPad), [22, 20, 18, 16], 'bold');
@@ -2243,7 +2246,7 @@ class OverlayRenderer {
                 }
             }
         } else if (gearStr) {
-            drawTextOutline(cv, gearStr, Math.round(cv.w / 2), line2Y, 24, COL.white, { font: 'bold', align: 'center' });
+            drawTextOutline(cv, gearStr, Math.round(cv.w / 2), line2Y, 24, COL.gear, { font: 'bold', align: 'center' });
         }
     }
 

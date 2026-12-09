@@ -8,6 +8,9 @@ rows. Where the bottom bar has room its box is wider; between the gear
 and the outside temperature (US plug-in hybrids) a long value shrinks to
 fit.
 
+The gear under the speed (D1 to D8) is cyan, where it was white and hard
+to see over a day map. Next to BMW's D in the bottom bar it stays white.
+
 ## 0.1.0.3
 
 Three changes of Cockpit+ 0.9.23 and 0.9.24, as they are there:
