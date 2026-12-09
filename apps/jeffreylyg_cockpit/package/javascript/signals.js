@@ -1574,6 +1574,8 @@ class SignalHub {
             lastHex: '', nrc: '', t: 0, silentSince: 0,
         };
         this.probe = { untilMs: 0, timer: null, lines: 0, savedPath: '' };
+        // (this fork) while the vehicle data recording runs (vehicle_recorder.js), every optional service is asked for
+        this._recording = false;
         this.carUnitsRaw = {};
         this.lastRealSignalT = 0;
         this.ipc = { active: false, list: [] };
@@ -2228,6 +2230,15 @@ class SignalHub {
     }
 
     /**
+     * (this fork) The vehicle data recording starts or ends (vehicle_recorder.js): while it runs every optional
+     * service is asked for, as while the Live data page shows, so that it records them all.
+     */
+    setRecording(on) {
+        this._recording = Boolean(on);
+        return this.syncDemand(null);
+    }
+
+    /**
      * Dynamically start/stop optional SOME/IP proxies and gate UDS polling based on active settings
      * so disabled features consume zero bus bandwidth or CPU wakeups.
      */
@@ -2235,7 +2246,7 @@ class SignalHub {
         const s = settingsValues || (this.ctx.settings && this.ctx.settings.values) || {};
         if (extraOpts) this._demandExtra = extraOpts;
         const ex = this._demandExtra || {};
-        const forceAll = Boolean(ex.diagVisible || this.probe.untilMs > Date.now());
+        const forceAll = Boolean(ex.diagVisible || this.probe.untilMs > Date.now() || this._recording);
 
         const enabled = s.enabled !== false;
         const target = s.displayTarget || 'both';

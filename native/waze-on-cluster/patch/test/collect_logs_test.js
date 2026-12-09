@@ -161,6 +161,17 @@ function aapdContext(t, pid) {
 [[1794170000, 11], [1794170100, 12], [1794170200, 13], [1794170300, 14]].forEach(function (c) {
     mk('var/opt/public/sin/dlt-cdh/context.' + c[0] + '.aapd.' + c[1] + '.txt', aapdContext(c[0], c[1]));
 });
+/* (this fork) the Cockpit widgets app's recording of the car's data and its
+ * list of services, in its folder in shared memory; the one before it a
+ * link to a file only root reads */
+var RECORDING = '# Vehicle data recorded by the Cockpit widgets app (jeffreylyg_cockpit 0.1.0.5) on 2026-12-09 from 16:00:00.000, for 300 s\n' +
+    '16:00:01.000 +1.000 de.bmw.infrastructure.VehicleInformation statusVehicle {"id":"WBA8E9C50GK123456","speed":0}\n' +
+    '16:00:02.000 +2.000 cluster slot 0x111 status 2: 0x1000360 class 0 map 1\n16:00:02.500 +2.500 mark 1\n';
+var SERVICES = '# The head unit\'s SOME/IP services, from /etc/oap/someip/someip-interfaces.json (9 bytes, 2026-01-01T00:00:00.000Z): 1 services.\n' +
+    'de.bmw.dass.Cruise [1] | fields: statusCruise(rs) | events: buttonPressed\n';
+mk('dev/shm/jeffreylyg_cockpit/vehicle-data.log', RECORDING);
+mk('dev/shm/jeffreylyg_cockpit/someip-catalog.txt', SERVICES);
+fs.symlinkSync(path.join(U, 'var/opt/mgu-updater/sources.json'), path.join(U, 'dev/shm/jeffreylyg_cockpit/vehicle-data.1.log'));
 /* sqlite3: records its arguments; rows as the firmware's would print them */
 var SQL_ARGS = path.join(dir, 'sqlite-args');
 fs.writeFileSync(path.join(bin, 'sqlite3'), '#!/bin/sh\nprintf "%s\\n" "$@" > ' + SQL_ARGS + '\n' +
@@ -191,6 +202,9 @@ assert.strictEqual(get('patch-record-aapd.json'), fs.readFileSync(path.join(U, '
     assert.strictEqual(get(n), fs.readFileSync(path.join(U, 'var/opt/waze-on-cluster', ['boot-recovery.json', 'shutdown', 'shutdown-aapd'][i]), 'utf8'), n);
 });
 assert.strictEqual(get('aa-boot-recovery.json'), fs.readFileSync(path.join(U, 'var/opt/waze-on-cluster/aa-boot-recovery.json'), 'utf8'));
+assert.strictEqual(get('cockpit-vehicle-data.log'), RECORDING.replace('WBA8E9C50GK123456', '<VIN>'), 'the recording, scrubbed');
+assert.strictEqual(get('cockpit-someip-catalog.txt'), SERVICES);
+assert(!fs.existsSync(path.join(A, 'cockpit-vehicle-data.1.log')), 'a link in the app\'s folder is not followed');
 assert.strictEqual(get('coding.txt'), 'kombi high_4_1\n');
 assert(get('aapd-status.txt').indexOf('target:          ' + AAPD + '\n') === 0 && /^coding: +kombi high_4_1$/m.test(get('aapd-status.txt')), get('aapd-status.txt'));
 assert(/^file: +.*\/usr\/bin\/aapd$|^error: /m.test(get('aapd-probe.txt')), get('aapd-probe.txt'));

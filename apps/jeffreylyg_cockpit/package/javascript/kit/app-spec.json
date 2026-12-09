@@ -241,6 +241,21 @@
    "items": [
     [
      "button",
+     "BTN_RECORD_VEHICLE",
+     "录制车辆数据（5 分钟）"
+    ],
+    [
+     "button",
+     "BTN_RECORD_MARK",
+     "添加标记"
+    ],
+    [
+     "tworow",
+     "DIAG_RECORDING",
+     "车辆数据录制"
+    ],
+    [
+     "button",
      "BTN_READ_NOW",
      "立即读取 UDS 传感器"
     ],

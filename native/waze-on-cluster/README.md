@@ -442,7 +442,11 @@ lines about services coming and going, and a ping of the cluster. Each
 command only reads and is stopped after 5 s; SPIs, long hex runs and hex
 dumps are left out. The cluster's fault codes are not read.
 `incidents.txt` lists the tools' `INCIDENT` lines (each time the map was
-lost), the boots and the time of the export, oldest first. Every file is
+lost), the boots and the time of the export, oldest first. In this fork,
+`cockpit-vehicle-data.log` (and `.1.log`) and `cockpit-someip-catalog.txt`
+are the Cockpit widgets app's recording of the car's data (its Live data
+page) and its list of the head unit's SOME/IP services, when that app has
+made them (`/dev/shm/jeffreylyg_cockpit`). Every file is
 scrubbed before it goes in: VINs, MAC addresses, IP addresses outside the
 car's own networks, Wi-Fi network names, phone and device names, keys and
 tokens are replaced by tags (one address keeps one tag within an archive).

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Live data can record for five minutes what the car tells the app (Record
+vehicle data), to find the data behind the buttons on the steering wheel's
+left spoke: each value of the services the app follows, the cluster's slot
+table as cluster-render reports it and its events, the map tool's status,
+and marks added from the menu, with the car's time. Navigation, media and
+phone are left out. With it the app lists the head unit's SOME/IP services.
+Save logs of Maps on cluster takes both (waze-on-cluster's next release).
+Not tried on a car.
+
 ## 0.1.0.4
 
 The cabin temperature is larger: as large as the 12V readout beside it

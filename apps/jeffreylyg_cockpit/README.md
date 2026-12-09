@@ -125,7 +125,8 @@ The menus are Cockpit+'s, without its HUD page and its map settings.
   the gear in steps of 2, 10 or 30 pixels.
 - **Live data:** what the app receives right now, for a report when a
   widget shows nothing; **read the diagnostic values now**, and a 30-second
-  recording of the brake values to a file (below).
+  recording of the brake values to a file (below); **Record vehicle data**,
+  five minutes of what the car tells the app (below).
 
 ## Where the values come from
 
@@ -173,6 +174,39 @@ note that asks the eDrive app of idrive7-apps, where that is installed, to
 publish power and charge (`/dev/shm/cluster-info`, which this app reads).
 The brake recording in Live data writes `/tmp/cluster-metrics-probe.log`.
 It changes no setting of the car.
+
+### Recording the car's data
+
+**Live data > Record vehicle data** records for five minutes what the car
+tells the app, to find the data behind something the driver does that the
+app does not read yet (first: the buttons on the steering wheel's left
+spoke, cruise control and the distance to the car ahead). Start it, do what
+is to be looked into, then press **Save logs** on the Logs page of Maps on
+cluster: the archive takes the recording (`cockpit-vehicle-data.log`) and
+the list of services below. **Add a mark** puts a numbered line in, to
+tell which press was which; press it only when the car stands, or have a
+passenger press it.
+
+Each line has the car's time and the seconds since the start:
+
+- each value of the services the app follows (the hub asks for all of them
+  while it records): the latest of each at the start, then each change. A
+  value that changes many times a second is written at most twice a
+  second, unless a part of it changes that had kept still for 3 s or more:
+  then at once, the line naming the part;
+- the cluster's slot table as cluster-render reports it (which of the
+  HMI's contents each slot holds), and its `give_way` and target events;
+- the map tool's status, and the marks.
+
+Navigation, media, phone, account and diagnostic services are left out,
+and so are values named as a place or the VIN. The recording is in
+`/dev/shm/jeffreylyg_cockpit/vehicle-data.log` (the one before it beside
+it, `.1.log`), at most 4 MB, and a copy in the app's data folder, which
+goes back to shared memory after a restart. With its first recording the
+app writes `someip-catalog.txt` beside it: the head unit's SOME/IP services
+from BMW's catalog (`/etc/oap/someip/someip-interfaces.json`), with their
+fields, events and methods by name, read a slice at a time. Nothing is sent
+to the car.
 
 ## What is changed from Cockpit+
 

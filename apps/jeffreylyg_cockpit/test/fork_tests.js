@@ -15,7 +15,9 @@
  *     fullscreen layout's widgets go, as Cockpit+ gives its panel back; they return with the map.
  *     The lanes of the turn ahead are drawn under the turn card, in either layout: this fork's
  *     own (Cockpit+ 0.9.22 draws lanes on its HUD only).
- *  2. Its diagnostics are Cockpit+'s, read-only, and no value is made up by default.
+ *  2. Its diagnostics are Cockpit+'s, read-only, and no value is made up by default. Live data records for five
+ *     minutes what the car tells the app and the cluster's slot table, with the list of the head unit's SOME/IP
+ *     services, where Save logs of Maps on cluster takes them (vehicle_recorder.js).
  *  3. The staged tree (package/) is what the Store installs and what tools/gen.js makes; the
  *     package is that tree and a text file for each display language (tools/build.js). Its
  *     wording is Simplified Chinese and English alone: no Traditional Chinese is shipped.
@@ -1010,6 +1012,225 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
+    await test('Vehicle data recording: what the car tells the app for five minutes, in time order, frequent values thinned and a part that ' +
+        'kept still written at once, the cluster\'s slot table and marks; navigation, media and phone left out; kept for Save logs', async () => {
+        const R = require(path.join(APP_DIR, 'vehicle_recorder'));
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-rec-'));
+        const share = path.join(tmp, 'shm');
+        const keep = path.join(tmp, 'data');
+        fs.mkdirSync(keep);
+        const start = Date.UTC(2026, 11, 9, 8, 0, 0);
+        let t = start;
+        const make = (o) => new R.VehicleRecorder(Object.assign({ dir: share, keepDir: keep, catalogSource: path.join(tmp, 'no-catalog.json'),
+            now: () => t, version: '9.9.9' }, o));
+        const rec = make();
+        rec.clockOffsetMin = () => 480;
+        const demand = [];
+        rec.onChange = (on) => demand.push(on);
+        let asked = 0;
+        rec.askClusterStatus = () => { asked++; };
+
+        // the module the hub gets: every value reaches the app's handler as before and goes past the recorder; navigation,
+        // media, phone and the diagnostic link are handed over untouched
+        const subs = {};
+        const ons = [];
+        const fake = {
+            watch: (iface, inst, handlers) => { subs[iface] = handlers; return Promise.resolve({ iface, proxy: { iface }, available: true }); },
+            proxy: (iface) => Promise.resolve({ iface }),
+            on: (p, name, fn) => { ons.push({ p, name, fn }); return Promise.resolve(); },
+            call: () => Promise.resolve('called'),
+        };
+        const signals = rec.tapSignals(fake);
+        assert.strictEqual(signals.call, fake.call, 'what it does not tap is the module\'s');
+        const got = [];
+        const navHandlers = { guidanceState: (v) => got.push(v) };
+        await signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', { statusCarSpeed2: (v) => got.push(v) });
+        await signals.watch('de.bmw.infotainment.navigation.guiding.Guidance', 'Main_Instance', navHandlers);
+        assert.strictEqual(subs['de.bmw.infotainment.navigation.guiding.Guidance'], navHandlers, 'navigation: the handlers as they are');
+        const speed = subs['de.bmw.infotainment.vehicle.Vehicle2'].statusCarSpeed2;
+        speed({ speed: 0, cc: 0, latitude: 31.2 });
+        assert.deepStrictEqual(got, [{ speed: 0, cc: 0, latitude: 31.2 }], 'the app\'s handler gets the value');
+        assert(!fs.existsSync(share), 'nothing written before a recording');
+        // a broadcast of a proxy that proxy() made is recorded; one of the diagnostic link is not
+        const kombi = await signals.proxy('de.bmw.infotainment.KombiIF', '1');
+        const tasu = await signals.proxy('com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu', 'SystemFunctionsInternalTasuInst1');
+        await signals.on(kombi, 'statusButton', (v) => got.push(v));
+        const tasuFn = (v) => got.push(v);
+        await signals.on(tasu, 'udsResponse', tasuFn);
+        assert.strictEqual(ons[1].fn, tasuFn, 'the diagnostic link\'s handler as it is');
+
+        // the start: its header, the latest value of each (the place hidden), and the hub asks for every service
+        assert.strictEqual(rec.start(t), true);
+        assert.deepStrictEqual(demand, [true]);
+        assert.strictEqual(rec.status(t).active, true);
+        // the speed every 100 ms; the part that kept still (cc) changes at 3.5 s and back at 3.6 s
+        for (let i = 1; i <= 40; i++) {
+            t += 100;
+            speed({ speed: i, cc: i === 35 ? 1 : 0, latitude: 31.2 });
+            if (i === 20) ons[0].fn({ button: 2 });
+            if (i % 2 === 0) rec.tick(t, { map: 'showing@panel layout 1' });
+        }
+        navHandlers.guidanceState({ road: 'Main Street' });
+        assert(asked >= 6, 'the slot table asked for every half second: ' + asked);
+        rec.clusterStatus('upload: cap 2500 KB/s\nslot 0x111 status 2: 0x1000360 class 0 map 1\nslot 0x203 status 1: 0x10004f8 class 0 map 1\n', t);
+        t += 100;
+        assert.strictEqual(rec.mark(t), 1);
+        rec.clusterStatus('slot 0x203 status 1: 0x10004f8 class 0 map 1\n', t);
+        rec.note('cluster give_way panel on (a stock pop-up)', t);
+        t += 1500;
+        rec.tick(t);
+        const text = fs.readFileSync(path.join(share, R.FILE), 'utf8');
+        const lines = text.split('\n');
+        assert(/^# Vehicle data recorded by the Cockpit widgets app \(jeffreylyg_cockpit 9\.9\.9\) on 2026-12-09 from 16:00:00\.000, for 300 s; times are the car's time, UTC\+08:00\.$/.test(lines[0]), lines[0]);
+        assert(lines.indexOf('16:00:00.000 +0.000 de.bmw.infotainment.vehicle.Vehicle2 statusCarSpeed2 {"speed":0,"cc":0,"latitude":"<hidden>"} (before the start)') >= 0, text);
+        const speeds = lines.filter((l) => / statusCarSpeed2 /.test(l));
+        assert(speeds.length >= 8 && speeds.length <= 12, 'the speed at most every half second: ' + speeds.length);
+        assert(lines.indexOf('16:00:03.500 +3.500 de.bmw.infotainment.vehicle.Vehicle2 statusCarSpeed2 {"speed":35,"cc":1,"latitude":"<hidden>"} ' +
+            '| changed after keeping still: cc 0 > 1') >= 0, 'the change of a part that kept still, at once: ' + text);
+        const after = speeds.findIndex((l) => /"cc":1/.test(l));
+        assert(/"cc":0/.test(speeds[after + 1]), 'and its change back, within half a second: ' + speeds[after + 1]);
+        assert(lines.some((l) => / \+2\.000 de\.bmw\.infotainment\.KombiIF statusButton \{"button":2\}$/.test(l)), 'a broadcast');
+        assert(lines.some((l) => / \+0\.200 map showing@panel layout 1$/.test(l)), 'the map tool\'s status');
+        ['cluster slot 0x111 status 2: 0x1000360 class 0 map 1', 'cluster slot 0x203 status 1: 0x10004f8 class 0 map 1', 'mark 1',
+            'cluster slot 0x111 no longer reported', 'cluster give_way panel on (a stock pop-up)']
+            .forEach((s) => assert(lines.some((l) => / \+\d+\.\d{3} /.test(l) && l.endsWith(' ' + s)), 'a line: ' + s + '\n' + text));
+        assert(!/Main Street|Guidance|InternalTasu|31\.2/.test(text), 'navigation, the diagnostic link and the place left out');
+        const secs = lines.filter((l) => /^\d\d:/.test(l)).map((l) => Number(l.split(' ')[1]));
+        secs.forEach((s, i) => assert(i === 0 || s >= secs[i - 1], 'in time order: ' + secs.join(' ')));
+
+        // five minutes: it ends by itself, the hub back to what the settings ask for, a copy kept in the data folder
+        t = start + R.DURATION_MS;
+        rec.tick(t);
+        assert.strictEqual(rec.active, false);
+        assert.deepStrictEqual(demand, [true, false]);
+        const ended = fs.readFileSync(path.join(share, R.FILE), 'utf8');
+        assert(/\n# Ended after 300 s: its 5 minutes are up\. \d+ lines, 1 marks; \d+ values of fields that change often were not written; cluster-render sent its slot table 2 times\.\n$/.test(ended), ended.slice(-300));
+        assert.strictEqual(fs.readFileSync(path.join(keep, R.FILE), 'utf8'), ended, 'kept in the data folder');
+        const done = rec.status(t);
+        assert.deepStrictEqual([done.active, done.result.seconds, done.result.marks, done.result.reason], [false, 300, 1, 'its 5 minutes are up']);
+        assert.strictEqual(R.localTime(done.result.at, 480), '16:05');
+        speed({ speed: 99, cc: 0 });
+        assert.strictEqual(fs.readFileSync(path.join(share, R.FILE), 'utf8'), ended, 'nothing after the end');
+
+        // after a restart (shared memory empty): the kept recording goes back for Save logs; the menu says when it was made;
+        // one older than a week stays in the data folder alone
+        fs.unlinkSync(path.join(share, R.FILE));
+        fs.utimesSync(path.join(keep, R.FILE), (t - 8 * 24 * 3600 * 1000) / 1000, (t - 8 * 24 * 3600 * 1000) / 1000);
+        assert.strictEqual(make().status(t).result.restored, true);
+        assert(!fs.existsSync(path.join(share, R.FILE)), 'a week old: not put back');
+        fs.utimesSync(path.join(keep, R.FILE), t / 1000, t / 1000);
+        const again = make();
+        assert.strictEqual(fs.readFileSync(path.join(share, R.FILE), 'utf8'), ended);
+        assert.strictEqual(again.status(t).result.restored, true);
+        // a new recording keeps the one before beside it; a link put in its place is moved aside, never written through
+        const target = path.join(tmp, 'not-ours');
+        fs.writeFileSync(target, 'keep me');
+        fs.renameSync(path.join(share, R.FILE), path.join(share, 'x'));
+        fs.symlinkSync(target, path.join(share, R.FILE));
+        assert.strictEqual(again.start(t), true);
+        assert(fs.lstatSync(path.join(share, R.PREV_FILE)).isSymbolicLink() && !fs.lstatSync(path.join(share, R.FILE)).isSymbolicLink());
+        again.stop('stopped from the menu', t + 1000);
+        assert.strictEqual(fs.readFileSync(target, 'utf8'), 'keep me');
+        assert(/# Ended after 1 s: stopped from the menu\./.test(fs.readFileSync(path.join(share, R.FILE), 'utf8')));
+        // at its size limit it ends; a shared folder that is a link is refused
+        const small = make({ dir: path.join(tmp, 'small'), keepDir: '', maxBytes: 2000 });
+        small.start(t);
+        for (let i = 0; i < 60; i++) {
+            t += 4000;
+            small.feed(R.keyOf('de.bmw.infotainment.KombiIF', '1', 'statusX'), { n: i });
+            small.tick(t);
+        }
+        assert.strictEqual(small.active, false);
+        assert(/: the file reached 2000 bytes\./.test(fs.readFileSync(path.join(tmp, 'small', R.FILE), 'utf8')));
+        fs.symlinkSync(tmp, path.join(tmp, 'linked'));
+        const linked = make({ dir: path.join(tmp, 'linked'), keepDir: '' });
+        assert.strictEqual(linked.start(t), false);
+        assert(/is not this app's folder/.test(linked.status(t).error), linked.status(t).error);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    await test('Vehicle data recording: the list of the head unit\'s SOME/IP services, read from BMW\'s catalog a slice at a time', () => {
+        const R = require(path.join(APP_DIR, 'vehicle_recorder'));
+        const catalog = {
+            interfaces: {
+                'de.bmw.dass.Cruise': {
+                    fields: {
+                        statusCruise: { getter: { id: 1 }, notifier: { id: 32769 }, setter: { id: 0 }, type: { struct: [{ name: 'a\\"b' }, [1, 2, -3.5e2]] } },
+                        onlySet: { setter: { id: 7 } },
+                    },
+                    events: { buttonPressed: { id: 32770, args: [{ name: 'ignored' }] } },
+                    methods: { reset: { id: 3 } },
+                    version: { major: 1, minor: 0 },
+                },
+                'de.bmw.infotainment.KombiIF': {
+                    attributes: [{ getter: { id: 5 }, name: 'statusKombiSelection', notifier: { id: 6 } }, { name: 'noAccess', getter: { id: 0 } }],
+                    broadcasts: [{ name: 'tick' }],
+                    description: 'Gesch\u00e4ftslogik \u00fc',
+                },
+            },
+            instanceIDs: { 'de.bmw.dass.Cruise': { 1: 1 }, 'de.bmw.infotainment.KombiIF': ['1', 'Front'], 'de.bmw.only.Instances': { Inst1: 4 } },
+            types: { deep: { deeper: { interfaces: { 'not.an.interface': { fields: { x: {} } } } } } },
+        };
+        const text = 'a dump\'s first line\n' + JSON.stringify(catalog, null, 1);
+        const list = R.catalogText(text, '/etc/oap/someip/someip-interfaces.json', '123 bytes');
+        assert.strictEqual(list, [
+            '# The head unit\'s SOME/IP services, from /etc/oap/someip/someip-interfaces.json (123 bytes): 2 services.',
+            '# A line: a service, [its instances], then its fields (r: can be read, s: sends each change, w: can be written), events and methods.',
+            'de.bmw.dass.Cruise [1] | fields: onlySet(w) statusCruise(rs) | events: buttonPressed | methods: reset',
+            'de.bmw.infotainment.KombiIF [1, Front] | fields: noAccess(-) statusKombiSelection(rs) | events: tick',
+            'de.bmw.only.Instances [Inst1]',
+            '',
+        ].join('\n'));
+        // the same list whatever the slices
+        for (let size = 1; size <= 9; size++) {
+            const p = new R.CatalogParser();
+            for (let i = 0; i < text.length; i += size) p.write(text.slice(i, i + size));
+            p.end();
+            assert.strictEqual(p.error, '');
+            assert.strictEqual(p.text('/etc/oap/someip/someip-interfaces.json', '123 bytes', p.error), list, 'slices of ' + size);
+        }
+        // a catalog cut short: what was read, and why it stopped
+        const cut = R.catalogText(text.slice(0, text.indexOf('"de.bmw.infotainment.KombiIF"')), 'c', 's');
+        assert(/^# Read up to where it stopped: the text ended before its last "\}"$/m.test(cut) && /^de\.bmw\.dass\.Cruise \[\]/m.test(cut), cut);
+
+        // from the recorder: with its first recording, in slices of the file's bytes, into shared memory and the data folder; once
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-catalog-'));
+        const source = path.join(tmp, 'someip-interfaces.json');
+        fs.writeFileSync(source, text);
+        const make = () => new R.VehicleRecorder({ dir: path.join(tmp, 'shm'), keepDir: tmp, catalogSource: source, catalogSlice: 64 });
+        const rec = make();
+        rec.start(1000);
+        let ticks = 0;
+        while (rec.catalog && ticks < 1000) { rec.tick(1000 + ticks * 250); ticks++; }
+        assert(ticks > 10, 'a slice a tick: ' + ticks);
+        const written = fs.readFileSync(path.join(tmp, 'shm', R.CATALOG_FILE), 'utf8');
+        const st = fs.statSync(source);
+        assert.strictEqual(written, list.replace('/etc/oap/someip/someip-interfaces.json (123 bytes)', source + ' (' + st.size + ' bytes, ' + st.mtime.toISOString() + ')'));
+        assert.strictEqual(fs.readFileSync(path.join(tmp, R.CATALOG_FILE), 'utf8'), written, 'kept in the data folder');
+        rec.stop('done', 2000);
+        rec.start(3000);
+        assert.strictEqual(rec.catalog, null, 'the same catalog is not read again');
+        rec.stop('done', 4000);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    await test('Vehicle data recording: while it runs the hub asks for every service, as on the Live data page', () => {
+        const { SignalHub } = require(path.join(APP_DIR, 'signals'));
+        const values = defaultSettings({ enabled: false });
+        const quiet = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-hub-rec-'));
+        const hub = new SignalHub({ log: quiet, spec: json(path.join(ROOT, 'app.json')), dataDir: tmp,
+            settings: { values, get: (k) => values[k], set: (k, v) => { values[k] = v; }, onChange: () => {} } },
+        { ipcDir: path.join(tmp, 'ipc'), edriveWantedPath: path.join(tmp, 'w.json'), edriveSharedPath: path.join(tmp, 's.json'), probeLogPath: path.join(tmp, 'p.log') });
+        const off = hub.syncDemand(values);
+        assert.strictEqual(off.gapAhead || off.nav || off.climate || off.media, false, 'the widgets off: no optional service');
+        const on = hub.setRecording(true);
+        Object.keys(on).forEach((k) => assert.strictEqual(on[k], true, k + ' while it records'));
+        assert.strictEqual(hub.syncDemand(values, { diagVisible: false }).nav, true, 'leaving the Live data page does not end it');
+        assert.deepStrictEqual(hub.setRecording(false), off);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
     await test('Diagnostics as Cockpit+\'s, read-only; no made-up value by default', async () => {
         const { SignalHub } = require(path.join(APP_DIR, 'signals'));
         const { check } = require(path.join(APP_DIR, 'kit', 'readonly-diag'));
@@ -1269,8 +1490,10 @@ function appFixed() {
         fs.symlinkSync(PKG, path.join(stage, 'source'));   // the stub reads the kit's stage folder: its source/ is the package
         const keep = {};
         const ENV = ['CLUSTER_INFO_DIR', 'COCKPIT_PLUS_SOCKET', 'WAZE_STATUS_PATH', 'CLUSTER_RENDER_CONF_DIR', 'EDRIVE_WANTED_PATH', 'EDRIVE_SHARED_PATH',
-            'CLUSTER_METRICS_PROBE_LOG'];
+            'CLUSTER_METRICS_PROBE_LOG', 'COCKPIT_RECORD_DIR', 'COCKPIT_SOMEIP_CATALOG'];
         ENV.forEach((k) => { keep[k] = process.env[k]; });
+        process.env.COCKPIT_RECORD_DIR = path.join(tmp, 'rec');
+        process.env.COCKPIT_SOMEIP_CATALOG = path.join(tmp, 'no-catalog.json');
         process.env.CLUSTER_INFO_DIR = path.join(tmp, 'ipc');
         process.env.COCKPIT_PLUS_SOCKET = path.join(tmp, 'no-renderer.sock');
         process.env.WAZE_STATUS_PATH = path.join(tmp, 'status.json');
@@ -1469,6 +1692,28 @@ function appFixed() {
             await press('BTN_READ_NOW');
             await press('BTN_PROBE_BRAKE');
             await wait(100);
+
+            // Record vehicle data: started and stopped from its button, a mark between; the hub asks for every service
+            // meanwhile; the row says how far it is, then that Save logs takes it
+            assert(cells.DIAG_RECORDING && cells.DIAG_RECORDING.Text2ndRow.indexOf('尚未录制') === 0, 'not recorded yet: ' +
+                (cells.DIAG_RECORDING && cells.DIAG_RECORDING.Text2ndRow));
+            await press('BTN_RECORD_VEHICLE');
+            assert.strictEqual(rt.recorder.active, true, 'recording');
+            assert.strictEqual(rt.hub._recording, true, 'the hub asks for every service');
+            assert(/^正在录制 0:00 \/ 5:00：\d+ 行，0 个标记$/.test(cells.DIAG_RECORDING.Text2ndRow), cells.DIAG_RECORDING.Text2ndRow);
+            await press('BTN_RECORD_MARK');
+            assert(/，1 个标记$/.test(cells.DIAG_RECORDING.Text2ndRow), cells.DIAG_RECORDING.Text2ndRow);
+            await press('BTN_RECORD_VEHICLE');
+            assert.strictEqual(rt.recorder.active, false, 'stopped');
+            assert.strictEqual(rt.hub._recording, false);
+            assert(/^\d\d:\d\d 录制完成（0:00，\d+ 行，1 个标记）；在“地图仪表盘显示 → 日志”里按“保存日志”时会一起保存$/.test(cells.DIAG_RECORDING.Text2ndRow),
+                cells.DIAG_RECORDING.Text2ndRow);
+            const recorded = fs.readFileSync(path.join(tmp, 'rec', 'vehicle-data.log'), 'utf8');
+            assert(/^# Vehicle data recorded by the Cockpit widgets app \(jeffreylyg_cockpit \d+\.\d+\.\d+\)/.test(recorded), recorded.slice(0, 200));
+            assert(/ mark 1\n/.test(recorded) && /\n# Ended after 0 s: stopped from the menu\./.test(recorded), recorded);
+            assert.strictEqual(fs.readFileSync(path.join(dataDir, 'vehicle-data.log'), 'utf8'), recorded, 'kept in the data folder');
+            await press('BTN_RECORD_MARK');
+            assert.strictEqual(rt.recorder.marks, 1, 'no mark without a recording');
 
             // every row and button the code touches is in the generated menus, and the other way round
             const inMenus = new Set();

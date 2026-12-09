@@ -17,6 +17,8 @@
  *   - It draws the lanes of the turn ahead under the turn card (overlay_renderer.js,
  *     _paintClusterLaneBar), with the lane painter of Cockpit+'s HUD; Cockpit+ 0.9.22 draws lanes
  *     on its HUD only.
+ *   - Live data can record for five minutes what the car tells the app and the cluster's slot
+ *     table, for Save logs of Maps on cluster (vehicle_recorder.js).
  * As in Cockpit+, some readouts come from read-only UDS requests (signals.js, kit/readonly-diag).
  *
  * Uses BMW's native full-screen-width RHMI list (`LT_State_Wide`):
@@ -35,6 +37,7 @@ const { EfficiencyTracker } = require('./efficiency');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { formatTemp, formatSpeed } = require('./units');
+const { VehicleRecorder, localTime } = require('./vehicle_recorder');
 
 /* Settings of Cockpit+ that this build fixes: its HUD widgets are not drawn (the HUD is the map
  * tool's). They have no row in the menus; the renderer and the signal hub read them as any
@@ -62,6 +65,29 @@ const GEAR_DISPLAY_NAMES = {
     next_to_d: 'Next to D (bottom bar)',
     off: 'Off',
 };
+
+/* The app's version: the package's, which kit/mgu.js also puts in the spec. */
+function appVersion(spec) {
+    if (spec && spec.version) return String(spec.version);
+    try { return String(require('../package.json').version || ''); } catch (e) { return ''; }
+}
+
+/* The map tool's status as the vehicle data recording writes it (overlay_renderer.js _readWazeStatus). */
+function mapStatusText(ws) {
+    if (!ws) return 'no status';
+    return (ws.state || '?') + '@' + (ws.target || '?') + ' layout ' + (ws.fullscreen || 0) + (ws.gaveWay ? ' gave_way' : '');
+}
+
+/* m:ss of ms. */
+function minSec(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+/* A translated text with {0}, {1}... filled in. */
+function fill(text, args) {
+    return String(text).replace(/\{(\d)\}/g, (m, i) => String(args[Number(i)]));
+}
 
 function asciiOnly(str) {
     const out = tr(String(str == null ? '' : str));
@@ -212,6 +238,10 @@ function createBackgroundRuntime(bg) {
         }
     }
 
+    // (this fork) Live data > Record vehicle data: every value the car's services give the app goes past the
+    // recorder on its way (vehicle_recorder.js); the hub is the same hub, on the same services
+    const recorder = new VehicleRecorder({ log, keepDir: dataDir, version: appVersion(bg.spec) });
+    bg = Object.assign({}, bg, { signals: recorder.tapSignals(bg.signals) });
     const hub = new SignalHub(bg);
     const effTracker = new EfficiencyTracker();
     const profileEval = new VehicleProfile();
@@ -223,6 +253,7 @@ function createBackgroundRuntime(bg) {
         effTracker,
         profileEval,
         renderer,
+        recorder,
         diagVisible: false,
         alertPreviewKey: null,
         alertPreviewSeq: 0,
@@ -269,6 +300,9 @@ function createBackgroundRuntime(bg) {
             const now = typeof nowMs === 'number' ? nowMs : Date.now();
             const model = state.computeModel(now);
             renderer.render(model, settings.values, now);
+            try {
+                recorder.tick(now, { map: mapStatusText(renderer.lastSummary && renderer.lastSummary.wazeStatus) });
+            } catch (e) { log.warn('recorder: ' + (e.message || e)); }
             const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
             syncLaneAnimTimer(animating);
             if (typeof state.onUiTick === 'function') {
@@ -287,6 +321,7 @@ function createBackgroundRuntime(bg) {
                 mediaFastTimer = null;
             }
             syncLaneAnimTimer(false);
+            recorder.stop('the app stopped');
             hub.stop();
             renderer.close();
         },
@@ -368,6 +403,20 @@ function createBackgroundRuntime(bg) {
         try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
     };
     renderer.connect();
+    // the recording asks the hub for every service while it runs, and takes cluster-render's slot table (its status,
+    // asked for every half second) and events, with the car's clock
+    recorder.onChange = (on) => { hub.setRecording(on); };
+    recorder.clockOffsetMin = () => (hub.live && typeof hub.live.carClockOffsetMin === 'number' ? hub.live.carClockOffsetMin : null);
+    recorder.askClusterStatus = () => {
+        if (renderer.cr && renderer.ready && typeof renderer.cr.status === 'function') renderer.cr.status();
+    };
+    if (renderer.cr && typeof renderer.cr.on === 'function') {
+        renderer.cr.on('status', (text) => recorder.clusterStatus(text));
+        renderer.cr.on('give_way', (target, on, app) => recorder.note('cluster give_way ' + target + ' ' + (on ? 'on' : 'off') +
+            (on ? (app ? ' (asked by ' + app + ')' : ' (a stock pop-up)') : '')));
+        renderer.cr.on('target', (target, st, holder, reason) => recorder.note('cluster target ' + target + ' ' + st +
+            (holder ? ' (' + holder + ')' : '') + (reason ? ': ' + reason : '')));
+    }
     hub.syncDemand(settings.values, { diagVisible: false });
 
     settings.onChange(() => {
@@ -400,7 +449,7 @@ mgu.run({
         const { ui, settings, log } = ctx;
         setLanguage(settings.get('uiLanguage') || 'auto');
         const runtime = ctx.background || createBackgroundRuntime(ctx);
-        const { hub, renderer, computeModel, tick } = runtime;
+        const { hub, renderer, computeModel, tick, recorder } = runtime;
 
         let mainVisible = true;
         let clusterVisible = false;
@@ -420,6 +469,37 @@ mgu.run({
             if (lastRowCache[name] === key) return;
             lastRowCache[name] = key;
             ui.cells(name, 0, { Text1stRow: r1, Text2ndRow: r2 });
+        }
+
+        /* Live data > Record vehicle data (vehicle_recorder.js): its button, the mark button and the row under them. */
+        let lastRecordingKey = '';
+        function syncRecording(now, force) {
+            if (!recorder) return;
+            const st = recorder.status(now);
+            let button;
+            let row;
+            if (st.active) {
+                button = fill(tr('Stop recording ({0} left)'), [minSec(st.durationMs - st.elapsedMs)]);
+                row = fill(tr('Recording {0} of {1}: {2} lines, {3} marks'), [minSec(st.elapsedMs), minSec(st.durationMs), st.lines, st.marks]);
+            } else {
+                button = tr('Record vehicle data (5 min)');
+                if (st.error) {
+                    row = fill(tr('Could not record: {0}'), [st.error]);
+                } else if (st.result && st.result.restored) {
+                    row = fill(tr('Recorded at {0}: Save logs of Maps on cluster takes it'), [localTime(st.result.at, st.offsetMin)]);
+                } else if (st.result) {
+                    row = fill(tr('Recorded at {0} ({1}, {2} lines, {3} marks): Save logs of Maps on cluster takes it'),
+                        [localTime(st.result.at, st.offsetMin), minSec(st.result.seconds * 1000), st.result.lines, st.result.marks]);
+                } else {
+                    row = tr('Not recorded yet: start it, press the buttons to look into, then Save logs in Maps on cluster');
+                }
+            }
+            const key = button + '\n' + row + '\n' + st.active;
+            if (!force && key === lastRecordingKey) return;
+            lastRecordingKey = key;
+            ui.text('BTN_RECORD_VEHICLE', button);
+            ui.enabled('BTN_RECORD_MARK', st.active);
+            setTwoRow('DIAG_RECORDING', tr('Vehicle data recording'), row);
         }
 
         function syncChargingWidgetCheckbox(model, force) {
@@ -767,6 +847,7 @@ mgu.run({
             if ((diagVisible || forceUi) && (forceUi || now - lastDiagUpdate >= 240)) {
                 lastDiagUpdate = now;
                 try { updateDiagRows(model); } catch (e) { log.warn('diag update: ' + (e.message || e)); }
+                try { syncRecording(now, forceUi); } catch (e) { log.warn('recording row: ' + (e.message || e)); }
             }
         };
 
@@ -876,6 +957,20 @@ mgu.run({
             hub.startProbe(30000).then(() => {
                 tick(Date.now(), true);
             }).catch(() => {});
+        });
+
+        // (this fork) five minutes of what the car tells the app, or the end of them; a mark in the recording
+        ui.onClick('BTN_RECORD_VEHICLE', () => {
+            const now = Date.now();
+            if (recorder.active) recorder.stop('stopped from the menu', now);
+            else recorder.start(now);
+            syncRecording(now, true);
+        });
+
+        ui.onClick('BTN_RECORD_MARK', () => {
+            const now = Date.now();
+            recorder.mark(now);
+            syncRecording(now, true);
         });
 
         ui.onVisible((name, shown) => {

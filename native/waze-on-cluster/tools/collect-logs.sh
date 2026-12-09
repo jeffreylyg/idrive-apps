@@ -34,7 +34,10 @@
 # as root; run by root, it collects it itself),
 # patchd-logs.json: patchd's carplay, marker and AVB lines and its DLT
 # reader's health, and incidents.txt: the tools' INCIDENT lines with the
-# boots and this export, oldest first (logs_extra.js).
+# boots and this export, oldest first (logs_extra.js); and, in this fork,
+# the Cockpit widgets app's recording of the car's data and its list of
+# SOME/IP services (cockpit-vehicle-data.log, cockpit-someip-catalog.txt),
+# from /dev/shm/jeffreylyg_cockpit, where that app has made them.
 # Everything is gathered in a folder of its own, then scrubbed into the
 # archive's (logs_extra.js scrub: VINs, MAC and IP addresses, network and
 # device names, keys and tokens); a file that cannot be scrubbed is left out.
@@ -94,6 +97,12 @@ for f in /run/cluster-render/*; do
 done
 for f in status.json probe.txt; do
     copy "/run/waze-on-cluster/$f" "run-waze-on-cluster-$f"
+done
+# (this fork) The Cockpit widgets app's recording of the car's data (its
+# Live data page, Record vehicle data), the one before it, and its list of
+# the head unit's SOME/IP services, where it has made them.
+for f in vehicle-data.log vehicle-data.1.log someip-catalog.txt; do
+    copy "$ROOT/dev/shm/jeffreylyg_cockpit/$f" "cockpit-$f"
 done
 
 if command -v journalctl >/dev/null 2>&1; then

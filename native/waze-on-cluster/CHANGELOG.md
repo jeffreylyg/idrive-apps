@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Save logs takes the Cockpit widgets app's recording of the car's data (Live
+data > Record vehicle data), the one before it and its list of the head
+unit's SOME/IP services, scrubbed like the rest of the archive:
+`cockpit-vehicle-data.log`, `cockpit-vehicle-data.1.log`,
+`cockpit-someip-catalog.txt`. Not tried on a car.
+
 ## 0.15.2.1
 
 Upstream's 0.14.26 to 0.15.2 (below), with this fork's changes.
