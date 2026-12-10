@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.6
+
 While Record vehicle data runs, the app also follows, read only, what the
 head unit hears of the driver assistance (cruise control's displayed speed
 and state, the distance it keeps, its messages and pop-ups, its settings)
