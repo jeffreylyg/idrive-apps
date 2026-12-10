@@ -2461,6 +2461,28 @@
     },
     "104": {
      "type": "button",
+     "name": "BTN_RECORD_DELETE",
+     "properties": {
+      "Visible": {
+       "value": 1,
+       "type": "UInt"
+      },
+      "Focusable": {
+       "value": 2,
+       "type": "UInt"
+      }
+     },
+     "rows": [
+      {
+       "Text": {
+        "value": "SID_JEFFREYLYG_COCKPIT_BTN_RECORD_DELETE",
+        "type": "StringId"
+       }
+      }
+     ]
+    },
+    "105": {
+     "type": "button",
      "name": "BTN_READ_NOW",
      "properties": {
       "Visible": {
@@ -2481,7 +2503,7 @@
       }
      ]
     },
-    "105": {
+    "106": {
      "type": "button",
      "name": "BTN_PROBE_BRAKE",
      "properties": {
@@ -2503,7 +2525,7 @@
       }
      ]
     },
-    "106": {
+    "107": {
      "type": "button",
      "name": "DIAG_RENDER",
      "properties": {
@@ -2529,7 +2551,7 @@
       }
      ]
     },
-    "107": {
+    "108": {
      "type": "button",
      "name": "DIAG_NAV",
      "properties": {
@@ -2555,7 +2577,7 @@
       }
      ]
     },
-    "108": {
+    "109": {
      "type": "button",
      "name": "DIAG_MEDIA",
      "properties": {
@@ -2581,7 +2603,7 @@
       }
      ]
     },
-    "109": {
+    "110": {
      "type": "button",
      "name": "DIAG_CHARGING",
      "properties": {
@@ -2607,7 +2629,7 @@
       }
      ]
     },
-    "110": {
+    "111": {
      "type": "button",
      "name": "DIAG_BRAKE_ECU",
      "properties": {
@@ -2633,7 +2655,7 @@
       }
      ]
     },
-    "111": {
+    "112": {
      "type": "button",
      "name": "DIAG_POWERTRAIN",
      "properties": {
@@ -2659,7 +2681,7 @@
       }
      ]
     },
-    "112": {
+    "113": {
      "type": "button",
      "name": "DIAG_BATTERY",
      "properties": {
@@ -2685,7 +2707,7 @@
       }
      ]
     },
-    "113": {
+    "114": {
      "type": "button",
      "name": "DIAG_TEMPS",
      "properties": {
@@ -2711,7 +2733,7 @@
       }
      ]
     },
-    "114": {
+    "115": {
      "type": "button",
      "name": "DIAG_CHASSIS",
      "properties": {
@@ -2737,7 +2759,7 @@
       }
      ]
     },
-    "115": {
+    "116": {
      "type": "button",
      "name": "DIAG_UDS",
      "properties": {
@@ -2763,7 +2785,7 @@
       }
      ]
     },
-    "116": {
+    "117": {
      "type": "title",
      "name": "DIAG_TITLE",
      "rows": [

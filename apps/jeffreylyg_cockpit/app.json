@@ -563,6 +563,11 @@
         ],
         [
           "button",
+          "BTN_RECORD_DELETE",
+          "Delete recorded data"
+        ],
+        [
+          "button",
           "BTN_READ_NOW",
           "Read UDS Sensors Now"
         ],

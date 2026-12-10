@@ -471,8 +471,10 @@ mgu.run({
             ui.cells(name, 0, { Text1stRow: r1, Text2ndRow: r2 });
         }
 
-        /* Live data > Record vehicle data (vehicle_recorder.js): its button, the mark button and the row under them. */
+        /* Live data > Record vehicle data (vehicle_recorder.js): its button, the mark button, the row under them and the
+         * delete button, whose first press asks: a second one within 5 s deletes. */
         let lastRecordingKey = '';
+        let deleteAskedUntil = 0;
         function syncRecording(now, force) {
             if (!recorder) return;
             const st = recorder.status(now);
@@ -485,6 +487,8 @@ mgu.run({
                 button = tr('Record vehicle data (5 min)');
                 if (st.error) {
                     row = fill(tr('Could not record: {0}'), [st.error]);
+                } else if (st.result && st.result.deleted) {
+                    row = tr('Recorded data deleted');
                 } else if (st.result && st.result.restored) {
                     row = fill(tr('Recorded at {0}: Save logs of Maps on cluster takes it'), [localTime(st.result.at, st.offsetMin)]);
                 } else if (st.result) {
@@ -494,11 +498,14 @@ mgu.run({
                     row = tr('Not recorded yet: start it, press the buttons to look into, then Save logs in Maps on cluster');
                 }
             }
-            const key = button + '\n' + row + '\n' + st.active;
+            const deleteText = !st.active && now < deleteAskedUntil ? tr('Press again to delete') : tr('Delete recorded data');
+            const key = button + '\n' + row + '\n' + st.active + '\n' + deleteText;
             if (!force && key === lastRecordingKey) return;
             lastRecordingKey = key;
             ui.text('BTN_RECORD_VEHICLE', button);
             ui.enabled('BTN_RECORD_MARK', st.active);
+            ui.text('BTN_RECORD_DELETE', deleteText);
+            ui.enabled('BTN_RECORD_DELETE', !st.active);
             setTwoRow('DIAG_RECORDING', tr('Vehicle data recording'), row);
         }
 
@@ -970,6 +977,19 @@ mgu.run({
         ui.onClick('BTN_RECORD_MARK', () => {
             const now = Date.now();
             recorder.mark(now);
+            syncRecording(now, true);
+        });
+
+        // the recordings and the list of services deleted, in memory and in the data folder: a second press within 5 s
+        ui.onClick('BTN_RECORD_DELETE', () => {
+            const now = Date.now();
+            if (recorder.active) return;
+            if (now < deleteAskedUntil) {
+                deleteAskedUntil = 0;
+                recorder.deleteRecorded(now);
+            } else {
+                deleteAskedUntil = now + 5000;
+            }
             syncRecording(now, true);
         });
 

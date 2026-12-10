@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Live data has **Delete recorded data**: it deletes the vehicle data
+recordings and the list of services, in memory and in the app's data
+folder (press it twice; not while recording). A recording is also deleted
+by itself a week after it was made, when the app starts. Save logs'
+archives keep their copies. Not tried on a car.
+
 ## 0.1.0.6
 
 While Record vehicle data runs, the app also follows, read only, what the

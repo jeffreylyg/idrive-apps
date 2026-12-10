@@ -1112,12 +1112,8 @@ function appFixed() {
         speed({ speed: 99, cc: 0 });
         assert.strictEqual(fs.readFileSync(path.join(share, R.FILE), 'utf8'), ended, 'nothing after the end');
 
-        // after a restart (shared memory empty): the kept recording goes back for Save logs; the menu says when it was made;
-        // one older than a week stays in the data folder alone
+        // after a restart (shared memory empty): the kept recording goes back for Save logs; the menu says when it was made
         fs.unlinkSync(path.join(share, R.FILE));
-        fs.utimesSync(path.join(keep, R.FILE), (t - 8 * 24 * 3600 * 1000) / 1000, (t - 8 * 24 * 3600 * 1000) / 1000);
-        assert.strictEqual(make().status(t).result.restored, true);
-        assert(!fs.existsSync(path.join(share, R.FILE)), 'a week old: not put back');
         fs.utimesSync(path.join(keep, R.FILE), t / 1000, t / 1000);
         const again = make();
         assert.strictEqual(fs.readFileSync(path.join(share, R.FILE), 'utf8'), ended);
@@ -1146,6 +1142,45 @@ function appFixed() {
         const linked = make({ dir: path.join(tmp, 'linked'), keepDir: '' });
         assert.strictEqual(linked.start(t), false);
         assert(/is not this app's folder/.test(linked.status(t).error), linked.status(t).error);
+
+        // the menu deletes the recordings and the list of services, in memory and in the data folder; never while recording;
+        // nothing comes back after a restart
+        const shareD = path.join(tmp, 'shm-del');
+        const keepD = path.join(tmp, 'data-del');
+        fs.mkdirSync(keepD);
+        fs.writeFileSync(path.join(tmp, 'cat.json'), JSON.stringify({ interfaces: { 'a.B': { fields: { x: { notifier: { id: 1 } } } } } }));
+        const del = make({ dir: shareD, keepDir: keepD, catalogSource: path.join(tmp, 'cat.json') });
+        const ours = (d) => fs.readdirSync(d).sort().join(',');
+        del.start(t);
+        while (del.catalog) del.tick((t += 250));
+        del.stop('stopped from the menu', t);
+        del.start(t + 1000);
+        del.stop('stopped from the menu', t + 2000);
+        assert.strictEqual(ours(shareD), 'someip-catalog.txt,vehicle-data.1.log,vehicle-data.log');
+        assert.strictEqual(ours(keepD), 'someip-catalog.txt,vehicle-data.log');
+        assert.strictEqual(fs.readFileSync(path.join(keepD, R.CATALOG_FILE), 'utf8'), fs.readFileSync(path.join(shareD, R.CATALOG_FILE), 'utf8'));
+        del.start(t + 3000);
+        assert.strictEqual(del.deleteRecorded(t + 3500), -1, 'not while recording');
+        del.stop('stopped from the menu', t + 4000);
+        assert.strictEqual(del.deleteRecorded(t + 5000), 5);
+        assert.deepStrictEqual([ours(shareD), ours(keepD)], ['', '']);
+        assert.deepStrictEqual(del.status(t + 5000).result, { at: t + 5000, deleted: true, files: 5 });
+        assert.strictEqual(make({ dir: shareD, keepDir: keepD }).status(t).result, null, 'nothing comes back after a restart');
+        // a week after a recording, the app's start deletes it, in the data folder and in memory; one written later than now
+        // (a clock set back) is kept and put back
+        del.start(t + 6000);
+        del.stop('stopped from the menu', t + 7000);
+        const old = (t + 7000 - 8 * 24 * 3600 * 1000) / 1000;
+        fs.utimesSync(path.join(keepD, R.FILE), old, old);
+        assert.strictEqual(make({ dir: shareD, keepDir: keepD }).status(t + 7000).result, null);
+        assert.deepStrictEqual([ours(shareD), ours(keepD)], ['', ''], 'a week old: deleted');
+        del.start(t + 8000);
+        del.stop('stopped from the menu', t + 9000);
+        const later = (t + 9000 + 30 * 24 * 3600 * 1000) / 1000;
+        fs.utimesSync(path.join(keepD, R.FILE), later, later);
+        fs.unlinkSync(path.join(shareD, R.FILE));
+        assert.strictEqual(make({ dir: shareD, keepDir: keepD }).status(t + 9000).result.restored, true);
+        assert(fs.existsSync(path.join(shareD, R.FILE)), 'a clock set back: put back');
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -1590,6 +1625,12 @@ function appFixed() {
         const hu = headUnit(stage, { live: true, dataDir, log });
         const origCells = hu.ui.cells;
         hu.ui.cells = (name, row, obj) => { cells[name] = obj; return origCells(name, row, obj); };
+        const texts = {};
+        const origText = hu.ui.text;
+        hu.ui.text = function (name, text, row, cell) {
+            if (!row && (!cell || cell === 'Text')) texts[name] = text;
+            return origText.apply(this, arguments);
+        };
         const press = async (name, ev) => { hu.ui.comp(name).emit('action', ev || {}); await wait(20); };
         const spec = json(path.join(ROOT, 'app.json'));
         const zh = json(path.join(APP_DIR, 'kit', 'locales', 'zh-CN.json'));
@@ -1791,6 +1832,15 @@ function appFixed() {
             assert.strictEqual(fs.readFileSync(path.join(dataDir, 'vehicle-data.log'), 'utf8'), recorded, 'kept in the data folder');
             await press('BTN_RECORD_MARK');
             assert.strictEqual(rt.recorder.marks, 1, 'no mark without a recording');
+            // Delete recorded data: a first press asks, a second within 5 s deletes, in memory and in the data folder
+            assert.strictEqual(texts.BTN_RECORD_DELETE, zh['Delete recorded data']);
+            await press('BTN_RECORD_DELETE');
+            assert.strictEqual(texts.BTN_RECORD_DELETE, zh['Press again to delete']);
+            assert(fs.existsSync(path.join(tmp, 'rec', 'vehicle-data.log')), 'not deleted at the first press');
+            await press('BTN_RECORD_DELETE');
+            assert(!fs.existsSync(path.join(tmp, 'rec', 'vehicle-data.log')) && !fs.existsSync(path.join(dataDir, 'vehicle-data.log')), 'deleted');
+            assert.strictEqual(cells.DIAG_RECORDING.Text2ndRow, zh['Recorded data deleted']);
+            assert.strictEqual(texts.BTN_RECORD_DELETE, zh['Delete recorded data']);
 
             // every row and button the code touches is in the generated menus, and the other way round
             const inMenus = new Set();

@@ -217,6 +217,13 @@ from BMW's catalog (`/etc/oap/someip/someip-interfaces.json`), with their
 fields, events and methods by name, read a slice at a time. Nothing is sent
 to the car.
 
+The copy in the data folder goes back to shared memory for a week after the
+recording; a week after, the app's start deletes the recording and its list,
+there and in shared memory. **Delete recorded data** deletes them at once,
+in both places (a first press asks, a second within 5 s deletes; not while
+recording). Save logs' archives keep their copies until they make way for
+newer ones (at most 5).
+
 ## What is changed from Cockpit+
 
 Cockpit+ 0.9.22 (commit bae7cef) is the base; 0.1.0 was built on 0.9.15.

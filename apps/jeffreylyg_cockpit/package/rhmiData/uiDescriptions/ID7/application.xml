@@ -252,7 +252,7 @@
     </container>
     <container id="100" type="state" widget="LT_State_Wide">
         <property id="9" value="1"/>
-        <layoutGroup id="117" name="List">
+        <layoutGroup id="118" name="List">
             <property id="3" value="1"/>
             <component id="101" type="button" widget="LT_Button_1Row">
                 <property id="2" value="1"/>
@@ -274,7 +274,7 @@
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
-            <component id="106" type="button" widget="LT_Button_2Row_2Text">
+            <component id="106" type="button" widget="LT_Button_1Row">
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
@@ -314,9 +314,13 @@
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
+            <component id="116" type="button" widget="LT_Button_2Row_2Text">
+                <property id="2" value="1"/>
+                <property id="3" value="2"/>
+            </component>
         </layoutGroup>
-        <layoutGroup id="118" name="Titlebar">
-            <component id="116" type="title"/>
+        <layoutGroup id="119" name="Titlebar">
+            <component id="117" type="title"/>
         </layoutGroup>
     </container>
 </application>

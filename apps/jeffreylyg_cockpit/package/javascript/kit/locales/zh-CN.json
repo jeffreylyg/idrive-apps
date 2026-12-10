@@ -431,5 +431,8 @@
   "Could not record: {0}": "无法录制：{0}",
   "Recorded at {0}: Save logs of Maps on cluster takes it": "{0} 录制完成；在“地图仪表盘显示 → 日志”里按“保存日志”时会一起保存",
   "Recorded at {0} ({1}, {2} lines, {3} marks): Save logs of Maps on cluster takes it": "{0} 录制完成（{1}，{2} 行，{3} 个标记）；在“地图仪表盘显示 → 日志”里按“保存日志”时会一起保存",
-  "Not recorded yet: start it, press the buttons to look into, then Save logs in Maps on cluster": "尚未录制：开始录制后按要查的按键，再到“地图仪表盘显示 → 日志”里按“保存日志”"
+  "Not recorded yet: start it, press the buttons to look into, then Save logs in Maps on cluster": "尚未录制：开始录制后按要查的按键，再到“地图仪表盘显示 → 日志”里按“保存日志”",
+  "Delete recorded data": "删除录制数据",
+  "Press again to delete": "再按一次即删除",
+  "Recorded data deleted": "录制数据已删除"
 }

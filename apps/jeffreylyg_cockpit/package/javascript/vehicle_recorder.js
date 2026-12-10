@@ -20,7 +20,8 @@
  * The recording goes to shared memory (SHARE_DIR), where Save logs of Maps on cluster takes it (waze-on-cluster's
  * collect-logs.sh), and is copied to the app's data folder when it ends, from where it goes back to shared memory
  * after a restart. The one before it stays beside it (PREV_FILE). It ends by itself after DURATION_MS, or at
- * MAX_BYTES.
+ * MAX_BYTES. A week after it was made it is deleted when the app starts (RESTORE_MS), and the menu deletes it at
+ * any time but while a recording runs (deleteRecorded).
  *
  * With its first recording the app also writes the list of the head unit's SOME/IP services (CATALOG_FILE): their
  * fields, events and methods by name, read from BMW's catalog a slice at a time (CatalogParser), so that a later
@@ -50,7 +51,8 @@ const CATALOG_SLICE = 256 * 1024;
 /* A slice at most this often, however often the app ticks (every 50 ms while the lanes animate). */
 const CATALOG_EVERY_MS = 200;
 const CATALOG_MAX = 2 * 1024 * 1024;
-/* What the data folder keeps goes back to shared memory after a restart for a week; Save logs is done by then. */
+/* What the data folder keeps goes back to shared memory after a restart for a week; Save logs is done by then, and an
+ * older recording (with its list of services) is deleted when the app starts. */
 const RESTORE_MS = 7 * 24 * 3600 * 1000;
 /* Services whose values are not written: navigation, media, phone, accounts, projection, the app store's, and the
  * diagnostic link (its answers are the UDS reads, not the car's state). */
@@ -285,15 +287,22 @@ class VehicleRecorder {
         fs.chmodSync(to, 0o644);
     }
 
-    /* After a restart: what the data folder keeps, of the last week, goes back to shared memory, for Save logs. */
+    /* After a restart: what the data folder keeps goes back to shared memory for a week after it was written, for
+     * Save logs; older, it is deleted, there and in shared memory. One written later than now (a clock set back) is
+     * kept. */
     _restore() {
         if (!this.keepDir) return;
+        const now = this.now();
         [FILE, CATALOG_FILE].forEach((name) => {
             const kept = path.join(this.keepDir, name);
             let st;
             try { st = fs.statSync(kept); } catch (e) { return; }
+            if (now - st.mtime.getTime() > RESTORE_MS) {
+                const n = this._remove(name) + (name === FILE ? this._remove(PREV_FILE) : 0);
+                this._say('info', 'deleted ' + name + ', a week old (' + n + ' files)');
+                return;
+            }
             if (name === FILE && !this.result) this.result = { at: st.mtime.getTime(), restored: true };
-            if (Math.abs(this.now() - st.mtime.getTime()) > RESTORE_MS) return;
             try {
                 if (fs.existsSync(this._file(name))) return;
                 this._ensureDir();
@@ -302,6 +311,48 @@ class VehicleRecorder {
                 this._say('warn', 'cannot put ' + name + ' back: ' + (e.code || e.message));
             }
         });
+    }
+
+    /* The shared folder, when it is this app's: a folder of this user's, not a link. */
+    _shareIsOurs() {
+        try {
+            const st = fs.lstatSync(this.dir);
+            return st.isDirectory() && !(typeof process.getuid === 'function' && st.uid !== process.getuid());
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /* A file of the recorder's, deleted in shared memory and in the data folder: how many there were. */
+    _remove(name) {
+        const dirs = (this._shareIsOurs() ? [this.dir] : []).concat(this.keepDir ? [this.keepDir] : []);
+        let n = 0;
+        dirs.forEach((dir) => {
+            try {
+                fs.unlinkSync(path.join(dir, name));
+                n++;
+            } catch (e) {
+                if (e.code !== 'ENOENT') this._say('warn', 'cannot delete ' + name + ': ' + (e.code || e.message));
+            }
+        });
+        return n;
+    }
+
+    /**
+     * Deletes the recordings and the list of services, in shared memory and in the data folder (Save logs' archives
+     * keep theirs); not while a recording runs. How many files it deleted, or -1 while recording.
+     */
+    deleteRecorded(nowMs) {
+        if (this.active) return -1;
+        if (this.catalog) {
+            this.catalog._close();
+            this.catalog = null;
+        }
+        const n = [FILE, PREV_FILE, CATALOG_FILE].reduce((sum, name) => sum + this._remove(name), 0);
+        this.result = { at: typeof nowMs === 'number' ? nowMs : this.now(), deleted: true, files: n };
+        this.error = '';
+        this._say('info', 'deleted the recorded data (' + n + ' files)');
+        return n;
     }
 
     _keep(name) {
@@ -508,6 +559,8 @@ class VehicleRecorder {
         }
         this.result = { at: now, seconds, lines: this.lines, marks: this.marks, reason };
         this._keep(FILE);
+        // the list of services kept again with it, so that it goes back and is deleted with this recording
+        if (fs.existsSync(this._file(CATALOG_FILE))) this._keep(CATALOG_FILE);
         if (typeof this.onChange === 'function') {
             try { this.onChange(false); } catch (e) { /* the hub's */ }
         }
