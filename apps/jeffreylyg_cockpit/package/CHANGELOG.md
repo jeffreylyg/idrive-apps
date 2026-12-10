@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+While Record vehicle data runs, the app also follows, read only, what the
+head unit hears of the driver assistance (cruise control's displayed speed
+and state, the distance it keeps, its messages and pop-ups, its settings)
+and of the steering wheel's buttons, so that the recording shows which of
+them a button on the left spoke changes. It does not follow them at other
+times. Not tried on a car.
+
 ## 0.1.0.5
 
 Live data can record for five minutes what the car tells the app (Record

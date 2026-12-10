@@ -366,6 +366,89 @@
       "broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed": {
+      "instances": "1",
+      "attributes": {
+        "statusDisplaySpeed": "s",
+        "statusDisplayXAD": "s"
+      }
+    },
+    "de.bmw.dass.HMIControlAD": {
+      "instances": [
+        "1",
+        "2"
+      ],
+      "attributes": {
+        "desiredDisplayedVelocity": "s",
+        "stateAD": "s",
+        "controlSpeedLock": "s",
+        "controlNavigationVisualization": "s",
+        "controlParkingVisualization": "s"
+      },
+      "broadcasts": [
+        "popUpPrimaryDisplay",
+        "popUpSecondaryDisplay"
+      ]
+    },
+    "de.bmw.dass.driverassistanceapplications.KeepDistanceObjectsLegacy": {
+      "instances": "1",
+      "broadcasts": [
+        "keepDistanceParameters"
+      ]
+    },
+    "de.bmw.dass.driverassistanceapplications.DriverAssistanceExtendedMessages": {
+      "instances": "1",
+      "attributes": {
+        "coordinatedExtendedMessageDriverAssistance": "rs"
+      }
+    },
+    "de.bmw.dass.driverassistanceapplications.MultimodalControlDriverAssistance": {
+      "instances": "1",
+      "attributes": {
+        "functionAvailabilityDriverAssistance": "rs"
+      }
+    },
+    "de.bmw.dass.AssistedDrivingViewFunctionInput": {
+      "instances": "1",
+      "broadcasts": [
+        "assistedDrivingViewFunctionInputIbVip"
+      ]
+    },
+    "de.bmw.dass.StateAutonomousDrivingLegacy": {
+      "instances": "1",
+      "attributes": {
+        "stateAutonomousDriving": "s"
+      }
+    },
+    "de.bmw.dass.settingsdriverassistancefunctions.SettingsDriverAssistanceFunctions": {
+      "instances": "1",
+      "attributes": {
+        "settingAdDistanceToVehicleInFront": "s",
+        "settingAdaptiveGap": "s",
+        "settingEfficientGap": "s",
+        "settingPreferredGap": "s",
+        "settingDCC": "s",
+        "settingUrbanCruiseControlMode": "s",
+        "displayStatusUrbanCruiseControl": "s",
+        "displayStatusSpeedLimitAssist": "s"
+      }
+    },
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "instances": "1",
+      "attributes": {
+        "operationSteerWheelFAV": "rs",
+        "operationSteerWheelFC": "rs",
+        "statusSteerWheelFCLED": "rs",
+        "statusAudioVolumeButton": "rs",
+        "statusPTTButton1": "rs",
+        "statusRotaryPress": "rs",
+        "statusRotarySteps": "rs",
+        "statusSearchSwitch1": "rs",
+        "statusSpecialFunctionButton": "rs",
+        "statusSpecialFunctionButton2": "rs",
+        "statusTelephoneButton": "rs"
+      }
     }
   },
   "services": {

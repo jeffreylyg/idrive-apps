@@ -58,6 +58,40 @@ const LEFT_OUT = new RegExp('^(?:de\\.bmw\\.infotainment\\.(?:navigation|enterta
     'dataprivacy|telematic|a4a|sdi|hmi\\.hmimediastate)\\.|com\\.harman\\.infotainment\\.systemfunctions\\.)');
 /* Parts of a value that are not written, whatever service sends them. */
 const HIDDEN_KEY = /^(?:lat|lon|lng|vin)$|latitude|longitude|coordinat|gps|geo(?:position|location)|vehicleidentification/i;
+/**
+ * Services the hub follows only while a recording runs, for the recording alone (signals.js syncDemand): what the
+ * head unit hears of the driver assistance (cruise control's displayed speed and state, the distance to keep, its
+ * messages and pop-ups, its settings) and of the steering wheel's buttons, to find which of them a press of a
+ * button on the left spoke changes. Picked from the head unit's list of services (someip-catalog.txt of
+ * 2026-12-10). Read only: fields by notifier, with "r" where the list says they can be read too, and events; never
+ * a setter or a method. app.json asks for exactly these (test/fork_tests.js holds the two together), each
+ * _optional: a head unit without one installs the app without it.
+ */
+const RECORDING_SERVICES = [
+    { iface: 'de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed', inst: ['1'],
+        fields: { statusDisplaySpeed: 's', statusDisplayXAD: 's' } },
+    { iface: 'de.bmw.dass.HMIControlAD', inst: ['1', '2'],
+        fields: { desiredDisplayedVelocity: 's', stateAD: 's', controlSpeedLock: 's', controlNavigationVisualization: 's', controlParkingVisualization: 's' },
+        events: ['popUpPrimaryDisplay', 'popUpSecondaryDisplay'] },
+    { iface: 'de.bmw.dass.driverassistanceapplications.KeepDistanceObjectsLegacy', inst: ['1'],
+        events: ['keepDistanceParameters'] },
+    { iface: 'de.bmw.dass.driverassistanceapplications.DriverAssistanceExtendedMessages', inst: ['1'],
+        fields: { coordinatedExtendedMessageDriverAssistance: 'rs' } },
+    { iface: 'de.bmw.dass.driverassistanceapplications.MultimodalControlDriverAssistance', inst: ['1'],
+        fields: { functionAvailabilityDriverAssistance: 'rs' } },
+    { iface: 'de.bmw.dass.AssistedDrivingViewFunctionInput', inst: ['1'],
+        events: ['assistedDrivingViewFunctionInputIbVip'] },
+    { iface: 'de.bmw.dass.StateAutonomousDrivingLegacy', inst: ['1'],
+        fields: { stateAutonomousDriving: 's' } },
+    { iface: 'de.bmw.dass.settingsdriverassistancefunctions.SettingsDriverAssistanceFunctions', inst: ['1'],
+        fields: { settingAdDistanceToVehicleInFront: 's', settingAdaptiveGap: 's', settingEfficientGap: 's', settingPreferredGap: 's', settingDCC: 's',
+            settingUrbanCruiseControlMode: 's', displayStatusUrbanCruiseControl: 's', displayStatusSpeedLimitAssist: 's' } },
+    { iface: 'de.bmw.infotainment.controlelements.SteeringWheelPushButton', inst: ['1'],
+        fields: { operationSteerWheelFAV: 'rs', operationSteerWheelFC: 'rs', statusSteerWheelFCLED: 'rs', statusAudioVolumeButton: 'rs', statusPTTButton1: 'rs',
+            statusRotaryPress: 'rs', statusRotarySteps: 'rs', statusSearchSwitch1: 'rs', statusSpecialFunctionButton: 'rs', statusSpecialFunctionButton2: 'rs',
+            statusTelephoneButton: 'rs' } },
+];
+
 /* Catalog member kinds, as BMW's catalog names them, and a field's accessors. */
 const KINDS = { fields: 'f', attributes: 'f', events: 'e', broadcasts: 'e', methods: 'm' };
 const ACCESS = { getter: 'r', notifier: 's', setter: 'w' };
@@ -924,6 +958,6 @@ function catalogText(text, source, stamp) {
 }
 
 module.exports = {
-    VehicleRecorder, CatalogParser, CatalogReader, catalogText, keyOf, localTime, toJson, flatten,
+    VehicleRecorder, CatalogParser, CatalogReader, catalogText, keyOf, localTime, toJson, flatten, RECORDING_SERVICES,
     SHARE_DIR, FILE, PREV_FILE, CATALOG_FILE, CATALOG_SOURCE, DURATION_MS, MAX_BYTES, FAST_MS, STILL_MS, POLL_MS, HOLD_MS, LEFT_OUT,
 };

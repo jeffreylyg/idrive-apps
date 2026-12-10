@@ -198,6 +198,15 @@ Each line has the car's time and the seconds since the start:
   HMI's contents each slot holds), and its `give_way` and target events;
 - the map tool's status, and the marks.
 
+While it records, the app also follows services it reads at no other time:
+what the head unit hears of the driver assistance (cruise control's
+displayed speed and state, the distance it keeps, its messages and
+pop-ups, its settings) and of the steering wheel's buttons
+(`RECORDING_SERVICES` in `vehicle_recorder.js`; app.json asks for them read
+only). A first recording showed that the buttons of the left spoke change
+neither the cluster's slot table nor a value the app followed before; these
+services are where the head unit learns of them.
+
 Navigation, media, phone, account and diagnostic services are left out,
 and so are values named as a place or the VIN. The recording is in
 `/dev/shm/jeffreylyg_cockpit/vehicle-data.log` (the one before it beside

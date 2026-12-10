@@ -1231,6 +1231,83 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
+    await test('Vehicle data recording: the driver assistance and steering wheel services are followed while it records and only then; ' +
+        'app.json asks for them read only, as RECORDING_SERVICES lists them', async () => {
+        const R = require(path.join(APP_DIR, 'vehicle_recorder'));
+        const { SignalHub } = require(path.join(APP_DIR, 'signals'));
+        const spec = json(path.join(ROOT, 'app.json'));
+        const manifest = json(path.join(PKG, 'manifest.json'));
+        assert(R.RECORDING_SERVICES.length >= 5);
+        R.RECORDING_SERVICES.forEach((r) => {
+            const e = spec.signals[r.iface];
+            assert(e, 'app.json asks for ' + r.iface);
+            assert(/^recorded only \(Live data > Record vehicle data\): /.test(e._optional), r.iface + ' is optional and says why');
+            const fields = {};
+            Object.keys(e).filter((k) => k[0] !== '_').forEach((k) => { fields[k] = e[k]; });
+            assert.deepStrictEqual(fields, r.fields || {}, r.iface + ': the same fields');
+            assert.deepStrictEqual(e._broadcasts || [], r.events || [], r.iface + ': the same events');
+            assert.deepStrictEqual([].concat(e._instances || '1'), r.inst, r.iface + ': the same instances');
+            assert.strictEqual(e._methods, undefined, r.iface + ': no method');
+            Object.keys(fields).forEach((k) => assert(/^r?s$/.test(fields[k]), r.iface + '.' + k + ' is read only: ' + fields[k]));
+            assert(manifest.proxies[r.iface], 'the manifest has ' + r.iface);
+        });
+
+        // the hub: none of them until a recording starts, each instance while it runs, each let go when it ends
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-hub-dass-'));
+        const values = defaultSettings();
+        const watched = [];
+        const closed = [];
+        const ifaces = R.RECORDING_SERVICES.map((r) => r.iface);
+        const ctx = {
+            log: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+            spec, dataDir: tmp,
+            settings: { values, get: (k) => values[k], set: (k, v) => { values[k] = v; }, onChange: () => {} },
+            signals: {
+                watch: async (iface, inst, handlers) => {
+                    if (ifaces.indexOf(iface) >= 0) watched.push(iface + '/' + inst + ' ' + Object.keys(handlers).sort().join(','));
+                    return { iface, available: false, shutdown: () => {
+                        if (ifaces.indexOf(iface) >= 0) closed.push(iface + '/' + inst);
+                        return Promise.resolve();
+                    } };
+                },
+                proxy: async () => { throw new Error('test'); },
+                call: async () => { throw new Error('test'); },
+                on: async () => {}, onAvailable: async () => {}, hasNative: () => false,
+            },
+        };
+        const hub = new SignalHub(ctx, { ipcDir: path.join(tmp, 'ipc'), edriveWantedPath: path.join(tmp, 'w.json'),
+            edriveSharedPath: path.join(tmp, 's.json'), probeLogPath: path.join(tmp, 'p.log'), noDiag: true });
+        hub.start();
+        hub.syncDemand(values, { diagVisible: true });
+        await wait(20);
+        assert.deepStrictEqual(watched, [], 'not followed without a recording, the Live data page open or not');
+        hub.setRecording(true);
+        await wait(20);
+        const expected = [];
+        R.RECORDING_SERVICES.forEach((r) => r.inst.forEach((inst) => {
+            expected.push(r.iface + '/' + inst + ' ' + Object.keys(r.fields || {}).concat(r.events || []).sort().join(','));
+        }));
+        assert.deepStrictEqual(watched.slice().sort(), expected.sort(), 'each service and instance, its fields and events');
+        assert(watched.indexOf('de.bmw.dass.HMIControlAD/2 ' + Object.keys(R.RECORDING_SERVICES[1].fields).concat(R.RECORDING_SERVICES[1].events).sort().join(',')) >= 0);
+        hub.syncDemand(values, { diagVisible: false });
+        await wait(20);
+        assert.strictEqual(watched.length, expected.length, 'asked for once');
+        hub.setRecording(false);
+        await wait(20);
+        assert.deepStrictEqual(closed.slice().sort(), expected.map((e) => e.split(' ')[0]).sort(), 'each let go when the recording ends');
+        hub.stop();
+
+        // the recorder writes what they send, as any other service's value
+        const rec = new R.VehicleRecorder({ dir: path.join(tmp, 'shm'), catalogSource: path.join(tmp, 'none.json'), now: () => 5000 });
+        const tapped = rec.tapSignals({ watch: (iface, inst, h) => { tapped.h = h; return Promise.resolve({}); } });
+        rec.start(5000);
+        await tapped.watch('de.bmw.dass.HMIControlAD', '2', { desiredDisplayedVelocity: () => {} });
+        tapped.h.desiredDisplayedVelocity({ velocity: 60 });
+        rec.stop('done', 6000);
+        assert(/ de\.bmw\.dass\.HMIControlAD\/2 desiredDisplayedVelocity \{"velocity":60\}\n/.test(fs.readFileSync(path.join(tmp, 'shm', R.FILE), 'utf8')));
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
     await test('Diagnostics as Cockpit+\'s, read-only; no made-up value by default', async () => {
         const { SignalHub } = require(path.join(APP_DIR, 'signals'));
         const { check } = require(path.join(APP_DIR, 'kit', 'readonly-diag'));

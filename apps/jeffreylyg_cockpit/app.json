@@ -236,6 +236,76 @@
       "_broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed": {
+      "_optional": "recorded only (Live data > Record vehicle data): the cruise control speed and state the head unit displays",
+      "statusDisplaySpeed": "s",
+      "statusDisplayXAD": "s"
+    },
+    "de.bmw.dass.HMIControlAD": {
+      "_optional": "recorded only (Live data > Record vehicle data): the set speed displayed, the assisted driving state and its pop-ups",
+      "_instances": [
+        "1",
+        "2"
+      ],
+      "desiredDisplayedVelocity": "s",
+      "stateAD": "s",
+      "controlSpeedLock": "s",
+      "controlNavigationVisualization": "s",
+      "controlParkingVisualization": "s",
+      "_broadcasts": [
+        "popUpPrimaryDisplay",
+        "popUpSecondaryDisplay"
+      ]
+    },
+    "de.bmw.dass.driverassistanceapplications.KeepDistanceObjectsLegacy": {
+      "_optional": "recorded only (Live data > Record vehicle data): the distance cruise control keeps",
+      "_broadcasts": [
+        "keepDistanceParameters"
+      ]
+    },
+    "de.bmw.dass.driverassistanceapplications.DriverAssistanceExtendedMessages": {
+      "_optional": "recorded only (Live data > Record vehicle data): the driver assistance messages",
+      "coordinatedExtendedMessageDriverAssistance": "rs"
+    },
+    "de.bmw.dass.driverassistanceapplications.MultimodalControlDriverAssistance": {
+      "_optional": "recorded only (Live data > Record vehicle data): which driver assistance functions are available",
+      "functionAvailabilityDriverAssistance": "rs"
+    },
+    "de.bmw.dass.AssistedDrivingViewFunctionInput": {
+      "_optional": "recorded only (Live data > Record vehicle data): what the assisted driving view shows",
+      "_broadcasts": [
+        "assistedDrivingViewFunctionInputIbVip"
+      ]
+    },
+    "de.bmw.dass.StateAutonomousDrivingLegacy": {
+      "_optional": "recorded only (Live data > Record vehicle data): the assisted driving state",
+      "stateAutonomousDriving": "s"
+    },
+    "de.bmw.dass.settingsdriverassistancefunctions.SettingsDriverAssistanceFunctions": {
+      "_optional": "recorded only (Live data > Record vehicle data): the cruise control and distance settings",
+      "settingAdDistanceToVehicleInFront": "s",
+      "settingAdaptiveGap": "s",
+      "settingEfficientGap": "s",
+      "settingPreferredGap": "s",
+      "settingDCC": "s",
+      "settingUrbanCruiseControlMode": "s",
+      "displayStatusUrbanCruiseControl": "s",
+      "displayStatusSpeedLimitAssist": "s"
+    },
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "_optional": "recorded only (Live data > Record vehicle data): the steering wheel buttons the head unit hears",
+      "operationSteerWheelFAV": "rs",
+      "operationSteerWheelFC": "rs",
+      "statusSteerWheelFCLED": "rs",
+      "statusAudioVolumeButton": "rs",
+      "statusPTTButton1": "rs",
+      "statusRotaryPress": "rs",
+      "statusRotarySteps": "rs",
+      "statusSearchSwitch1": "rs",
+      "statusSpecialFunctionButton": "rs",
+      "statusSpecialFunctionButton2": "rs",
+      "statusTelephoneButton": "rs"
     }
   },
   "screens": [

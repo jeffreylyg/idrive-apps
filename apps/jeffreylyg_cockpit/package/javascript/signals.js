@@ -17,6 +17,7 @@ const { DidReader } = require('./kit/dids');
 const { decodeCarUnits, resolveUnits } = require('./units');
 const { NavTracker } = require('./nav_tracker');
 const { MediaTracker } = require('./media_tracker');
+const { RECORDING_SERVICES } = require('./vehicle_recorder');
 
 const IPC_STALE_MS = 3000;
 const IPC_DIR_DEFAULT = '/dev/shm/cluster-info';
@@ -241,6 +242,14 @@ function formatRemainDuration(mins) {
     if (h > 0 && rem > 0) return h + 'h ' + rem + 'm';
     if (h > 0) return h + 'h';
     return rem + 'm';
+}
+
+/* (this fork) A service of RECORDING_SERVICES as handlers that do nothing: the tapped module (vehicle_recorder.js
+ * tapSignals) writes each value into the recording on its way. */
+function recordingHandlers(r) {
+    const h = {};
+    Object.keys(r.fields || {}).concat(r.events || []).forEach((n) => { h[n] = () => {}; });
+    return h;
 }
 
 function closeSub(s) {
@@ -2385,6 +2394,12 @@ class SignalHub {
             this._mediaActive = false;
             this.mediaTracker.stop();
         }
+
+        // (this fork) the services followed for the vehicle data recording alone, while it runs: their values go to
+        // the recording only (vehicle_recorder.js RECORDING_SERVICES)
+        RECORDING_SERVICES.forEach((r) => r.inst.forEach((inst) => {
+            this._setDynSub('record:' + r.iface + '/' + inst, this._recording, r.iface, inst, recordingHandlers(r));
+        }));
 
         return this._demand;
     }
