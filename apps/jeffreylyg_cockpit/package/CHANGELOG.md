@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.7
+
 Live data has **Delete recorded data**: it deletes the vehicle data
 recordings and the list of services, in memory and in the app's data
 folder (press it twice; not while recording). A recording is also deleted
