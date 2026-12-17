@@ -202,7 +202,8 @@
     "de.bmw.infrastructure.VehicleCondition": {
       "instances": "1",
       "attributes": {
-        "VehicleCondition": "s"
+        "VehicleCondition": "s",
+        "vehicleConditionNoCrc": "s"
       }
     },
     "de.bmw.infotainment.navigation.guiding.Guidance": {
@@ -316,7 +317,7 @@
       }
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
-      "instances": "CarPlayMedia",
+      "instances": "*",
       "attributes": {
         "currentItemMetadata": "rs",
         "currentItemTime": "rs",

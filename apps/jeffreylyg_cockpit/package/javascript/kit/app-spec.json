@@ -65,7 +65,10 @@
     "fuelEffUnit",
     "evEffUnit",
     "pressUnit",
-    "coldOilC"
+    "coldOilC",
+    "oilWarnC",
+    "coolantWarnC",
+    "gearboxWarnC"
    ]
   },
   {
@@ -139,6 +142,7 @@
     ],
     "widgetMedia",
     "mediaBackdrop",
+    "mediaShowAlbum",
     "widgetTrip",
     "widgetTpms",
     [
@@ -360,6 +364,12 @@
    "label": "多媒体卡片弧形封面背景",
    "type": "bool",
    "default": true
+  },
+  {
+   "key": "mediaShowAlbum",
+   "label": "多媒体卡片显示专辑名称 (三行)",
+   "type": "bool",
+   "default": false
   },
   {
    "key": "widgetTrip",
@@ -713,6 +723,54 @@
     75,
     80,
     85
+   ]
+  },
+  {
+   "key": "oilWarnC",
+   "label": "机油变红温度",
+   "type": "number",
+   "unit": "degC",
+   "default": 118,
+   "steps": [
+    105,
+    110,
+    115,
+    118,
+    120,
+    125,
+    130,
+    135
+   ]
+  },
+  {
+   "key": "coolantWarnC",
+   "label": "冷却液变红温度",
+   "type": "number",
+   "unit": "degC",
+   "default": 108,
+   "steps": [
+    95,
+    100,
+    105,
+    108,
+    110,
+    115,
+    120
+   ]
+  },
+  {
+   "key": "gearboxWarnC",
+   "label": "变速箱油变红温度",
+   "type": "number",
+   "unit": "degC",
+   "default": 105,
+   "steps": [
+    95,
+    100,
+    105,
+    110,
+    115,
+    120
    ]
   },
   {
@@ -1634,10 +1692,10 @@
   "MAIN": 1,
   "GENERAL": 9,
   "UNITS": 22,
-  "ALERTS": 31,
-  "CLUSTER": 44,
-  "COCKPIT_NAV": 65,
-  "LAYOUT_POS": 87,
-  "DIAG": 100
+  "ALERTS": 34,
+  "CLUSTER": 47,
+  "COCKPIT_NAV": 69,
+  "LAYOUT_POS": 91,
+  "DIAG": 104
  }
 }

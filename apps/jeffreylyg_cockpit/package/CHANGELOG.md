@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+Three changes of Cockpit+ 0.9.26 and 0.9.29, as they are there:
+
+- The car can go to sleep: no diagnostic request goes out from 60 s after
+  the car says it is parked (locked and left, or running a standby
+  function with nobody in it), or after the head unit has gone off with
+  the ignition off. Until now they stopped only once the car said it was
+  locked. They start again as soon as the car or the head unit is in use.
+- The media card follows every player of the head unit, not CarPlay's
+  alone: Bluetooth, USB and Android Auto show their state, progress and
+  cover. The progress stops while paused, a cover that comes late or as a
+  file shows, a source that has gone is cleared after 5 s, and a lyric
+  line sent as the title is not taken for a new track. New on the Cluster
+  page: an album line on the card (off unless chosen).
+- The temperatures at which the oil, coolant and gearbox readings turn
+  red are settings on the Units page: 118, 108 and 105 °C unless set. A
+  hot oil or gearbox reading is red now, as in Cockpit+ 0.9.29 (it was
+  amber); the gearbox warning follows its setting (critical 10 °C above).
+
+Not tried on a car.
+
 ## 0.1.0.7
 
 Live data has **Delete recorded data**: it deletes the vehicle data

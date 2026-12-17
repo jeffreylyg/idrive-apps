@@ -3572,6 +3572,425 @@ function inBox(x, y, box) {
         mt6.stop();
     });
 
+    /* Cockpit+ 0.9.26 and 0.9.29, the parts taken: its tests 37 (0.9.25), 37 (0.9.27), 41 and 42, adapted; and this
+     * fork's own for the album line and the head unit's side of the sleep guard. */
+    await test('Cockpit+ 0.9.26, the part taken: every MediaPlayer instance (Bluetooth, USB): discovery, live lyrics, pause freeze, silence fallback, cover files', async () => {
+        const { discoverMediaPlayerInstances, sourceLabelForInstance } = require(path.join(APP_DIR, 'media_tracker'));
+        const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+        const mpSig = appSpec.signals['de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer'];
+        assert.strictEqual(mpSig._instances, '*', 'app.json MediaPlayer must declare wildcard _instances for BT/USB/CarPlay/AA');
+
+        // 1. Instance discovery filters out overlay/chime and prioritizes CarPlay, BT, USB, AA
+        const mockSigApi = {
+            loadConfig: () => ({
+                instances: {
+                    OapGenericOverlay: 42,
+                    UsbFrontA: 2,
+                    ExternalDeviceBtA: 4,
+                    ExternalDeviceBtB: 5,
+                    CarPlayMedia: 10,
+                    AndroidAutoProjected: 41,
+                    UsbFrontB: 3,
+                },
+            }),
+        };
+        const discovered = discoverMediaPlayerInstances(mockSigApi);
+        assert(discovered.indexOf('OapGenericOverlay') < 0, 'Overlay sink must be excluded from MediaPlayer discovery');
+        assert(discovered.indexOf('CarPlayMedia') === 0, 'CarPlayMedia should rank first');
+        assert(discovered.indexOf('ExternalDeviceBtA') >= 0 && discovered.indexOf('UsbFrontA') >= 0, 'BT and USB instances must be discovered');
+        assert.strictEqual(sourceLabelForInstance('ExternalDeviceBtA'), 'Bluetooth');
+        assert.strictEqual(sourceLabelForInstance('UsbFrontA'), 'USB');
+        assert.deepStrictEqual(discoverMediaPlayerInstances({}), ['CarPlayMedia'], 'without a config: CarPlay alone, as before');
+
+        const watchedInsts = [];
+        let shutCount = 0;
+        const mtDisc = new MediaTracker();
+        mtDisc.start({
+            signals: {
+                loadConfig: mockSigApi.loadConfig,
+                watch: (iface, inst) => {
+                    if (iface === 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer') watchedInsts.push(inst);
+                    return Promise.resolve({ shutdown: () => { shutCount++; } });
+                },
+            },
+        }, { info: () => {}, warn: () => {}, error: () => {} }, { skipStalk: true });
+        await new Promise((res) => setTimeout(res, 15));
+        assert.strictEqual(watchedInsts.length, 6, 'start() must subscribe to all 6 discovered MediaPlayer instances');
+        mtDisc.stop();
+        assert(shutCount >= 7, 'stop() must shut down HmiMediaState + all MediaPlayer subscriptions');
+
+        // 2. Bluetooth (ExternalDeviceBtA) live lyrics override stale HmiMediaState line 1 + fire onMediaChange
+        const changes = [];
+        const mtBt = new MediaTracker({ onMediaChange: (r) => changes.push(r) });
+        mtBt.feedHmiMetadata({ firstLineText: 'First Lyric Line', firstLineType: 3, secondLineText: 'Jay Chou', secondLineType: 1, trackId: 1 }, 1000);
+        mtBt.feedMediaPlayerState('PLAYER_STATE_PLAY', 1000, 'ExternalDeviceBtA');
+        mtBt.feedMediaPlayerMetadata([{ key: 3, value: 'First Lyric Line' }, { key: 5, value: 'Jay Chou' }], 1000, 'ExternalDeviceBtA');
+        // Stale CarPlayMedia PAUSE must NOT pause active Bluetooth!
+        mtBt.feedMediaPlayerState('PLAYER_STATE_PAUSE', 1500, 'CarPlayMedia');
+        // Next lyric arrives ONLY on ExternalDeviceBtA while HmiMediaState stays stuck on line 1
+        mtBt.feedMediaPlayerMetadata([{ key: 3, value: 'Second Lyric Line BT' }, { key: 5, value: 'Jay Chou' }], 4000, 'ExternalDeviceBtA');
+        mtBt.feedMediaPlayerTime({ elapsed: 30000, total: 240000 }, 4000, 'ExternalDeviceBtA');
+        const btSnap = mtBt.snapshot(5000, false);
+        assert.strictEqual(btSnap.title, 'Second Lyric Line BT', 'Live BT lyric from ExternalDeviceBtA must override stale HmiMediaState line 1');
+        assert.strictEqual(btSnap.playing, true, 'Idle CarPlayMedia PAUSE must not pause active BT playback');
+        assert.strictEqual(btSnap.source, 'Bluetooth');
+        assert(Math.abs(btSnap.elapsedSec - 31) < 0.2, 'Active BT progress should advance while playing');
+
+        // 3. Manual Pause on BT/USB immediately freezes progress bar; Resume immediately resumes
+        mtBt.feedMediaPlayerState('PLAYER_STATE_PAUSE', 5000, 'ExternalDeviceBtA');
+        const pausedSnap1 = mtBt.snapshot(5000, false);
+        const pausedSnap2 = mtBt.snapshot(12000, false);
+        assert.strictEqual(pausedSnap1.playing, false, 'BT PAUSE must immediately set playing=false');
+        assert.strictEqual(pausedSnap2.playing, false, 'BT PAUSE must remain playing=false');
+        assert(Math.abs(pausedSnap2.elapsedSec - pausedSnap1.elapsedSec) < 0.01, 'Progress bar must freeze while BT is paused');
+        assert(changes.indexOf('mp_pause') >= 0, 'BT PAUSE must notify onMediaChange immediately');
+        mtBt.feedMediaPlayerState('PLAYER_STATE_PLAY', 13000, 'ExternalDeviceBtA');
+        const resumedSnap = mtBt.snapshot(15000, false);
+        assert.strictEqual(resumedSnap.playing, true, 'BT PLAY must immediately resume');
+        assert(resumedSnap.elapsedSec > pausedSnap2.elapsedSec + 1.5, 'Progress bar must advance again after BT resume');
+        mtBt.stop();
+
+        // 4. Pure HmiMediaState.trackProgress silence fallback freezes after >= 3.5s silence with no MediaPlayer PLAY
+        const mtSil = new MediaTracker();
+        mtSil.feedHmiMetadata({ firstLineText: 'USB Track', firstLineType: 3, secondLineText: 'Artist U', secondLineType: 1, trackId: 9 }, 1000);
+        mtSil.feedHmiProgress({ elapsed: 10, total: 200, hasProgress: true }, 1000);
+        mtSil.feedHmiProgress({ elapsed: 11, total: 200, hasProgress: true }, 2000);
+        mtSil.feedHmiProgress({ elapsed: 12, total: 200, hasProgress: true }, 3000);
+        assert.strictEqual(mtSil.snapshot(4500, false).playing, true, 'Within 3.5s of last tick, pure HMI remains playing');
+        const silSnap = mtSil.snapshot(7000, false);
+        assert.strictEqual(silSnap.playing, false, 'After >= 3.5s of trackProgress silence without MediaPlayer PLAY, must freeze as paused');
+        assert(Math.abs(silSnap.elapsedSec - 12) < 0.01, 'Frozen elapsedSec must not run away during silence');
+        mtSil.feedHmiProgress({ elapsed: 13, total: 200, hasProgress: true }, 8000);
+        assert.strictEqual(mtSil.snapshot(8500, false).playing, true, 'New advancing trackProgress tick must resume playing');
+        mtSil.stop();
+
+        // 5. USB/BT COVER_FILE (including file:// prefix) + same-artist track switch detected by album/duration change
+        const tmpCovDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-cov-'));
+        const covA = path.join(tmpCovDir, 'cover_a.png');
+        const covB = path.join(tmpCovDir, 'cover_b.png');
+        const zlibMod = require('zlib');
+        function makeTinyPng(r, g, b) {
+            const crcTbl = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); crcTbl[n] = c >>> 0; }
+            const crc32 = (buf) => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = crcTbl[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+            const chunk = (type, data) => {
+                const b = Buffer.alloc(12 + data.length);
+                b.writeUInt32BE(data.length, 0);
+                b.write(type, 4, 4, 'ascii');
+                data.copy(b, 8);
+                b.writeUInt32BE(crc32(b.slice(4, 8 + data.length)), 8 + data.length);
+                return b;
+            };
+            const ihdr = Buffer.alloc(13);
+            ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4); ihdr[8] = 8; ihdr[9] = 2;
+            const raw = Buffer.from([0, r, g, b, r, g, b, 0, r, g, b, r, g, b]);
+            return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlibMod.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+        }
+        fs.writeFileSync(covA, makeTinyPng(220, 40, 40));
+        fs.writeFileSync(covB, makeTinyPng(40, 120, 240));
+        const mtUsb = new MediaTracker();
+        mtUsb.feedMediaPlayerState('PLAYER_STATE_PLAY', 1000, 'UsbFrontA');
+        mtUsb.feedMediaPlayerMetadata([
+            { key: 3, value: 'USB Song 1' },
+            { key: 5, value: 'Same Artist' },
+            { key: 7, value: 'Album One' },
+            { key: 17, value: 'file://' + covA },
+        ], 1000, 'UsbFrontA');
+        mtUsb.feedMediaPlayerTime({ elapsed: 1000, total: 180000 }, 1000, 'UsbFrontA');
+        await new Promise((res) => setTimeout(res, 60));
+        assert(mtUsb.cover && mtUsb.cover.id, 'USB file:// COVER_FILE must load and decode');
+        const usbCov1 = mtUsb.cover.id;
+        // Switch to Track 2 by SAME artist with new COVER_FILE & duration
+        mtUsb.feedMediaPlayerMetadata([
+            { key: 3, value: 'USB Song 2' },
+            { key: 5, value: 'Same Artist' },
+            { key: 7, value: 'Album Two' },
+            { key: 17, value: covB },
+        ], 5000, 'UsbFrontA');
+        mtUsb.feedMediaPlayerTime({ elapsed: 1000, total: 240000 }, 5000, 'UsbFrontA');
+        await new Promise((res) => setTimeout(res, 60));
+        assert(mtUsb.cover && mtUsb.cover.id !== usbCov1, 'Switching USB track by same artist must update cover art to new COVER_FILE');
+        assert.strictEqual(mtUsb.snapshot(5200, false).source, 'USB');
+        mtUsb.stop();
+        fs.rmSync(tmpCovDir, { recursive: true, force: true });
+    });
+
+    await test('Cockpit+ 0.9.29, the part taken: media pause freeze, disconnect reset, Android Auto metadata and covers', async () => {
+        const { imageSize } = require(path.join(APP_DIR, 'image_decode'));
+
+        // 1. Pause-at-boot stays frozen; play advances; pause + re-emitted HmiMediaState metadata stays frozen; numeric 0 / IDLE pauses; silent pause works without >=2 ticks
+        const mtP = new MediaTracker();
+        mtP.feedHmiMetadata({ firstLineText: 'Song P', firstLineType: 3, secondLineText: 'Artist P', secondLineType: 1, trackId: 10 }, 1000);
+        mtP.feedHmiProgress({ elapsed: 40, total: 200, hasProgress: true }, 1000);
+        const bootPaused1 = mtP.snapshot(1000, false);
+        const bootPaused2 = mtP.snapshot(6000, false);
+        assert.strictEqual(bootPaused1.playing, false, 'Fresh MediaTracker must start paused until playback confirmed');
+        assert(Math.abs(bootPaused2.elapsedSec - 40) < 0.01, 'Boot-paused progress bar must NOT advance');
+
+        mtP.feedMediaPlayerState('PLAYER_STATE_PLAY', 7000, 'CarPlayMedia');
+        mtP.feedMediaPlayerMetadata([{ key: 3, value: 'Song P' }, { key: 5, value: 'Artist P' }], 7000, 'CarPlayMedia');
+        mtP.feedMediaPlayerTime({ elapsed: 40000, total: 200000 }, 7000, 'CarPlayMedia');
+        const playingSnap = mtP.snapshot(10000, false);
+        assert.strictEqual(playingSnap.playing, true);
+        assert(playingSnap.elapsedSec > 42.5, 'Playing track must advance progress');
+
+        mtP.feedMediaPlayerState('PLAYER_STATE_PAUSE', 10000, 'CarPlayMedia');
+        // Re-emitted HmiMediaState metadata on pause must NOT flip playing back to true!
+        mtP.feedHmiMetadata({ firstLineText: 'Song P', firstLineType: 3, secondLineText: 'Artist P', secondLineType: 1, trackId: 10 }, 10200);
+        const pAfter1 = mtP.snapshot(10500, false);
+        const pAfter2 = mtP.snapshot(18000, false);
+        assert.strictEqual(pAfter1.playing, false, 'Re-emitted HMI metadata after PAUSE must stay paused');
+        assert(Math.abs(pAfter2.elapsedSec - pAfter1.elapsedSec) < 0.01, 'Progress bar must remain frozen after pause + HMI metadata re-emit');
+
+        mtP.feedMediaPlayerState(1, 19000, 'CarPlayMedia');
+        assert.strictEqual(mtP.snapshot(19500, false).playing, true);
+        mtP.feedMediaPlayerState({ playerState: 0 }, 20000, 'CarPlayMedia');
+        assert.strictEqual(mtP.snapshot(20500, false).playing, false, 'Numeric 0 (STOPPED/IDLE) playerState must set playing=false');
+        mtP.feedMediaPlayerState('PLAYER_STATE_PLAY', 21000, 'CarPlayMedia');
+        mtP.feedMediaPlayerState('IDLE', 21500, 'CarPlayMedia');
+        assert.strictEqual(mtP.snapshot(22000, false).playing, false, 'String IDLE playerState must set playing=false');
+        mtP.stop();
+
+        // Silent pause freezes even when _hmiProgAdvCount === 1 (single advancing pair after track switch)
+        const mtSil1 = new MediaTracker();
+        mtSil1.feedHmiMetadata({ firstLineText: 'OneTick', firstLineType: 3, secondLineText: 'Art', secondLineType: 1, trackId: 2 }, 1000);
+        mtSil1.feedHmiProgress({ elapsed: 5, total: 180, hasProgress: true }, 1000);
+        mtSil1.feedHmiProgress({ elapsed: 6, total: 180, hasProgress: true }, 2000);
+        assert.strictEqual(mtSil1.snapshot(3000, false).playing, true);
+        assert.strictEqual(mtSil1.snapshot(6000, false).playing, false, 'Silent pause must freeze after >=3.5s even with _hmiProgAdvCount=1');
+        mtSil1.stop();
+
+        // 2. Full disconnect resets active=false after 5s hold even if stale MediaPlayer & hmiMain exist
+        const mtDisc = new MediaTracker();
+        mtDisc.feedMediaPlayerState('PLAYER_STATE_PLAY', 1000, 'CarPlayMedia');
+        mtDisc.feedMediaPlayerMetadata([{ key: 3, value: 'Last Song' }, { key: 5, value: 'Last Artist' }, { key: 7, value: 'Last Album' }], 1000, 'CarPlayMedia');
+        mtDisc.feedHmiMainMenuMetadata({ firstLineText: 'Last Artist', secondLineText: 'Last Album', thirdLineText: 'Last Song' });
+        mtDisc.feedHmiMetadata({ firstLineText: 'Last Song', firstLineType: 3, secondLineText: 'Last Artist', secondLineType: 1, trackId: 5 }, 1000);
+        mtDisc.feedMediaPlayerState('PLAYER_STATE_PAUSE', 2000, 'CarPlayMedia');
+        mtDisc.feedHmiMetadata({ firstLineText: '', secondLineText: '' }, 2000);
+        assert.strictEqual(mtDisc.snapshot(5500, false).active, true, 'Within 5s disconnect hold, keep previous track');
+        const discSnap = mtDisc.snapshot(7500, false);
+        assert.strictEqual(discSnap.active, false, 'After >=5s empty HMI with no playing MediaPlayer, must reset to No Media Playing');
+        assert.strictEqual(discSnap.title, '');
+        assert.strictEqual(discSnap.cover, null);
+        mtDisc.stop();
+
+        // 3. Android Auto: 3-row Title/Artist/Album keeps title != album, refreshes album without stale m.album, accepts totalSize:0 & file:/// cover & FF FF JPEG
+        const aaParsed = parseHmiPlayerMetadata({
+            firstLineText: 'Song AA',
+            firstLineType: 0,
+            secondLineText: 'Artist AA',
+            secondLineType: 1,
+            threeRowText: 'Song AA\nArtist AA\nAlbum AA',
+            uiType: 2,
+            trackId: 1,
+        });
+        assert.strictEqual(aaParsed.title, 'Song AA', 'Android Auto 3-row title must NOT become album');
+        assert.strictEqual(aaParsed.artist, 'Artist AA');
+        assert.strictEqual(aaParsed.album, 'Album AA', 'Android Auto 3-row album must be extracted from 3rd line');
+
+        const mtAa = new MediaTracker();
+        // Stale non-playing CarPlayMedia with an old album must NOT stick onto Android Auto tracks!
+        mtAa.feedMediaPlayerState('PLAYER_STATE_PAUSE', 500, 'CarPlayMedia');
+        mtAa.feedMediaPlayerMetadata([{ key: 3, value: 'Old CarPlay' }, { key: 5, value: 'Old Artist' }, { key: 7, value: 'Stuck Album' }], 500, 'CarPlayMedia');
+        mtAa.feedHmiMetadata({ firstLineText: 'AA Track 1', firstLineType: 0, secondLineText: 'AA Singer 1', secondLineType: 1, threeRowText: 'AA Track 1\nAA Singer 1\nAA Album 1', trackId: 1 }, 2000);
+        assert.strictEqual(mtAa.snapshot(2100, false).album, 'AA Album 1', 'Album must come from active AA track, not stale CarPlayMedia');
+        mtAa.feedHmiMetadata({ firstLineText: 'AA Track 2', firstLineType: 0, secondLineText: 'AA Singer 2', secondLineType: 1, threeRowText: 'AA Track 2\nAA Singer 2\nAA Album 2', trackId: 2 }, 4000);
+        assert.strictEqual(mtAa.snapshot(4100, false).album, 'AA Album 2', 'Album must refresh cleanly on track change');
+
+        // Cover with totalSize:0 & valid PNG bytes must decode (not be dropped!)
+        const iconPng = fs.readFileSync(path.join(ROOT, 'icon.png'));
+        assert.strictEqual(mtAa.feedHmiCoverArt({ totalSize: 0, offset: 0, coverArt: iconPng }, true), true, 'Valid single-shot cover with totalSize:0 must decode');
+        assert(mtAa.cover && mtAa.cover.w === 176);
+
+        // Cover with file:/// URI must load
+        const tmpAaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-aa-cov-'));
+        const aaCovPath = path.join(tmpAaDir, 'aa_cover.png');
+        fs.writeFileSync(aaCovPath, iconPng);
+        const mtAaUri = new MediaTracker();
+        assert.strictEqual(mtAaUri.feedHmiCoverArt({ coverArtUri: 'file:///' + aaCovPath.replace(/\\/g, '/').replace(/^\//, '') }, true), true);
+        await new Promise((res) => setTimeout(res, 60));
+        assert(mtAaUri.cover && mtAaUri.cover.w === 176);
+        mtAaUri.stop();
+        fs.rmSync(tmpAaDir, { recursive: true, force: true });
+        mtAa.stop();
+
+        // JPEG with 0xFF 0xFF padding bytes before SOF0 must parse dimensions cleanly
+        const jpegPad = Buffer.from([0xFF, 0xD8, 0xFF, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0x00, 0x01, 0x00, 0x03, 0x01, 0x11, 0x00, 0x00, 0x00]);
+        const jDim = imageSize(jpegPad);
+        assert(jDim && jDim.kind === 'jpeg' && jDim.w === 256 && jDim.h === 256, 'JPEG with 0xFF fill bytes must parse SOF dimensions');
+    });
+
+    await test('Cockpit+ 0.9.29, the part taken: the sleep guard sends no diagnostic request once the car is parked, or the head unit off without the ignition, for 60 s', async () => {
+        const cond = require(path.join(KIT_RT, 'condition'));
+        const { ReadOnlyDiag } = require(path.join(KIT_RT, 'readonly-diag'));
+        const POWER_IFACE = 'de.bmw.infotainment.lifecycle.lifecycle.Lifecycle';
+
+        assert.strictEqual(cond.isParked(cond.fromValue({ statusConditionVehicle: 'FAHREN' })), false);
+        assert.strictEqual(cond.isParked(cond.fromValue({ statusConditionVehicle: 'WOHNEN' })), false);
+        assert.strictEqual(cond.isParked(cond.fromValue({ statusConditionVehicle: 'PARKEN_BN_IO' })), true);
+        assert.strictEqual(cond.isParked(cond.fromValue({ statusConditionVehicle: 'PARKEN_BN_NIO' })), true);
+        assert.strictEqual(cond.isParked(cond.fromValue({ statusConditionVehicle: 'STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG' })), true,
+            'state 3 counts as parked (the hub\'s own check misses it)');
+        assert.strictEqual(cond.powerOn('FULL_ON_USER_ON'), true);
+        assert.strictEqual(cond.powerOn('POWERDOWN_MODE_USER_OFF'), false);
+        assert.strictEqual(cond.powerOn({ powerStateDetailed: 'SLEEPDELAY_MODE_USER_OFF' }), false);
+
+        // the app asks for what the guard reads: both copies of the car's state, and the head unit's power mode (the kit's build
+        // declares it for every app)
+        const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package', 'manifest.json'), 'utf8'));
+        assert.deepStrictEqual(Object.keys(manifest.proxies[cond.IFACE].attributes).sort(), cond.FIELDS.slice().sort());
+        assert.strictEqual(manifest.proxies[POWER_IFACE].attributes.powerStateDetailed, 'rs');
+
+        const origNow = Date.now;
+        let fakeNow = 1000000;
+        Date.now = () => fakeNow;
+        try {
+            const link = async () => {
+                const watches = {};
+                const mockSignals = {
+                    watch(iface, _inst, h) { watches[iface] = h; return Promise.resolve({ shutdown() {} }); },
+                    proxy() { return Promise.resolve(null); },
+                    on() { return Promise.resolve(); },
+                    onAvailable() { return Promise.resolve(); },
+                };
+                const noopLog = { info() {}, warn() {}, error() {}, debug() {} };
+                const rod = new ReadOnlyDiag(mockSignals, noopLog, { silentAfter: 2 });
+                await rod.init();
+                return { rod, watches };
+            };
+
+            // the car locked and left (Cockpit+'s test)
+            const a = await link();
+            const rod = a.rod;
+            a.watches[cond.IFACE].VehicleCondition({ statusConditionVehicle: 'PARKEN_BN_IO' });
+            assert.strictEqual(rod.parked, false, 'before 60s grace elapses, parked must be false');
+            fakeNow += 65000;
+            assert.strictEqual(rod.parked, true, 'after 60s grace while PARKEN_BN_IO, parked must be true');
+
+            const r1 = await rod.physical(0x18, 0x22, [0xF1, 0x90]);
+            assert.strictEqual(r1, null, 'parked physical() must resolve null without sending');
+            assert.strictEqual(rod.stats.sent, 0, 'parked physical() must not send on TASU');
+            assert.strictEqual(rod.stats.missed, 0, 'parked physical() must not increment missed');
+            assert.strictEqual(rod.misses[0x18] || 0, 0, 'parked physical() must not increment per-ECU misses');
+            assert.strictEqual(rod.silent(0x18), false, 'parked physical() must not mark ECU silent');
+
+            const disc = await rod.discover();
+            assert.strictEqual(disc.size, 0, 'parked discover() must return empty map');
+            assert.strictEqual(rod.stats.sent, 0);
+
+            a.watches[cond.IFACE].VehicleCondition({ statusConditionVehicle: 'FAHREN' });
+            assert.strictEqual(rod.parked, false, 'FAHREN must exit parked immediately');
+
+            // the head unit off with someone in the car and the ignition off (WOHNEN, from the copy without a CRC): held after
+            // 60 s; back on: sent again at once
+            const b = await link();
+            b.watches[cond.IFACE].vehicleConditionNoCrc({ statusConditionVehicle: 'WOHNEN' });
+            b.watches[POWER_IFACE].powerStateDetailed({ powerStateDetailed: 'FULL_ON_USER_ON' });
+            b.watches[POWER_IFACE].powerStateDetailed({ powerStateDetailed: 'SLEEPDELAY_MODE_USER_OFF' });
+            fakeNow += 30000;
+            assert.strictEqual(b.rod.parked, false, 'the head unit off for 30 s: still sent');
+            fakeNow += 31000;
+            assert.strictEqual(b.rod.parked, true, 'off for 61 s with the ignition off: held');
+            assert.strictEqual(await b.rod.physical(0x12, 0x22, [0x44, 0x02]), null);
+            assert.strictEqual(b.rod.stats.sent, 0);
+            b.watches[POWER_IFACE].powerStateDetailed({ powerStateDetailed: 'FULL_ON_USER_ON' });
+            assert.strictEqual(b.rod.parked, false, 'the screen on again: sent again');
+
+            // the screen switched off while the car is driven (state 7 and up): never held
+            b.watches[cond.IFACE].vehicleConditionNoCrc({ statusConditionVehicle: 'FAHREN' });
+            b.watches[POWER_IFACE].powerStateDetailed({ powerStateDetailed: 'POWERDOWN_MODE_USER_OFF' });
+            fakeNow += 65000;
+            assert.strictEqual(b.rod.parked, false, 'driving with the screen off: still sent');
+        } finally {
+            Date.now = origNow;
+        }
+    });
+
+    await test('Cockpit+ 0.9.29, the part taken: the temperatures at which oil, coolant and gearbox turn red are settings (118, 108 and 105 by default)', () => {
+        const { formatCornerRightMetric, resolveTempThresholds, CORNER_LEFT_BASE } = require(path.join(APP_DIR, 'overlay_renderer'));
+        const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+        const dflt = resolveTempThresholds({});
+        assert.deepStrictEqual(dflt, { coldOilC: 75, oilWarnC: 118, coolantWarnC: 108, gearboxWarnC: 105 }, 'the defaults are the values this app had fixed');
+        const units = appSpec.screens.find((sc) => sc.name === 'UNITS').settings;
+        ['oilWarnC', 'coolantWarnC', 'gearboxWarnC'].forEach((k) => {
+            const st = appSpec.settings.find((x) => x.key === k);
+            assert(st && st.type === 'number' && st.default === dflt[k] && st.steps.indexOf(st.default) >= 0, k + ': a choice whose default is ' + dflt[k]);
+            assert(units.indexOf(k) > units.indexOf('coldOilC'), k + ' on the Units page after the warm-oil threshold, as Cockpit+ lists it');
+        });
+        assert.strictEqual(resolveTempThresholds({ oilWarnC: 500, coolantWarnC: 10 }).oilWarnC, 150, 'clamped');
+        assert.strictEqual(resolveTempThresholds({ oilWarnC: 500, coolantWarnC: 10 }).coolantWarnC, 85, 'clamped');
+
+        const customThresh = resolveTempThresholds({ coldOilC: 70, oilWarnC: 110, coolantWarnC: 100, gearboxWarnC: 95 });
+        assert.strictEqual(customThresh.oilWarnC, 110);
+        assert.strictEqual(customThresh.coolantWarnC, 100);
+        assert.strictEqual(customThresh.gearboxWarnC, 95);
+
+        assert.strictEqual(formatCornerRightMetric({ gearboxOilC: 96 }, unitsMod.METRIC_PRESET, 'gbx', customThresh).col, '#ef4444', 'GBX corner_right must turn red at custom gearboxWarnC=95');
+        assert.notStrictEqual(formatCornerRightMetric({ gearboxOilC: 96 }, unitsMod.METRIC_PRESET, 'gbx', dflt).col, '#ef4444', 'below the default 105: not red');
+        assert.strictEqual(formatCornerRightMetric({ gearboxOilC: 106 }, unitsMod.METRIC_PRESET, 'gbx').col, '#ef4444', 'without thresholds: red from 105');
+        const gbxAlert = detectAnomaly({ gearboxOilC: 96 }, unitsMod.METRIC_PRESET, {}, 5000, { gearboxWarnC: 95 });
+        assert(gbxAlert && gbxAlert.id === 'gbox' && gbxAlert.severity === 'amber', 'detectAnomaly must respect custom gearboxWarnC=95');
+        const gbxCrit = detectAnomaly({ gearboxOilC: 106 }, unitsMod.METRIC_PRESET, {}, 5000, { gearboxWarnC: 95 });
+        assert(gbxCrit && gbxCrit.severity === 'red', 'and turn critical 10 degrees above it');
+        assert.strictEqual(detectAnomaly({ gearboxOilC: 96 }, unitsMod.METRIC_PRESET, {}, 5000, {}), null, 'below the default 105: no alert');
+
+        // Bottom-left red pixel check at custom thresholds, none below them
+        const rH = new OverlayRenderer({ allowPanel: true });
+        const countRedPx = (cv) => {
+            let n = 0;
+            for (let i = 0; i < cv.d.length; i += 4) if (cv.d[i + 3] > 200 && cv.d[i] > 200 && cv.d[i + 1] < 110 && cv.d[i + 2] < 110) n++;
+            return n;
+        };
+        const hot = { oilTempC: 112, coolantTempC: 102, gearboxOilC: 97 };
+        const cvCl = new Canvas(CORNER_LEFT_BASE.w, CORNER_LEFT_BASE.h);
+        rH._paintCornerLeft(cvCl, hot, unitsMod.METRIC_PRESET, 'oil_cool', customThresh, false);
+        assert(countRedPx(cvCl) > 40, 'corner_left must render red digits when oil/coolant exceed custom warn thresholds');
+        const cvDflt = new Canvas(CORNER_LEFT_BASE.w, CORNER_LEFT_BASE.h);
+        rH._paintCornerLeft(cvDflt, hot, unitsMod.METRIC_PRESET, 'oil_cool', dflt, false);
+        assert.strictEqual(countRedPx(cvDflt), 0, 'the same temperatures under the defaults: no red');
+        const cvGbx = new Canvas(CORNER_LEFT_BASE.w, CORNER_LEFT_BASE.h);
+        rH._paintCornerLeft(cvGbx, { oilTempC: 90, gearboxOilC: 97 }, unitsMod.METRIC_PRESET, 'oil_gbx', customThresh, false);
+        assert(countRedPx(cvGbx) > 20, 'the gearbox line too');
+        rH.close();
+    });
+
+    await test('Cockpit+ 0.9.29, the part taken: the media card\'s album line, off unless chosen; with it Cockpit+ 0.9.29\'s layout, without it the card as before', () => {
+        const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+        const st = appSpec.settings.find((x) => x.key === 'mediaShowAlbum');
+        assert(st && st.type === 'bool' && st.default === false, 'off unless chosen');
+        const cluster = appSpec.screens.find((sc) => sc.name === 'CLUSTER').settings;
+        assert.strictEqual(cluster.indexOf('mediaShowAlbum'), cluster.indexOf('mediaBackdrop') + 1, 'on the Cluster page under the backdrop, as Cockpit+ lists it');
+
+        const r = new OverlayRenderer({ allowPanel: true });
+        const media = {
+            active: true, playing: true, title: 'Midnight City', artist: 'M83', album: 'Hurry Up, We\'re Dreaming',
+            totalSec: 240, elapsedSec: 120, remainSec: 120, frac: 0.5, source: 'CarPlay',
+        };
+        const paint = (m, opts) => {
+            const cv = new Canvas(RIGHT_WIDGET_BASE.w, RIGHT_WIDGET_BASE.h);
+            r._paintRightMedia(cv, m, null, RIGHT_WIDGET_BASE.x, RIGHT_WIDGET_BASE.y, false, opts);
+            return cv;
+        };
+        const on = paint(media, { showAlbum: true });
+        const off = paint(media, { showAlbum: false });
+        assert(Buffer.from(off.d).equals(Buffer.from(paint(media).d)), 'off: as drawn without the option');
+        assert(Buffer.from(paint(Object.assign({}, media, { album: '' }), { showAlbum: true }).d).equals(Buffer.from(off.d)), 'a track without an album: as off');
+        assert(!Buffer.from(on.d).equals(Buffer.from(off.d)), 'on: the album drawn');
+        // the progress bar's fill (cyan): at y 440..452 as before; 16 px higher with the album line
+        const cyanRow = (cv, y) => {
+            let n = 0;
+            for (let x = 60; x < 180; x++) {
+                const i = (y * cv.w + x) * 4;
+                if (cv.d[i + 3] > 200 && cv.d[i] < 100 && cv.d[i + 1] > 180 && cv.d[i + 2] > 220) n++;
+            }
+            return n;
+        };
+        assert(cyanRow(off, 446) > 80 && cyanRow(off, 430) === 0, 'off: the bar where it was');
+        assert(cyanRow(on, 430) > 80 && cyanRow(on, 446) === 0, 'on: the bar at Cockpit+ 0.9.29\'s place');
+        r.close();
+    });
+
     if (failed.length) {
         console.log('\n' + failed.length + ' of ' + (passed + failed.length) + ' tests FAILED:\n  ' + failed.join('\n  '));
         process.exit(1);

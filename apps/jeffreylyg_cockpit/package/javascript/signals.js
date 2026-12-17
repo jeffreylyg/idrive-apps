@@ -1849,22 +1849,24 @@ class SignalHub {
             },
         });
 
+        const onVehicleCondition = (v) => {
+            const rawCond = v && v.statusConditionVehicle;
+            if (typeof rawCond === 'number') {
+                const locked = rawCond <= 3;
+                const wasLocked = Boolean(this.live.carLocked);
+                this.live.carLocked = locked;
+                if (wasLocked && !locked) this.wakeUds();
+            } else if (typeof rawCond === 'string') {
+                const u = rawCond.toUpperCase();
+                const locked = /PARK|SLEEP|STANDBY|WOHNEN_AUS|PAD_OFF/.test(u) && !/FAHREN|DRIV|PAD_ON/.test(u);
+                const wasLocked = Boolean(this.live.carLocked);
+                this.live.carLocked = locked;
+                if (wasLocked && !locked) this.wakeUds();
+            }
+        };
         watch('de.bmw.infrastructure.VehicleCondition', {
-            VehicleCondition: (v) => {
-                const rawCond = v && v.statusConditionVehicle;
-                if (typeof rawCond === 'number') {
-                    const locked = rawCond <= 3;
-                    const wasLocked = Boolean(this.live.carLocked);
-                    this.live.carLocked = locked;
-                    if (wasLocked && !locked) this.wakeUds();
-                } else if (typeof rawCond === 'string') {
-                    const u = rawCond.toUpperCase();
-                    const locked = /PARK|SLEEP|STANDBY|WOHNEN_AUS|PAD_OFF/.test(u) && !/FAHREN|DRIV|PAD_ON/.test(u);
-                    const wasLocked = Boolean(this.live.carLocked);
-                    this.live.carLocked = locked;
-                    if (wasLocked && !locked) this.wakeUds();
-                }
-            },
+            VehicleCondition: onVehicleCondition,
+            vehicleConditionNoCrc: onVehicleCondition,
         });
 
         watch('de.bmw.infrastructure.analytics.BasicDataSet', {

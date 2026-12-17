@@ -434,5 +434,9 @@
   "Not recorded yet: start it, press the buttons to look into, then Save logs in Maps on cluster": "尚未录制：开始录制后按要查的按键，再到“地图仪表盘显示 → 日志”里按“保存日志”",
   "Delete recorded data": "删除录制数据",
   "Press again to delete": "再按一次即删除",
-  "Recorded data deleted": "录制数据已删除"
+  "Recorded data deleted": "录制数据已删除",
+  "Media card show album line": "多媒体卡片显示专辑名称 (三行)",
+  "Oil red warning temp": "机油变红温度",
+  "Coolant red warning temp": "冷却液变红温度",
+  "Gearbox red warning temp": "变速箱油变红温度"
 }
