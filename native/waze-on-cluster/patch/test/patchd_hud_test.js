@@ -14,7 +14,7 @@
  * one waze-on-cluster 0.8.7, the version "Undo update" goes back to,
  * starts with. CarPlay's patch follows fullscreen: while fullscreen, each
  * status names the size and safe area its Patch button's high panel gets
- * (1632x720, 840x570+396+40; none in the map slot, as upstream); a change
+ * (1632x720, 560x500+536+110; none in the map slot, as upstream); a change
  * of fullscreen plans an enabled plan made for another geometry (the high
  * panel's default, the whole cluster's or an earlier release's mid panel)
  * again, its capture mode kept, and nothing without a plan, with one turned
@@ -220,22 +220,22 @@ function ok(name, cond) {
     var f0 = follows();
     await ask({ cmd: 'fullscreen', on: 1 });
     st = await statusOf();
-    ok('fullscreen: the high panel at 1632x720, safe area 840x570+396+40; no plan of ours: nothing planned',
-       st.res_wanted === '1632x720' && st.safe_wanted === '840x570+396+40' && follows() === f0);
+    ok('fullscreen: the high panel at 1632x720, safe area 560x500+536+110; no plan of ours: nothing planned',
+       st.res_wanted === '1632x720' && st.safe_wanted === '560x500+536+110' && follows() === f0);
     var REC = path.join(dir, 'inmem-carplay.json');
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: false, args: ['--panel', 'high', '--coding', 'x'] }));
     await ask({ cmd: 'fullscreen', on: 0 });
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('a plan turned off: nothing planned', follows() === f0);
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
-        '--safe', '840x570+396+40', '--showui', 'map', '--sink', 'udp://x'] }));
+        '--safe', '560x500+536+110', '--showui', 'map', '--sink', 'udp://x'] }));
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('an enabled plan with the wanted geometry already: nothing planned', follows() === f0);
     await ask({ cmd: 'fullscreen', on: 2 });
     st = await statusOf();
     await ask({ cmd: 'fullscreen', on: 1 });
     ok('centred and back under the dial faces: the same geometry, nothing planned',
-       follows() === f0 && st.res_wanted === '1632x720' && st.safe_wanted === '840x570+396+40');
+       follows() === f0 && st.res_wanted === '1632x720' && st.safe_wanted === '560x500+536+110');
     await ask({ cmd: 'fullscreen', on: 0 });
     for (t = 0; t < 2000 && follows() === f0; t += 50) await sleep(50);
     ok('fullscreen off, an enabled whole-cluster plan: planned again for the central map area, as its Patch button would',
@@ -249,16 +249,27 @@ function ok(name, cond) {
     await ask({ cmd: 'fullscreen', on: 1 });
     for (t = 0; t < 2000 && follows() === f1; t += 50) await sleep(50);
     ok('fullscreen on, a mid-panel plan: planned again for the whole cluster at 1632x720',
-       follows() === f1 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 840x570\+396\+40/.test(out));
+       follows() === f1 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 560x500\+536\+110/.test(out));
     for (t = 0; t < 5000 && ends() === e1; t += 50) await sleep(50);
     /* a whole-cluster plan whose record names no --showui map has the wanted geometry too: what the phone is asked for is
      * the patcher's own, the map alone, not an argument of the plan */
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
-        '--safe', '840x570+396+40'] }));
+        '--safe', '560x500+536+110'] }));
     var f2 = follows();
     await ask({ cmd: 'fullscreen', on: 2 });
     await sleep(300);
     ok('the windowed map, a whole-cluster plan recorded without --showui map: the wanted geometry, nothing planned', follows() === f2);
+    /* a whole-cluster plan with the safe area of releases up to 0.15.2.2 (840x570+396+40, Cockpit+ 0.9.22's) is planned
+     * again for Cockpit+ 0.9.26's, its capture mode kept */
+    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
+        '--safe', '840x570+396+40', '--sink', 'udp://x'] }));
+    var f3 = follows(), e3 = ends(), o3 = out.length;
+    await ask({ cmd: 'fullscreen', on: 1 });
+    for (t = 0; t < 2000 && follows() === f3; t += 50) await sleep(50);
+    ok('a whole-cluster plan with the earlier safe area 840x570+396+40: planned again for 560x500+536+110',
+       follows() === f3 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 560x500\+536\+110/.test(out.slice(o3)));
+    for (t = 0; t < 5000 && ends() === e3; t += 50) await sleep(50);
+    ok('that apply ran and ended (no carplay here)', ends() === e3 + 1);
     /* The log line of a save comes on patchd's own pipe, apart from its
      * reply: the burst below counts those lines, so this save's is waited
      * for (a count taken before it arrived made the burst seem to write

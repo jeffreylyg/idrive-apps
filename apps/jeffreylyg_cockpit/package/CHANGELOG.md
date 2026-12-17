@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Three changes of Cockpit+ 0.9.26 and 0.9.29, as they are there:
+Four changes of Cockpit+ 0.9.26 and 0.9.29, as they are there:
 
 - The car can go to sleep: no diagnostic request goes out from 60 s after
   the car says it is parked (locked and left, or running a standby
@@ -19,6 +19,11 @@ Three changes of Cockpit+ 0.9.26 and 0.9.29, as they are there:
   red are settings on the Units page: 118, 108 and 105 °C unless set. A
   hot oil or gearbox reading is red now, as in Cockpit+ 0.9.29 (it was
   amber); the gearbox warning follows its setting (critical 10 °C above).
+- The tyre page is the Vehicle Health page: a drawing of the car seen
+  from above with each tyre's pressure and temperature beside its wheel
+  (CHECK when one is off), and the 12 V battery, oil and gearbox under it
+  (a plug-in hybrid's or electric car's high-voltage battery in the
+  middle). A warning shows its wheel or reading large, with a banner.
 
 Not tried on a car.
 

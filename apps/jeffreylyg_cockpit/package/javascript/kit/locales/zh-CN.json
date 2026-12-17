@@ -438,5 +438,13 @@
   "Media card show album line": "多媒体卡片显示专辑名称 (三行)",
   "Oil red warning temp": "机油变红温度",
   "Coolant red warning temp": "冷却液变红温度",
-  "Gearbox red warning temp": "变速箱油变红温度"
+  "Gearbox red warning temp": "变速箱油变红温度",
+  "Right widget: Vehicle health & tires": "右侧卡片：车况体检与胎压监控",
+  "CHECK": "请检查",
+  "Updates when driving": "车辆行驶后更新胎压",
+  "LOW": "偏低",
+  "HOT": "偏热",
+  "COLD": "偏冷",
+  "WARM": "偏高",
+  "HV": "高压"
 }

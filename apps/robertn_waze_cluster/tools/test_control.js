@@ -148,13 +148,13 @@ test('fullscreen (patchd\'s res_wanted and safe_wanted): the map slot\'s patch i
     patch.res = SIZE;
     patch.safe = null;   /* the map slot's default, which the daemon reports as none */
     patch.resWanted = '1632x720';
-    patch.safeWanted = '840x570+396+40';
+    patch.safeWanted = '560x500+536+110';
     patch.announce('patched', 'high', null);
     await until('update to the whole cluster', () => c.statusText() === 'Status: Update needed' && c.canEnable());
     c.enableMap();
     await until('applied', () => patch.count('apply') === 1 && !patch.busy);
     assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'apply'), [{ cmd: 'apply', panel: 'high', mode: 'avb' }]);
-    assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['high', '1632x720', '840x570+396+40']);
+    assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['high', '1632x720', '560x500+536+110']);
     await until('patched, whole cluster', () => c.statusText() === 'Status: Patched' && !c.canEnable());
     /* fullscreen off: the whole cluster's patch is prompted, Patch writes upstream's */
     patch.resWanted = null;

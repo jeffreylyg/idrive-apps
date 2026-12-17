@@ -202,10 +202,16 @@ read from the table itself.
 In this fork the app applies IC_HIGH, as upstream. While the cluster map is
 fullscreen (1 over the whole cluster or 2 the windowed map alike: both
 show the phone's whole-cluster picture, so a change between the two
-restarts nothing), `patchd` gives it `--res 1632x720 --safe 840x570+396+40`, the
+restarts nothing), `patchd` gives it `--res 1632x720 --safe 560x500+536+110`, the
 geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on a
-G20's KOMBI4, so the phone lays its map out for the whole width the
-fullscreen map shows (waze-on-cluster.conf `wide_size`). With either
+G20's KOMBI4 since its 0.9.26, so the phone lays its map out for the whole
+width the fullscreen map shows (waze-on-cluster.conf `wide_size`), with its
+car arrow in the middle of the safe area: the middle of the picture,
+between the Cockpit widgets app's speed readout and right-side card, and
+below its turn card but for 4 px (panel x 680 to 1240, y 110 to 610).
+Releases up to
+0.15.2.2 gave it 840x570+396+40, Cockpit+ 0.9.22's, which reached under
+those three and put the arrow 35 px higher. With either
 geometry the phone is asked for its map alone (Edit 6): over a
 whole-cluster map the turn card and the arrival time are drawn by the
 Cockpit widgets app (`apps/jeffreylyg_cockpit`), over the central map

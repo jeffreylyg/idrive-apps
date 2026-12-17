@@ -91,7 +91,7 @@
  *                                   enabled plan made for another geometry is
  *                                   planned again for the one it wants
  *                                   (followPanel: the high panel at 1632x720,
- *                                   safe area 840x570+396+40, the phone asked
+ *                                   safe area 560x500+536+110, the phone asked
  *                                   for its map without its cards, while
  *                                   fullscreen, 1 or 2 alike, so a change
  *                                   between them restarts nothing; the high
@@ -535,17 +535,23 @@ function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] =
  * the high panel's, as upstream (the central map area's 1088x480 and its
  * default safe area: res and safe null), unless the cluster map is
  * fullscreen or the windowed map (the setting 1 or 2 alike: both show
- * the phone's whole-cluster picture), then the high panel at FULL_RES with
- * the safe area FULL_SAFE, the whole width the fullscreen map shows, which
- * Cockpit+
- * (github.com/Hyperionism/idrive7-cockpit-plus) runs on a G20's KOMBI4: the
- * phone lays its map out for the whole cluster. With either geometry the
- * patcher asks the phone for its cluster page's map alone (its ShowUI
- * edit): over the whole cluster's map the turn card and the arrival time
- * are the Cockpit widgets app's (apps/jeffreylyg_cockpit), over the
- * central map area's the tool's own turn card. The phone takes its
- * geometry at connection: a change takes a CarPlay restart. */
-var FULL_RES = '1632x720', FULL_SAFE = '840x570+396+40';
+ * the phone's whole-cluster picture), then the high panel at FULL_RES, the
+ * whole width the fullscreen map shows, with the safe area FULL_SAFE, the
+ * geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on
+ * a G20's KOMBI4 since its 0.9.26: the phone lays its map out for the
+ * whole cluster, with its car arrow in the middle of the safe area (Apple
+ * Maps, Google Maps, Waze), here the middle of the picture, panel x 680 to
+ * 1240 and y 110 to 610, between the Cockpit widgets app's speed readout
+ * and right-side card, and below its turn card but for 4 px. Until
+ * 0.15.2.2 it was 840x570+396+40 (Cockpit+ 0.9.22's), which reached under
+ * all three and put the arrow 35 px higher; a plan made with it is planned
+ * again (the update's install step, or a change of the setting). With
+ * either geometry the patcher asks the phone for its cluster page's map
+ * alone (its ShowUI edit): over the whole cluster's map the turn card and
+ * the arrival time are the Cockpit widgets app's (apps/jeffreylyg_cockpit),
+ * over the central map area's the tool's own turn card. The phone takes
+ * its geometry at connection: a change takes a CarPlay restart. */
+var FULL_RES = '1632x720', FULL_SAFE = '560x500+536+110';
 function wantedGeometry() {
     return mapSettingsNow().fullscreen > 0 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE }
         : { panel: 'high', res: null, safe: null };

@@ -379,7 +379,7 @@
   },
   {
    "key": "widgetTpms",
-   "label": "右侧卡片：胎压与车辆报警",
+   "label": "右侧卡片：车况体检与胎压监控",
    "type": "bool",
    "default": true
   },

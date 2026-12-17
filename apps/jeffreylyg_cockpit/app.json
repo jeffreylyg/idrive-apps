@@ -687,7 +687,7 @@
     },
     {
       "key": "widgetTpms",
-      "label": "Right widget: Tire pressure & alerts",
+      "label": "Right widget: Vehicle health & tires",
       "type": "bool",
       "default": true
     },

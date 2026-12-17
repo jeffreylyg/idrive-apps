@@ -264,7 +264,7 @@ try {
      * whole-cluster plan's arguments, and boot recovery plans again with a
      * record's arguments: the option is gone, the patcher reads past it and
      * writes the plan it writes without it, which asks for the map alone. */
-    var whole = ['--panel', 'high', '--res', '1632x720', '--safe', '840x570+396+40'];
+    var whole = ['--panel', 'high', '--res', '1632x720', '--safe', '560x500+536+110'];
     r = plan(tgt, whole);
     var wholePlan = r.plan ? fs.readFileSync(r.plan, 'utf8') : null;
     r = plan(tgt, whole.concat(['--showui', 'map']));
@@ -273,7 +273,7 @@ try {
     r = overlaid(tgt, whole.concat(['--showui', 'map']));
     ok('that plan read back: the whole cluster\'s geometry, the phone asked for the map alone', r.code === 0 &&
         /^showui:\s+PATCHED \(/m.test(r.out) && !/^showui:\s+PATCHED WITH ETA/m.test(r.out) &&
-        /res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 138x61mm, safe 840x570 at 396,40\)/.test(r.out) && /^overlay:\s+ok$/m.test(r.out), r.out);
+        /res:\s+PATCHED \(IC_HIGH advertises 1632x720 at 138x61mm, safe 560x500 at 536,110\)/.test(r.out) && /^overlay:\s+ok$/m.test(r.out), r.out);
 
     /* An earlier release's udp patch: status and verify read it. */
     r = run(['apply', '--target', tgt, '--panel', 'high', '--sink', udp, '--yes']);

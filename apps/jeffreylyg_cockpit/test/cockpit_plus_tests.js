@@ -2095,12 +2095,13 @@ function inBox(x, y, box) {
         r.render(m, settingsObj, 3000);
         assert.strictEqual(r.lastSummary.rightWidgetPage, 'tpms');
         let belowSafe = 0;
-        for (let y = 428; y < r.layers.right_widget.cv.h; y++) {
+        // Cockpit+ 0.9.29: the Vehicle Health page keeps ry >= 455 (world y >= 543) clear of the stock range labels (world y >= 550)
+        for (let y = 455; y < r.layers.right_widget.cv.h; y++) {
             for (let x = 0; x < r.layers.right_widget.cv.w; x++) {
                 if (r.layers.right_widget.cv.d[(y * r.layers.right_widget.cv.w + x) * 4 + 3] > 0) belowSafe++;
             }
         }
-        assert.strictEqual(belowSafe, 0, 'normal 4-wheel TPMS widget must keep ry >= 428 clear');
+        assert.strictEqual(belowSafe, 0, 'Vehicle Health TPMS widget must keep ry >= 455 (world y >= 543) clear of stock labels');
 
         // Driver is on 'trip' (bcStep = 1), then TPMS Low Alert fires -> auto-switches to 'tpms' + shows HUD alert!
         m.telemetry.media.bcStep = 1;
@@ -3989,6 +3990,71 @@ function inBox(x, y, box) {
         assert(cyanRow(off, 446) > 80 && cyanRow(off, 430) === 0, 'off: the bar where it was');
         assert(cyanRow(on, 430) > 80 && cyanRow(on, 446) === 0, 'on: the bar at Cockpit+ 0.9.29\'s place');
         r.close();
+    });
+
+    await test('Cockpit+ 0.9.29, the part taken: the Vehicle Health page (a drawing of the car with its tyres, 12V, oil and gearbox) in place of the tyre page, and its alert views', () => {
+        const { getCarTopSchematic } = require(path.join(APP_DIR, 'car_schematic'));
+        const { resolveTempThresholds } = require(path.join(APP_DIR, 'overlay_renderer'));
+        const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+        assert.strictEqual(appSpec.settings.find((x) => x.key === 'widgetTpms').label, 'Right widget: Vehicle health & tires', 'the BC page\'s name, as Cockpit+ 0.9.29 names it');
+
+        const schem = getCarTopSchematic();
+        assert(schem && schem.w === 108 && schem.h === 216 && schem.d.length === 108 * 216 * 4, 'Car schematic must render 108x216 RGBA sprite');
+        assert.strictEqual(getCarTopSchematic(), schem, 'drawn once, then reused');
+
+        const thresh = resolveTempThresholds({});
+        const rH = new OverlayRenderer({ allowPanel: true });
+        const units = unitsMod.METRIC_PRESET;
+        const tpmsSample = {
+            FL: { pressureBar: 2.5, targetBar: 2.5, tempC: 32 },
+            FR: { pressureBar: 2.5, targetBar: 2.5, tempC: 33 },
+            RL: { pressureBar: 2.7, targetBar: 2.7, tempC: 34 },
+            RR: { pressureBar: 2.7, targetBar: 2.7, tempC: 34 },
+        };
+        const paint = (t, alert, vehicleType) => {
+            const cv = new Canvas(RIGHT_WIDGET_BASE.w, RIGHT_WIDGET_BASE.h);
+            rH._paintRightTpmsAlerts(cv, t, alert, units, { profile: { vehicleType }, thresholds: thresh });
+            return cv;
+        };
+        const countNz = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i] > 0) n++; return n; };
+        const count = (cv, x0, y0, x1, y1, is) => {
+            let n = 0;
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * cv.w + x) * 4; if (is(cv.d[i], cv.d[i + 1], cv.d[i + 2], cv.d[i + 3])) n++; }
+            return n;
+        };
+        const red = (r, g, b, a) => a > 180 && r > 200 && g < 110 && b < 110;
+        const amber = (r, g, b, a) => a > 180 && r > 230 && g > 150 && g < 200 && b < 110;
+
+        // normal views across petrol, plug-in hybrid and electric (Cockpit+'s test)
+        const ice = paint({ tpms: tpmsSample, v12: 14.2, soc12: 91, oilTempC: 98, gearboxOilC: 82 }, null, 'ice');
+        const phev = paint({ tpms: tpmsSample, v12: 14.1, soc12: 88, hvVolts: 356, battTempC: 24, gearboxOilC: 68 }, null, 'phev');
+        const bev = paint({ tpms: tpmsSample, v12: 14.0, soc12: 90, hvVolts: 398, battTempC: 26, hvSocPct: 78, erangeKm: 320 }, null, 'bev');
+        assert(countNz(ice) > 15000 && countNz(phev) > 15000 && countNz(bev) > 15000, 'Vehicle Health must render schematic + vitals cleanly across PHEV/ICE/BEV');
+        // the car's tail lights are red (x 158-266, y 104-320); nothing else is when all is well
+        const redOutsideCar = (cv) => count(cv, 0, 0, cv.w, cv.h, red) - count(cv, 158, 104, 266, 320, red);
+        assert.strictEqual(redOutsideCar(ice), 0, 'all well: nothing red but the tail lights');
+        assert.strictEqual(count(ice, 20, 72, 120, 100, amber), 0, 'all well: no CHECK badge');
+
+        // a soft tyre: its wheel and the CHECK badge amber; a flat one: red
+        const soft = Object.assign({}, tpmsSample, { RL: { pressureBar: 2.35, targetBar: 2.7, tempC: 30 } });
+        const flat = Object.assign({}, tpmsSample, { RL: { pressureBar: 1.4, targetBar: 2.7, tempC: 30 } });
+        const cvSoft = paint({ tpms: soft, v12: 14.2, soc12: 91, oilTempC: 98, gearboxOilC: 82 }, null, 'ice');
+        const cvFlat = paint({ tpms: flat, v12: 14.2, soc12: 91, oilTempC: 98, gearboxOilC: 82 }, null, 'ice');
+        assert(count(cvSoft, 20, 72, 120, 100, amber) > 20, 'a soft tyre: the CHECK badge');
+        assert(count(cvFlat, 0, 0, cvFlat.w, cvFlat.h, red) > 200, 'a flat tyre: red');
+        // the gearbox at its red temperature (Units page): its reading red
+        const gbxHot = paint({ tpms: tpmsSample, v12: 14.2, soc12: 91, oilTempC: 98, gearboxOilC: 107 }, null, 'ice');
+        assert(count(gbxHot, 280, 370, 390, 445, red) > 40, 'the gearbox column red from its setting');
+
+        // alert views: a tyre's (the car with that wheel lit, a banner) and the gearbox's (a large reading, a banner)
+        const tyreAlert = { id: 'tpms', severity: 'red', corner: 'RL', title: 'TIRE PRESSURE LOW', detail: 'Rear left 1.4 bar', previewTpms: flat };
+        const cvTyre = paint({ tpms: flat }, tyreAlert, 'ice');
+        assert(count(cvTyre, 26, 330, 400, 380, red) > 300, 'the tyre alert\'s red banner');
+        const gbxAlert = { id: 'gbox', severity: 'amber', title: 'GEARBOX OIL HOT', heroVal: '108°C', detail: 'Transmission oil > 105°C', advice: 'Reduce load & allow cooling' };
+        const cvGbx = paint({ oilTempC: 100, coolantTempC: 95, gearboxOilC: 108 }, gbxAlert, 'ice');
+        assert(count(cvGbx, 26, 80, 400, 130, amber) > 300, 'the gearbox alert\'s amber banner');
+        assert(count(cvGbx, 100, 150, 330, 230, amber) > 300, 'and its reading, large');
+        rH.close();
     });
 
     if (failed.length) {

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+While the cluster map shows the phone's whole-cluster picture (Fullscreen
+with dials, Windowed map), CarPlay is given the safe area 560x500 at
+536,110 of its 1632x720 picture, Cockpit+ 0.9.26's, in place of 840x570 at
+396,40 (Cockpit+ 0.9.22's). Apple Maps, Google Maps and Waze put the car's
+arrow in the middle of the safe area: now the middle of the cluster, 35 px
+lower than before. The safe area no longer reaches under the Cockpit
+widgets app's speed readout and right-side card, and only 4 px under its
+turn card. The update plans the patch again with it, for the next
+head-unit start; so does a change of the cluster map layout, with a
+CarPlay restart. Not tried on a car: where Baidu Maps and Amap put their
+arrow is not known.
+
 ## 0.15.2.2
 
 Save logs takes the Cockpit widgets app's recording of the car's data (Live

@@ -11,7 +11,9 @@ iDrive 7 and the KOMBI4 cluster:
   gives them,
 - an **arrival-time capsule** (arrival time, time and distance left),
 - a **right-side card** with pages for media (cover, title, artist,
-  progress), trip values and tyre pressures, paged with the BC button,
+  progress), trip values and the car's health (a drawing of the car with
+  its tyre pressures, the 12 V battery, oil and gearbox), paged with the
+  BC button,
 - **readouts round the gauges**: a brake bar, oil and coolant temperature,
   the cabin temperature, the 12 V battery, and a plug-in hybrid's or
   electric car's battery charge in its gauge.
@@ -111,7 +113,7 @@ The menus are Cockpit+'s, without its HUD page and its map settings.
   which draws made-up values, a route and a song among them, for a look at
   the widgets. Leave it off when driving: the speed shown is made up too.
 - **Cluster:** which pages the BC button takes the right-side card through
-  (media, trip values, tyres; a charging page shows by itself while a
+  (media, trip values, vehicle health; a charging page shows by itself while a
   plug-in hybrid charges), the album cover behind the media page and an
   album line on it (off unless chosen); the
   readouts round the gauges, each on or off, and what the two bottom
@@ -142,7 +144,7 @@ them from the car and from CarPlay, Android Auto or BMW's navigation:
 | Turn card, lanes, arrival time | `Guidance`, `GuidanceEventList`, `GuidanceRenderedContent`, `ProjectedModeGuiding`, `CarPlayManager`, `AndroidAutoProjectedManager` |
 | Media page | `HmiMediaState`, `MediaPlayer` (each player: CarPlay, Bluetooth, USB, Android Auto) |
 | BC button | `KombiIF.statusKombiSelection`, `Light` (the stalk) |
-| Trip and tyre pages | `KombiIF`, `CDS`, `CDS2`, `BasicDataSet`, `TPMS`, `Vehicle`, `Charging` |
+| Trip and vehicle health pages | `KombiIF`, `CDS`, `CDS2`, `BasicDataSet`, `TPMS`, `Vehicle`, `Charging` |
 | Gear, oil, coolant and gearbox temperature | `VehicleInformation`, `MDrive`, `CDS`, `CDS2`, `BasicDataSet` |
 | Cabin temperature | `Climate2`, `ClimateMaster` |
 | Brake bar | `VehicleStabilizationManagement` (pedal, ABS), and the brake pressure below |
@@ -246,15 +248,24 @@ is 48 above the temperature, and the gearbox's own answer comes first:
 `signals.js`, and a second identifier to read it by in `app.json`), the
 media card's cover and play state (`media_tracker.js`), and the lighter
 text shadow of the right-side cards (`overlay_renderer.js`,
-`drawTextBoldShadow`). Three of its 0.9.26 and 0.9.29 (commit 8459ae5)
+`drawTextBoldShadow`). Four of its 0.9.26 and 0.9.29 (commit 8459ae5)
 too, as they are there: the sleep guard of the diagnostic link
 (`kit/condition.js`, `kit/diag.js`, `kit/readonly-diag.js`), the media
 card's sources (every `MediaPlayer` instance, the pause, the covers, a
-source that has gone; `media_tracker.js`) with its album line, and the
+source that has gone; `media_tracker.js`) with its album line, the
 temperatures at which the oil, coolant and gearbox readings turn red as
 settings (`resolveTempThresholds`), red where 0.9.24 drew a hot oil or
-gearbox reading amber. With the album line off the media card keeps
-0.9.24's layout. `git log` of this folder has each change.
+gearbox reading amber, and the Vehicle Health page in place of the tyre
+page: a drawing of the car seen from above with each tyre's pressure and
+temperature beside its wheel, and the 12 V battery, oil and gearbox (a
+plug-in hybrid's or electric car's high-voltage battery) under it; a
+warning shows the wheel or the reading large, with a banner
+(`car_schematic.js`, `_paintRightTpmsAlerts`). With the album line off
+the media card keeps 0.9.24's layout. waze-on-cluster gives CarPlay
+0.9.26's safe area for the whole-cluster picture, 560x500+536+110, so the
+phone's car arrow sits in the middle of the cluster, between the speed
+readout and the right-side card. `git log` of this folder has each
+change.
 
 - **The map is not this app's.** Cockpit+ hosts the map on the whole-cluster
   panel itself, with a mask its own build of cluster-render draws, and
@@ -334,14 +345,11 @@ gearbox reading amber. With the album line off the media card keeps
   waze-on-cluster's status.
 - **Not taken from Cockpit+ 0.9.26 and 0.9.29.** The trip page is still
   0.9.22's: theirs is a curved efficiency gauge with the trip computer's
-  period, redrawn as the consumption moves. The tyre page is still
-  0.9.22's: theirs is a Vehicle Health page with a drawing of the car. The
-  media card keeps its blue on a petrol car (theirs is orange there), its
-  rows where they were without the album line (theirs are 14 to 16 px
-  higher) and 0.9.24's backdrop shape (theirs is measured again).
-  CarPlay is still given the safe area 840x570+396+40 on the whole cluster
-  (waze-on-cluster); theirs is 560x500+536+110, centred between the dials.
-  Its menus follow the head unit's language here too.
+  period, redrawn as the consumption moves. The media card keeps its blue
+  on a petrol car (theirs is orange there), its rows where they were
+  without the album line (theirs are 14 to 16 px higher) and 0.9.24's
+  backdrop shape (theirs is measured again). Its menus follow the head
+  unit's language here too.
 - The renderer's client is this repository's
   (`native/cluster-render/js/cluster_render_client.js`).
 

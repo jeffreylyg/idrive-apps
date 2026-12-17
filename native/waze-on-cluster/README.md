@@ -283,9 +283,11 @@ upload budget is cluster-render's: set it with `upload_kb_per_s` in
 The map covers the cluster's central map area, 1088x480 on the 1920x720
 panel. The patch's high panel advertises exactly that, so `tex_size` must
 equal it. While the cluster map is fullscreen, patchd advertises 1632x720
-instead, with the safe area 840x570+396+40 (Cockpit+'s, on the same
-cluster): the phone lays its map out for that width, and those pictures are
-decoded at their own size (`wide_size`). With either geometry the phone is
+instead, with the safe area 560x500+536+110 (Cockpit+ 0.9.26's, on the same
+cluster): the phone lays its map out for that width, with its car arrow in
+the middle of the cluster, between the Cockpit widgets app's speed readout
+and right-side card, and those pictures are decoded at their own size
+(`wide_size`). With either geometry the phone is
 asked for its map alone, without its own turn card and arrival-time card
 (PATCH.md, Edit 6): over a whole-cluster map the Cockpit widgets app
 (`apps/jeffreylyg_cockpit`) draws both, and without that app nothing
