@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.8
+
 Four changes of Cockpit+ 0.9.26 and 0.9.29, as they are there:
 
 - The car can go to sleep: no diagnostic request goes out from 60 s after

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.11.1
+
 Upstream's 0.9.4 to 0.9.11 (below), with this fork's changes: a map with a
 mask (waze-on-cluster's Fullscreen with dials) that is sent with
 upstream's map dictionary (0.9.7) is drawn masked too, by a masked shader
