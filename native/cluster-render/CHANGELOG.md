@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+Upstream's 0.9.4 to 0.9.11 (below), with this fork's changes: a map with a
+mask (waze-on-cluster's Fullscreen with dials) that is sent with
+upstream's map dictionary (0.9.7) is drawn masked too, by a masked shader
+of the dictionary's own. With waze-on-cluster's default
+`fullscreen_full_res = 1` that map is 1632x720, which the dictionary does
+not take; Windowed map has no mask.
+
+## 0.9.11
+
+The map's upload slows down when the cluster answers late or stops taking
+data for a moment, and speeds up again once it keeps up.
+
+## 0.9.10
+
+The log records, second by second, how the connection to the cluster keeps up
+with the map's upload and how fast the cluster answers.
+
+## 0.9.9
+
+A cluster that stops answering also lowers the upload for later drives when
+the head unit is restarted before it comes back.
+
+## 0.9.8
+
+When the cluster stops answering mid-drive while the map uploads, later
+drives upload a step slower, so a cluster that cannot keep up stops losing
+the map.
+
+## 0.9.7
+
+Maps on cluster can send just the changed parts of a moving map, share
+repeated colours and details within a frame, and restore the sharp picture
+in stages when bandwidth is tight.
+
+## 0.9.6
+
+On iDrive 7, **Hide BMW's turn box** keeps working after repeated seat-belt
+warnings. BMW's warning display still takes priority.
+
+The renderer reports an invalid upload cap, floor or step at startup so a
+typo cannot silently disable the upload limit. An explicit cap of 0 still
+means no limit.
+
+## 0.9.5
+
+`/run/cluster-render/counters.txt` holds what the layers have uploaded since
+the start, so Maps on cluster's Save logs can show the upload of each
+second.
+
+## 0.9.4
+
+On iDrive 7, the cluster map no longer stays black after a head-unit restart: when BMW's navigation map fails to load into the map area, which makes the cluster hide that area, the map is mapped again and shows.
+
 ## 0.9.3.1
 
 Upstream's 0.8.20 to 0.9.3 (below), with this fork's changes. The map
@@ -322,4 +375,3 @@ held are told (`fps_cap`).
 A layer can ask for its target's scene to stay loaded on the cluster while
 nothing shows it, so the target appears without loading again when a layer
 wants it (`preload`).
-

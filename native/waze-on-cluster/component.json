@@ -1,13 +1,13 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.15.202",
+  "version": "0.16.9",
   "license": "GPL-3.0-or-later",
   "title": "Maps on cluster",
   "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
   "requires": {
     "mgu-deploy": "0.8.35",
-    "cluster-render": "0.9.301"
+    "cluster-render": "next"
   },
   "uninstallable": true,
   "mguHmi": [
@@ -124,6 +124,11 @@
       "mode": "0644"
     },
     {
+      "path": "patch_report.js",
+      "from": "patch/patch_report.js",
+      "mode": "0644"
+    },
+    {
       "path": "file_mode.js",
       "from": "patch/file_mode.js",
       "mode": "0644"
@@ -186,6 +191,11 @@
     {
       "path": "wifi_band.js",
       "from": "patch/wifi_band.js",
+      "mode": "0644"
+    },
+    {
+      "path": "projection.js",
+      "from": "patch/projection.js",
       "mode": "0644"
     },
     {

@@ -51,6 +51,7 @@
     "Error": "ข้อผิดพลาด",
     "Frozen": "ค้าง",
     "Waiting for the phone": "กำลังรอโทรศัพท์",
+    "Hidden while BMW navigation guides": "ซ่อนขณะที่ระบบนำทาง BMW กำลังนำทาง",
     "Zoom: {0}": "ซูม: {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "ซ่อนการ์ดบอกทางเลี้ยวของโทรศัพท์",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "เสียงอาจขาดหาย ให้ปิดแล้วเปิด Wi-Fi บน iPhone",
     "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้",
     "Driver profile can't be read": "ไม่สามารถอ่านโปรไฟล์ผู้ขับขี่ได้",
-    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW"
+    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "แผงหน้าปัด › ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง"
   }
 }

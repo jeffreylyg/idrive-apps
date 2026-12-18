@@ -485,6 +485,31 @@ static void show_off()
     pump(2000, &f3);
     ok("Off then both: both back with the next frame", map_up() && status_of(0x323, kHud) == 1 && shown("map", f3) &&
                                                          feeds.status("decode").hud_state == "showing");
+
+    /* BMW's own route: both off as with Off, the settings kept; after, both back */
+    feeds.set_bmw_route(true);
+    pump(5000, &f1);
+    st = feeds.status("decode");
+    ok("BMW's route: no feed or layer, the slots and the hold released, the stock map and box back, the settings kept",
+       !feeds.cluster() && !feeds.hud_feed() && layers() == 0 && !feeds.wants_frames() && stock_back() && st.state == "off" &&
+           st.hud_state == "off" && st.cluster && st.hud && st.bmw_route);
+    feeds.set_cluster(true);
+    feeds.set_hud(true);
+    pump(2000, &f2);
+    ok("BMW's route: the app's settings sent again keep the map away",
+       !feeds.cluster() && !feeds.hud_feed() && layers() == 0 && stock_back());
+    feeds.set_bmw_route(false);
+    pump(2000, &f3);
+    st = feeds.status("decode");
+    ok("BMW's route ended: both back with the next frame", map_up() && status_of(0x323, kHud) == 1 && shown("map", f3) &&
+                                                             st.hud_state == "showing" && !st.bmw_route);
+    feeds.set_hud(false);
+    feeds.set_bmw_route(true);
+    feeds.set_cluster(false);
+    feeds.set_bmw_route(false);
+    pump(5000, &f1);
+    ok("Off chosen during BMW's route: off after it too, the stock map and box shown",
+       !feeds.cluster() && !feeds.hud_feed() && layers() == 0 && stock_back());
 }
 
 /* Only what the renderer needs goes over its socket. */
@@ -1756,11 +1781,33 @@ static void fullscreen_map()
     ok("switched back at runtime: the map in its slot with the newest picture, the panel's layer gone",
        m && m->params.rect.w == 1088 && m->params.rect.h == 480 && !feeds.status("decode").fullscreen &&
            feeds.status("decode").target == "map" && b.drawing("map", f1, &with) && with);
+    ok("in its slot: a map for the tool's turn card", feeds.card_has_map());
 
     feeds.set_fullscreen(true);
     pump(b, feeds, 2000, nullptr);
     ok("switched to fullscreen at runtime: on the panel with the newest picture",
        layer_on(b, 1) && feeds.status("decode").fullscreen && b.drawing("panel", f1, &with) && with);
+    ok("fullscreen: no map for the tool's turn card (the Cockpit widgets app draws it there), so no "
+       "turn_card_blocked either",
+       !feeds.card_has_map());
+    /* BMW's own route: the fullscreen map steps aside too, and comes back on
+     * the panel after (upstream's 0.16.7, in this fork's layouts) */
+    const auto layers_now = [](Rig &r) {
+        size_t n = 0;
+        for (const crs::Layer *l : r.svc->compositor().layers())
+            n += l != nullptr;
+        return n;
+    };
+    feeds.set_bmw_route(true);
+    pump(b, feeds, 2000, nullptr);
+    ok("BMW's route in fullscreen: no feed or layer, the status off, the setting kept",
+       !feeds.cluster() && layers_now(b) == 0 && feeds.status("decode").state == "off" && feeds.status("decode").bmw_route &&
+           feeds.status("decode").cluster);
+    feeds.set_bmw_route(false);
+    pump(b, feeds, 2000, &f1);
+    ok("BMW's route ended in fullscreen: on the panel again with the next picture",
+       layer_on(b, 1) && feeds.status("decode").target == "panel" && feeds.status("decode").fullscreen &&
+           b.drawing("panel", f1, &with) && with);
 
     Rig s;
     s.feed.reset();

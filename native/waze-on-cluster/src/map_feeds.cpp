@@ -3,6 +3,7 @@
 #include "map_feeds.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "log.h"
 
@@ -54,7 +55,8 @@ void MapFeeds::follow()
 {
     /* A feed made while the other is there starts from its newest picture:
      * the HUD's is made first, so it can still take the cluster's. */
-    if (hud_on_ && !hud_) {
+    const bool cluster_on = cluster_on_ && !bmw_route_, hud_on = hud_on_ && !bmw_route_;
+    if (hud_on && !hud_) {
         FeedConfig fc = base_;
         fc.target = "hud";
         fc.rect = MapRect();   /* map_rect is the cluster's */
@@ -69,10 +71,10 @@ void MapFeeds::follow()
         hud_->changed(id_);
         log_info("hud: on, at most %u frames a second", hud_fps_);
     }
-    if (cluster_on_ != !!cluster_) {
+    if (cluster_on != !!cluster_) {
         /* off, its connection closes: the renderer drops its layer and the
          * KOMBI shows its own content again */
-        if (cluster_on_) {
+        if (cluster_on) {
             cluster_ = make_feed(cluster_config());
             send_card();
             if (hud_ && hud_->latest(&copy_))
@@ -82,7 +84,7 @@ void MapFeeds::follow()
                 hud_->hold(&copy_, id_);
             cluster_.reset();
         }
-        log_info("cluster: %s", cluster_on_ ? "on" : "off");
+        log_info("cluster: %s", cluster_on ? "on" : "off");
     } else if (cluster_ && cluster_->target() != (on_panel() ? "panel" : "map")) {
         /* The fullscreen setting, or the panel giving way, moved the
          * cluster's feed to the other
@@ -98,7 +100,7 @@ void MapFeeds::follow()
         send_card();   /* the new feed has none yet */
         log_info("cluster: the map %s", look());
     }
-    if (!hud_on_ && hud_) {
+    if (!hud_on && hud_) {
         /* its connection closes: the renderer drops its layer and lets the
          * HUD's slot go */
         hud_.reset();
@@ -167,6 +169,16 @@ const char *MapFeeds::look() const
                             : "over the whole cluster (panel), under the dial faces";
 }
 
+void MapFeeds::set_bmw_route(bool on)
+{
+    if (on == bmw_route_)
+        return;
+    bmw_route_ = on;
+    log_info(on ? "BMW's route guides: the map steps aside on the cluster and the HUD"
+                : "BMW's route ends: the map back where Show on puts it");
+    follow();
+}
+
 bool MapFeeds::wants_frames() const
 {
     return cluster_ || (hud_ && hud_->takes_frames());
@@ -230,10 +242,11 @@ void MapFeeds::send_card()
     if (!cluster_)
         return;
     /* none to draw, or no map to draw it over: nothing rendered. Nor with a
-     * whole-cluster layout (fullscreen 1 or 2): the card's place and size
-     * are the 1088x480 map's, and there the Cockpit widgets app draws the
-     * turn card over the map (the phone is asked for the map alone). */
-    if (!card_on_ || fullscreen_ || maneuver_.kind == Maneuver::None || !live_ || frozen_ || picture_ != Picture::Shown) {
+     * whole-cluster layout (fullscreen 1 or 2, card_has_map): the card's
+     * place and size are the 1088x480 map's, and there the Cockpit widgets
+     * app draws the turn card over the map (the phone is asked for the map
+     * alone). */
+    if (!card_on_ || maneuver_.kind == Maneuver::None || !card_has_map()) {
         cluster_->set_card(nullptr, 0, 0, 0, 0);
         return;
     }
@@ -410,6 +423,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.cluster = cluster_on_;
     s.hud = hud_on_;
+    s.bmw_route = bmw_route_;
     if (!hud_) {
         s.hud_state = "off";
     } else {
@@ -444,7 +458,10 @@ void MapFeeds::request_report()
 
 std::string MapFeeds::report() const
 {
-    return (cluster_ ? cluster_->report() : std::string()) + (hud_ ? "--- hud\n" + hud_->report() : std::string());
+    char line[96];
+    std::snprintf(line, sizeof line, "pictures: cluster=%llu hud=%llu\n",
+                  (unsigned long long)(cluster_ ? cluster_->offered() : 0), (unsigned long long)(hud_ ? hud_->offered() : 0));
+    return line + (cluster_ ? cluster_->report() : std::string()) + (hud_ ? "--- hud\n" + hud_->report() : std::string());
 }
 
 }  // namespace woc

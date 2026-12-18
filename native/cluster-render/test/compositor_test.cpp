@@ -745,6 +745,165 @@ static void warm_scene()
     ok("drawn at 0 until shown", v.atlas_quad && g->shown.quads[v.atlas_quad].uniforms["u_opacity"][0] == 0.0f);
 }
 
+static void map_uploads()
+{
+    using Bytes = std::vector<uint8_t>;
+    Bytes a(W * AH, 100), b = a;
+    for (size_t i : {0u, 63u, W * H - 1, W * H + W / 2 - 1, W * H + W / 2, W * AH - 1})
+        b[i] = 200;
+    b[9 * W + 73] = b[10 * W + 73] = 201;
+    auto exact = crk::plan_upload(a.data(), b.data(), W, AH, 1, 64, 64);
+    trim_map(&exact, a.data(), b.data(), W, H);
+    crk::copy_rects(a.data(), b.data(), W, 1, exact.rects);
+    bool aligned = true;
+    for (const auto &r : exact.rects)
+        aligned = aligned && r.x % 4 == 0 && r.w % 4 == 0;
+    ok("aligned map writes reconstruct narrow changes and both sides of each plane boundary",
+       aligned && a == b && exact.bytes < 512);
+
+    MapUpload m;
+    Bytes blocks(MapUpload::kBytes), banks[2];
+    for (size_t i = 0; i < blocks.size(); i += 8) {
+        blocks[i] = (uint8_t)(i / 8);
+        blocks[i + 1] = (uint8_t)(i / 2048);
+    }
+    auto send = [&](int bank, bool commit) {
+        Bytes src = blocks;
+        const auto plan = m.plan(src, bank, true);
+        banks[bank].resize(blocks.size());
+        crk::copy_rects(banks[bank].data(), m.pixels(bank).data(), 544, 4, plan.rects);
+        m.commit(bank, commit);
+        return plan.bytes;
+    };
+    send(0, true);
+    blocks[0]++;
+    send(1, true);
+    blocks.back()++;
+    const size_t partial = send(0, true);
+    ok("a sparse change compares against the destination bank including the intervening frame",
+       partial < 1024 && banks[0] == blocks && !m.indexed(0));
+    send(1, false);
+    ok("a failed bank is rebuilt even when the source has not changed", send(1, true) == blocks.size());
+
+    for (size_t i = 0; i < blocks.size(); i += 8)
+        blocks[i + 1] &= 3;
+    const size_t packed = send(0, true);
+    bool match = m.indexed(0) && packed < blocks.size() / 2;
+    for (size_t i = 0; i < blocks.size() && match; i += 8) {
+        const size_t offset = 65280 + 8 * (banks[0][i / 4] + 256 * banks[0][i / 4 + 1]);
+        match = offset + 8 <= packed && !std::memcmp(&banks[0][offset], &blocks[i], 8);
+    }
+    ok("dictionary reconstructs every selector and colour, including two-byte indices", match);
+    blocks[0]++;
+    const size_t delta = send(0, true);
+    ok("indexed banks also reuse unchanged regions", m.indexed(0) && delta < packed);
+    m.reset();
+    ok("a new scene cannot reuse a previous scene's bank", send(0, true) >= 65280);
+}
+
+static void map_stream()
+{
+    for (const char *failure : {"", "u_indexed", "vec2 block = map_block"}) {
+        Rig r(2000 * 1024);
+        const bool reject = *failure != 0;
+        r.gpu.reject = failure;
+        VideoParams vp;
+        vp.level_bits = 0;
+        vp.map_updates = true;
+        std::string err;
+        auto id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+        auto *v = static_cast<VideoLayer *>(r.comp->layer(1, id));
+        std::vector<uint8_t> a(W * AH, 120), b(W * AH, 180), c(W * AH, 50);
+        v->offer(a.data(), r.now);
+        r.step(10);
+        auto *g = r.g("map");
+        auto first = std::make_shared<uint32_t>(1), second = std::make_shared<uint32_t>(1);
+        v->offer(c.data(), r.now, first);
+        v->offer(b.data(), r.now, second);
+        r.step(10);
+        ok("budget held: only the newest shared frame stays busy", !*first && *second);
+        for (int i = 0; i < 50 && g->flushes < 2; ++i)
+            r.step(10);
+        VideoView view = video_view(g);
+        auto &q = g->shown.quads.at(view.block_quad);
+        ok(reject ? "refused dictionary shader uses direct blocks" : "packed map uses the dictionary shader",
+           !*second && q.visible && (reject ? !q.uniforms.count("u_indexed") : q.uniforms.at("u_indexed")[0] == 1));
+        auto before = g->flushed_bytes;
+        r.run(250);
+        ok("a tight budget restores only part of the hidden atlas and keeps the packed map visible",
+           g->flushed_bytes > before && g->flushed_bytes - before < b.size() &&
+           g->shown.quads.at(view.block_quad).visible);
+        if (!reject) {
+            v->offer(c.data(), r.now);
+            g->fail_flush = true;
+            r.run(50);
+            g->fail_flush = false;
+        }
+        for (int i = 0; i < 50; i++) {
+            v->repeat(r.now);
+            r.step(34);
+        }
+        view = video_view(g);
+        ok(reject ? "the last strip restores the complete exact map" :
+                    "interrupted refinement and a refused flush recover to the newest picture",
+           g->shown.quads.at(view.atlas_quad).visible && view.atlas->px == (reject ? b : c));
+    }
+}
+
+/* A map dictionary video (map_updates, 1088x480) bound a mask once its
+ * packed quad shows an indexed bank: the quad made again by the masked
+ * shader of the indexed blocks, which samples the mask and still reads the
+ * dictionary (u_indexed kept for the bank shown), so an indexed picture
+ * under a mask is the picture, masked. */
+static void masked_map_dictionary()
+{
+    const std::string mi = masked_shader(crk::map_block_shader().c_str());
+    ok("masked_shader takes the indexed blocks' shader: the lookup kept, the mask sampled",
+       mi.find("vec2 map_block(vec2 blk)") != std::string::npos && mi.find("blk = map_block(blk);") != std::string::npos &&
+           mi.find("texture2D(u_mask, v_uv)") != std::string::npos && mi.find(", a_);\n}") + 8 == mi.size());
+    Rig r(2000 * 1024);
+    std::string err;
+    VideoParams vp;
+    vp.level_bits = 0;
+    vp.map_updates = true;
+    const uint32_t id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    VideoLayer *v = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    std::vector<uint8_t> a(W * AH, 120), b(W * AH, 180), c(W * AH, 50);
+    v->offer(a.data(), r.now);
+    r.step(10);
+    FakeGraph *g = r.g("map");
+    v->offer(c.data(), r.now);
+    v->offer(b.data(), r.now);
+    for (int i = 0; i < 50 && g && g->flushes < 2; ++i)
+        r.step(10);
+    VideoView view = g ? video_view(g) : VideoView();
+    ok("a map dictionary video's packed quad shows an indexed bank",
+       v && v->dictionary() && view.block_quad && g->shown.quads.at(view.block_quad).visible &&
+           g->shown.quads.at(view.block_quad).uniforms.at("u_indexed")[0] == 1.0f);
+    AssetParams mp;
+    mp.format = TexFormat::R8;
+    mp.w = W / 2;
+    mp.h = H / 2;
+    mp.sampler.sampling = Sampling::Bilinear;
+    const uint32_t mask = r.comp->add_asset(1, r.map, mp, &err);
+    std::vector<uint8_t> left((size_t)mp.w * mp.h, 0);
+    for (uint32_t y = 0; y < mp.h; y++)
+        for (uint32_t x = 0; x < mp.w / 2; x++)
+            left[(size_t)y * mp.w + x] = 255;
+    r.comp->asset(1, mask)->update({}, left.data(), left.size(), &err);
+    ok("it takes a mask", r.comp->bind(1, id, 0, "u_mask", mask, &err));
+    for (int i = 0; i < 5; ++i)
+        r.step(10);
+    view = video_view(g);
+    const FakeQuad *q = view.block_quad ? &g->shown.quads.at(view.block_quad) : nullptr;
+    const std::string fs = q ? r.gpu.effects[q->effect] : std::string();
+    ok("its packed quad made again by the indexed blocks' masked shader, sampling the mask, the bank still indexed",
+       q && q->visible && fs.find("texture2D(u_mask, v_uv)") != std::string::npos &&
+           fs.find("blk = map_block(blk);") != std::string::npos && q->textures.count("u_mask") &&
+           q->uniforms.count("u_indexed") && q->uniforms.at("u_indexed")[0] == 1.0f &&
+           r.comp->state(id, &err) != LayerState::Error);
+}
+
 static void packed_motion()
 {
     Rig r(1000 * 1024);   /* 1000 KB/s: a whole atlas (783,360 B) is 0.77 s of budget */
@@ -4362,6 +4521,9 @@ int main()
     masked_videos();
     day_masked_videos();
     packed_motion();
+    map_uploads();
+    map_stream();
+    masked_map_dictionary();
     always_packed();
     always_packed_again();
     always_packed_scattered();

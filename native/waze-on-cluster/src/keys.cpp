@@ -22,8 +22,9 @@ void define_keys(cld::Config *cfg)
     cfg->define("alt_screen_port", "6031");
     cfg->define("alt_screen_uid", "13002");
     cfg->define("target_fps", "30");
-    cfg->define("picture_fps", "0");
+    cfg->define("picture_fps", "30");
     cfg->define("pan_blocks", "1");
+    cfg->define("map_updates", "1");
     cfg->define("tex_level_bits", "2");
     cfg->define("gpu_copy", "1");
     cfg->define("hosted_vpp_scale", "0");
@@ -34,6 +35,9 @@ void define_keys(cld::Config *cfg)
     /* The turn card's manoeuvres from the navigation's route box
      * (guidance_link.h); 0: the app's example only. */
     cfg->define("guidance", "1");
+    /* The phone's own guidance from libwocpatch's hooks (guidance_hook.h);
+     * "": none. */
+    cfg->define("guidance_socket", "/run/waze-on-cluster/guidance.sock");
     cfg->define("state_file", "/var/opt/waze-on-cluster/state/waze-on-cluster.state.conf");
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");
     cfg->define("features_file", "/var/opt/waze-on-cluster/features.conf");

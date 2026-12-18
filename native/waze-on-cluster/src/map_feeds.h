@@ -32,7 +32,9 @@
  *
  * The app's status is the cluster's (state off while it is off), with the
  * HUD's own state beside it (FeedStatus::hud_state): off, disabled as
- * cluster-render reports it, or its feed's state.
+ * cluster-render reports it, or its feed's state; and bmw_route while BMW's
+ * own route keeps both away (set_bmw_route): the fullscreen map too, so the
+ * whole cluster is BMW's then, and the panel is left as it is left for 0.
  *
  * Fullscreen (the setting `fullscreen`, the cluster map's layout): 0 the
  * map in its slot; 1 the cluster's feed on the renderer's whole-cluster
@@ -114,6 +116,10 @@ public:
      * cluster feed made later. Another value is ignored. A kombi4:F shape
      * keeps its F. */
     void set_fullscreen_fade(unsigned px);
+    /* While BMW's own route guides (GuidanceLink::bmw_route) neither feed
+     * exists, whatever the settings, so the cluster and the HUD show BMW's
+     * map and route; after, each is back as its setting says. */
+    void set_bmw_route(bool on);
     /* A feed takes frames: the cluster's, or the HUD's with its layer made
      * and not disabled. */
     bool wants_frames() const;
@@ -178,6 +184,12 @@ public:
 
     /* The cluster's feed while there is one, else null. */
     MapFeed *cluster() { return cluster_.get(); }
+    /* A map on the cluster for the turn card to go over: the cluster's feed,
+     * the phone's stream live and its picture shown, in the small map's
+     * layout (fullscreen 0): over a whole-cluster layout the Cockpit widgets
+     * app draws the turn card (send_card), so the status names no setting
+     * that keeps the card empty there either. */
+    bool card_has_map() const { return cluster_ && !fullscreen_ && live_ && !frozen_ && picture_ == Picture::Shown; }
     /* The HUD's feed while there is one, else null. */
     MapFeed *hud_feed() { return hud_.get(); }
 
@@ -205,6 +217,7 @@ private:
     bool cluster_on_, hud_on_;
     unsigned fullscreen_;
     bool give_way_ = false;   /* the renderer says the panel is asked to give way */
+    bool bmw_route_ = false;
     std::unique_ptr<MapFeed> cluster_, hud_;
     uint32_t src_w_, src_h_;   /* the pictures' size (set_source) */
     /* A feed of fc, told the pictures' size and the stream's state. */

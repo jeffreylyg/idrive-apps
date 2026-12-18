@@ -51,6 +51,7 @@
     "Error": "Chyba",
     "Frozen": "Zamrznutá",
     "Waiting for the phone": "Čaká sa na telefón",
+    "Hidden while BMW navigation guides": "Skrytá počas navádzania navigácie BMW",
     "Zoom: {0}": "Priblíženie: {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "Skryť navigačné pokyny telefónu",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvuk sa môže prerušovať. Na iPhone vypnite a zapnite Wi-Fi.",
     "Own settings for this driver": "Vlastné nastavenia pre tohto vodiča",
     "Driver profile can't be read": "Profil vodiča sa nedá načítať",
-    "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW"
+    "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "Prístrojový panel › Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy"
   }
 }

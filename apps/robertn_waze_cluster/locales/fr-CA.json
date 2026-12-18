@@ -51,6 +51,7 @@
     "Error": "Erreur",
     "Frozen": "Figée",
     "Waiting for the phone": "En attente du téléphone",
+    "Hidden while BMW navigation guides": "Masquée pendant le guidage de la navigation BMW",
     "Zoom: {0}": "Zoom : {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "Masquer le guidage du téléphone",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Le son peut se couper. Sur votre iPhone, désactivez puis réactivez le Wi-Fi.",
     "Own settings for this driver": "Réglages propres à ce conducteur",
     "Driver profile can't be read": "Impossible de lire le profil du conducteur",
-    "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW"
+    "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "Combiné d'instruments › Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
   }
 }

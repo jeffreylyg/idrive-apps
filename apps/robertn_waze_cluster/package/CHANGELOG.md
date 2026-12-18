@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+Upstream's 0.7.1 and 0.7.2 (below), with this fork's changes: the line
+under **Show an example** shows only with Upstream small map, whose turn
+card it is. Needs the waze-on-cluster released with it.
+
+## 0.7.2
+
+While BMW's navigation guides a route of its own, the cluster and HUD maps
+are hidden and the status says **Hidden while BMW navigation guides**; they
+come back once the route ends. Needs the waze-on-cluster released with it.
+
+## 0.7.1
+
+While the turn card is on and the navigation guides with the map on the
+cluster, the cluster's central display area set to Off or Assisted Driving
+View leaves the card without manoeuvres; a line under **Show an example**
+then says what to set instead. Needs the waze-on-cluster released with
+it to show; with an older one there is no line.
+
 ## 0.7.0.1
 
 Upstream's 0.6.21 and 0.7.0 (below), with this fork's Cluster map layout

@@ -51,6 +51,7 @@
     "Error": "Napaka",
     "Frozen": "Zamrznjen",
     "Waiting for the phone": "Čakanje na telefon",
+    "Hidden while BMW navigation guides": "Skrit med vodenjem navigacije BMW",
     "Zoom: {0}": "Povečava: {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "Skrij navodila telefona",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvok se lahko prekinja. Na iPhonu izklopite in vklopite Wi-Fi.",
     "Own settings for this driver": "Lastne nastavitve za tega voznika",
     "Driver profile can't be read": "Profila voznika ni mogoče prebrati",
-    "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW"
+    "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "Kombinirani zaslon › Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
   }
 }

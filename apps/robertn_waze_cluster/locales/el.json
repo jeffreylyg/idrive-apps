@@ -51,6 +51,7 @@
     "Error": "Σφάλμα",
     "Frozen": "Πάγωσε",
     "Waiting for the phone": "Αναμονή για το τηλέφωνο",
+    "Hidden while BMW navigation guides": "Κρυμμένος όσο καθοδηγεί η πλοήγηση BMW",
     "Zoom: {0}": "Ζουμ: {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "Απόκρυψη οδηγιών στροφής τηλεφώνου",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ο ήχος μπορεί να διακόπτεται. Στο iPhone, απενεργοποιήστε και ενεργοποιήστε ξανά το Wi-Fi.",
     "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
     "Driver profile can't be read": "Δεν είναι δυνατή η ανάγνωση του προφίλ οδηγού",
-    "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW"
+    "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "Ταμπλό οργάνων › Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
   }
 }

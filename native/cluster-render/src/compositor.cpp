@@ -128,6 +128,7 @@ Compositor::~Compositor()
     }
     if (atlas_view_fx_) gpu_->drop_effect(atlas_view_fx_);
     if (block_view_fx_) gpu_->drop_effect(block_view_fx_);
+    if (map_fx_) gpu_->drop_effect(map_fx_);
     if (atlas_fx_) gpu_->drop_effect(atlas_fx_);
     if (block_fx_) gpu_->drop_effect(block_fx_);
     if (image_fx_) gpu_->drop_effect(image_fx_);
@@ -184,7 +185,7 @@ bool Compositor::edge_effects()
         std::string why;
         if (!(edge_fx_[0] = gpu_->effect(kQuadVertexShader, kEdgeAtlasFragmentShader, &why)))
             log_warn("compositor: no edges for hosts: %s", why.c_str());
-        else if (!(edge_fx_[1] = gpu_->effect(kQuadVertexShader, kEdgeBlockFragmentShader, &why)))
+        else if (!(edge_fx_[1] = gpu_->effect(kQuadVertexShader, edge_block_shader(false).c_str(), &why)))
             log_warn("compositor: no edges for hosts' packed videos: %s", why.c_str());
     }
     return edge_fx_[0] != 0;
@@ -206,6 +207,11 @@ bool Compositor::mask_effects()
             log_warn("compositor: no masked videos: %s", why.c_str());
             gpu_->drop_effect(mask_fx_[0]);
             mask_fx_[0] = 0;
+        } else {
+            const std::string indexed = masked_shader(crk::map_block_shader().c_str());
+            if (indexed.empty() || !(mask_fx_[2] = gpu_->effect(kQuadVertexShader, indexed.c_str(), &why)))
+                log_warn("compositor: no masked map dictionary videos: %s",
+                         indexed.empty() ? "the indexed blocks' shader does not end as masked_shader() expects" : why.c_str());
         }
     }
     return mask_fx_[0] && mask_fx_[1];
@@ -227,6 +233,11 @@ bool Compositor::mask_day_effects()
             log_warn("compositor: no day masks: %s", why.c_str());
             gpu_->drop_effect(mask_day_fx_[0]);
             mask_day_fx_[0] = 0;
+        } else {
+            const std::string indexed = masked_shader(crk::map_block_shader().c_str(), true);
+            if (indexed.empty() || !(mask_day_fx_[2] = gpu_->effect(kQuadVertexShader, indexed.c_str(), &why)))
+                log_warn("compositor: no day masks for map dictionary videos: %s",
+                         indexed.empty() ? "the indexed blocks' shader does not end as masked_shader() expects" : why.c_str());
         }
     }
     return mask_day_fx_[0] && mask_day_fx_[1];
@@ -236,13 +247,21 @@ Compositor::VideoMask Compositor::video_mask(const Entry &e) const
 {
     VideoMask m;
     m.fx = mask_fx_;
+    /* a map dictionary video's packed blocks are indexed: drawn by the
+     * indexed blocks' masked shader */
+    const int k = e.layer && e.layer->layer_kind() == LayerKind::Video &&
+                          static_cast<const VideoLayer *>(e.layer.get())->dictionary()
+                      ? 2 : 1;
+    m.block = m.fx[k];
     auto b = e.binds.find(std::make_pair(0u, std::string("u_mask")));
     if (b == e.binds.end())
         return m;
     m.buf = bound_buffer(b->second);
     auto d = e.binds.find(std::make_pair(0u, std::string("u_mask_day")));
-    if (m.buf && d != e.binds.end() && mask_day_fx_[0] && mask_day_fx_[1] && (m.day = bound_buffer(d->second)))
+    if (m.buf && d != e.binds.end() && mask_day_fx_[0] && mask_day_fx_[k] && (m.day = bound_buffer(d->second))) {
         m.fx = mask_day_fx_;
+        m.block = m.fx[k];
+    }
     return m;
 }
 
@@ -253,7 +272,7 @@ void Compositor::apply_video_mask(Entry &e)
     const VideoMask m = video_mask(e);
     if (!m.buf)
         return;   /* set once its buffer is made (rebind) */
-    if (!static_cast<VideoLayer *>(e.layer.get())->set_mask(m.buf, m.fx[0], m.fx[1], m.day)) {
+    if (!static_cast<VideoLayer *>(e.layer.get())->set_mask(m.buf, m.fx[0], m.block, m.day)) {
         e.error = "the renderer refused the masked video's quads";
         log_error("layer %u: %s", e.layer->id(), e.error.c_str());
     }
@@ -594,7 +613,7 @@ void Compositor::attach(Entry &e, Target &t)
      * this scene may lack or hold as another buffer. */
     if (e.layer->layer_kind() == LayerKind::Video && !e.layer->attached()) {
         const VideoMask m = video_mask(e);
-        static_cast<VideoLayer *>(e.layer.get())->set_mask(m.buf, m.fx[0], m.fx[1], m.day);
+        static_cast<VideoLayer *>(e.layer.get())->set_mask(m.buf, m.fx[0], m.block, m.day);
     }
     if (!e.layer->attach(t.graph.get(), now_ms_, &err)) {
         e.error = err;
@@ -640,12 +659,25 @@ uint32_t Compositor::add_video(uint64_t owner, int target, const LayerParams &lp
     const bool pan = vp.pan_blocks && vp.h % 4 == 0;
     const bool packed_only = pan && vp.always_packed;
     const size_t atlas = (size_t)vp.w * crk::atlas_height(vp.h);
-    const size_t bytes = atlas * (packed_only ? 3 : 4) + (pan ? crk::block_bytes(vp.w, vp.h) : 0);
+    const bool map = vp.map_updates && pan && !packed_only && vp.w == 1088 && vp.h == 480;
+    const size_t bytes = atlas * (packed_only ? 3 : 4) + (pan ? crk::block_bytes(vp.w, vp.h) : 0) +
+                         (map ? 3 * MapUpload::kBytes + 2 * MapUpload::kTable : 0);
     const uint32_t id = admit(owner, target, (int64_t)bytes + (int64_t)composites - (int64_t)now_composites, err);
     if (!id)
         return 0;
     Entry &e = layers_[id];
-    e.layer.reset(new VideoLayer(id, target, ++seq_, pacer_for(target), atlas_fx_, block_fx_, vp, now_ms));
+    if (map && !map_tried_) {
+        map_tried_ = true;
+        std::string why;
+        map_fx_ = gpu_->effect(kQuadVertexShader, crk::map_block_shader().c_str(), &why);
+        if (map_fx_)
+            edge_fx_[2] = gpu_->effect(kQuadVertexShader, edge_block_shader(true).c_str(), &why);
+        if (!edge_fx_[2])
+            log_warn("map dictionary unavailable: %s", why.c_str());
+    }
+    const bool indexed = map && map_fx_ && edge_fx_[2];
+    e.layer.reset(new VideoLayer(id, target, ++seq_, pacer_for(target), atlas_fx_, indexed ? map_fx_ : block_fx_,
+                                 vp, now_ms, indexed));
     e.layer->params = lp;
     e.owner = owner;
     e.pixel_bytes = bytes;
@@ -2515,7 +2547,8 @@ void Compositor::arrange(int64_t now_ms)
                 VideoEdge ed = edge_for((int)ti, e);
                 if (ed.on() && !edge_effects())
                     ed = VideoEdge();
-                if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1])) {
+                auto *video = static_cast<VideoLayer *>(e.layer.get());
+                if (video->set_edge(ed, edge_fx_[0], edge_fx_[video->dictionary() ? 2 : 1])) {
                     t.dirty = true;
                     mark(e, t.arr.order[pos], t);
                 }

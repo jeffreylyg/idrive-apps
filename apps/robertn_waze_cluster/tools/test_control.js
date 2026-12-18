@@ -108,6 +108,28 @@ test('explicit capture and early stop follow capture status without applying a p
     c.close();
 });
 
+test('the turn card\'s line: what to set in the car while the render names a cluster setting as the cause; none otherwise or from a render without it',
+    async (render) => {
+        const c = control();
+        c.open();
+        await until('render status', () => c.renderStatus);
+        assert.strictEqual(c.turnCardHint(), '', 'no cause: no line');
+        for (const cause of ['off', 'assisted_driving_view']) {
+            render.turnCardBlocked = cause;
+            render.announce(render.state, render.reason);
+            await until(cause, () => c.turnCardHint() === 'Instrument cluster \u203a Central display area: Map view or Route preview');
+        }
+        render.turnCardBlocked = 'something_newer';
+        render.announce(render.state, render.reason);
+        await until('a cause the app does not know', () => c.renderStatus.turn_card_blocked === 'something_newer');
+        assert.strictEqual(c.turnCardHint(), '');
+        render.turnCardBlocked = null;
+        render.announce(render.state, render.reason);
+        await until('cleared', () => c.renderStatus.turn_card_blocked === undefined);
+        assert.strictEqual(c.turnCardHint(), '');
+        c.close();
+    });
+
 test('connected, original: not patched', async (render, patch) => {
     const c = control();
     c.open();
@@ -194,6 +216,36 @@ test('the map follows the stream; the app sends the render nothing for it', asyn
     /* The DLT capture window is the Capture button's alone. */
     assert(!patch.received.some((m) => m.cmd === 'capture-start'), 'the stream does not arm capture');
     assert.strictEqual(SIZE, '1088x480');
+    c.close();
+});
+
+test('BMW\'s own route: both maps hidden while it guides, back after; nothing sent, Show on kept', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedRender() && c.connectedPatch());
+    patch.res = SIZE;
+    patch.safe = null;
+    patch.announce('patched', 'high', null);
+    render.stream(true);
+    c.showOn('both');
+    await until('both', () => render.cluster === 1 && render.hud === 1 && c.renderStatus.hud === 1 &&
+        /^Cluster map: Showing/.test(c.mapText()) && c.hudText() === 'HUD map: Showing');
+    render.received.length = 0;
+    render.bmwRoute = true;
+    render.stream(true);
+    await until('hidden', () => c.mapText() === 'Cluster map: Hidden while BMW navigation guides' &&
+        c.hudText() === 'HUD map: Hidden while BMW navigation guides');
+    assert.strictEqual(c.shownOn(), 'both', 'Show on as chosen');
+    render.bmwRoute = false;
+    render.stream(true);
+    await until('back', () => /^Cluster map: Showing/.test(c.mapText()) && c.hudText() === 'HUD map: Showing');
+    c.showOn('cluster');
+    await until('the cluster', () => render.hud === 0 && c.hudText() === 'HUD map: Off');
+    render.bmwRoute = true;
+    render.stream(true);
+    await until('the cluster hidden, the HUD off', () => c.mapText() === 'Cluster map: Hidden while BMW navigation guides' &&
+        c.hudText() === 'HUD map: Off');
+    assert(!render.received.some((m) => m.cmd === 'guide'), 'nothing about the turn box sent');
     c.close();
 });
 
@@ -1491,8 +1543,8 @@ test('the turn card example: its end timer cleared when the page closes', async 
     assert.strictEqual(c._turnCardExample, null, 'its end timer cleared');
 });
 
-test('the turn card in a whole-cluster layout (Fullscreen with dials, Windowed map): the render draws none there, so the row names no place and ' +
-    'it and its example are greyed, sending nothing; in Upstream small map again, as upstream; a render without layouts: as upstream',
+test('the turn card in a whole-cluster layout (Fullscreen with dials, Windowed map): the render draws none there, so the row names no place, ' +
+    'it and its example are greyed, sending nothing, and no line goes under them; in Upstream small map again, as upstream; a render without layouts: as upstream',
 async (render, patch) => {
     const c = control();
     c.open();
@@ -1505,6 +1557,14 @@ async (render, patch) => {
         await until(`layout ${layout}`, () => c.fullscreenMode() === layout);
         assert.deepStrictEqual([c.turnCard(), c.turnCardText(), c.canSetTurnCard(), c.canShowTurnCardExample()], ['top', 'Turn card: —', false, false],
             `layout ${layout}: the render's setting kept, the row without a place, greyed with its example`);
+        /* a cause reported anyway (a render that names it in every layout): no line under the row */
+        render.turnCardBlocked = 'off';
+        render.announce(render.state, render.reason);
+        await until(`layout ${layout}: the cause in the status`, () => c.renderStatus.turn_card_blocked === 'off');
+        assert.strictEqual(c.turnCardHint(), '', `layout ${layout}: no line under the turn card's rows`);
+        render.turnCardBlocked = null;
+        render.announce(render.state, render.reason);
+        await until(`layout ${layout}: the cause cleared`, () => c.renderStatus.turn_card_blocked === undefined);
         c.nextTurnCard();
         c.showTurnCardExample();
         await sleep(100);

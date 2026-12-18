@@ -51,6 +51,7 @@
     "Error": "שגיאה",
     "Frozen": "קפוא",
     "Waiting for the phone": "ממתין לטלפון",
+    "Hidden while BMW navigation guides": "מוסתרת בזמן שהניווט של BMW מנחה",
     "Zoom: {0}": "זום: {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "הסתרת כרטיס הפניות של הטלפון",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "השמע עלול להיקטע. ב-iPhone, כבו את ה-Wi-Fi והפעילו אותו מחדש.",
     "Own settings for this driver": "הגדרות נפרדות לנהג זה",
     "Driver profile can't be read": "לא ניתן לקרוא את פרופיל הנהג",
-    "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW"
+    "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "לוח שעונים › אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
   }
 }

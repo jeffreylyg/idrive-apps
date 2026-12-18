@@ -957,6 +957,8 @@ private:
     uint64_t second_bytes_ = 0;
     int64_t second_ms_ = 0;
     int64_t (*clock_us_)() = nullptr;
+    int map_fx_ = 0;
+    bool map_tried_ = false;
     int atlas_fx_ = 0, block_fx_ = 0, image_fx_ = 0;
     int text_fx_ = 0;   /* the text layers' (text_layer.h); 0: none */
     bool text_tried_ = false;
@@ -964,26 +966,31 @@ private:
     bool sdf_tried_ = false;
     bool sdf_effect();
     std::map<uint32_t, FontEntry> fonts_;
-    int edge_fx_[2] = {0, 0};   /* kEdgeAtlasFragmentShader, kEdgeBlockFragmentShader; 0: no edges */
+    int edge_fx_[3] = {};   /* atlas, direct blocks, indexed blocks */
     bool edge_tried_ = false;
     bool edge_effects();
-    /* masked_shader() of the atlas's and the packed blocks' shaders,
-     * compiled at the first mask a video is bound; 0: none */
-    int mask_fx_[2] = {0, 0};
+    /* masked_shader() of the atlas's, the packed blocks' and the indexed
+     * packed blocks' (map_block_shader, a map dictionary video's) shaders,
+     * compiled at the first mask a video is bound; 0: none (the third
+     * alone: a dictionary video's packed quad is refused masked) */
+    int mask_fx_[3] = {0, 0, 0};
     bool mask_tried_ = false;
     bool mask_effects();
     /* the same with a second mask for the picture's bright pixels
      * (masked_shader's day), compiled at the first u_mask_day bound; 0:
      * none, and a video is drawn by its u_mask alone */
-    int mask_day_fx_[2] = {0, 0};
+    int mask_day_fx_[3] = {0, 0, 0};
     bool mask_day_tried_ = false;
     bool mask_day_effects();
     /* What e's binds make its video's mask now: the buffer of its u_mask
      * (0: none bound, or not made yet), of its u_mask_day (0 likewise: the
-     * mask alone until it is made) and the two effects that draw them. */
+     * mask alone until it is made) and the effects that draw them: fx[0]
+     * the atlas's, block the packed blocks' (the indexed ones' for a map
+     * dictionary video). */
     struct VideoMask {
         int buf = 0, day = 0;
         const int *fx = nullptr;
+        int block = 0;
     };
     VideoMask video_mask(const Entry &e) const;
     /* A video layer's mask, as e's u_mask bind has it, set on the layer once

@@ -51,6 +51,7 @@
     "Error": "Ошибка",
     "Frozen": "Изображение зависло",
     "Waiting for the phone": "Ожидание телефона",
+    "Hidden while BMW navigation guides": "Скрыта во время ведения по маршруту навигацией BMW",
     "Zoom: {0}": "Масштаб: {0}",
     "{0} dpi": "{0} dpi",
     "Hide phone's turn card": "Скрыть подсказку поворота телефона",
@@ -107,6 +108,7 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Звук может прерываться. На iPhone выключите и снова включите Wi-Fi.",
     "Own settings for this driver": "Свои настройки для этого водителя",
     "Driver profile can't be read": "Не удаётся прочитать профиль водителя",
-    "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW"
+    "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
+    "Instrument cluster › Central display area: Map view or Route preview": "Панель приборов › Центр. обл. индикации: Вид карты или Просмотр маршрута"
   }
 }
