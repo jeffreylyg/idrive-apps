@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0.1
+
 Upstream's 0.9.12 to 0.10.0 (below) and its unreleased change, with this
 fork's changes.
 

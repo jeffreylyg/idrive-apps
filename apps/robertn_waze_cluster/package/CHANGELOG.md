@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0.1
+
 Upstream's 0.8.0 to 0.11.0 (below), with this fork's changes: **Cluster map
 layout** and **Fullscreen fade width** open in place as upstream's lists do,
 with a picture and a short explanation of the highlighted choice. With
