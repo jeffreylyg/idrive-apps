@@ -48,7 +48,9 @@
  * the scaling worker, as the HUD's are: one decode, one upload, of that part
  * only. Hidden by the host, there is no layer at all and nothing goes to the
  * renderer; the newest picture is held, and goes first when shown again.
- * The host ending, or the renderer going away, puts the layer back on the
+ * The turn card goes with the map where the host gives it a place
+ * (PROTOCOL.md "The host's turn card"), held inside the host's rect. The
+ * host ending, or the renderer going away, puts the layer back on the
  * feed's own target.
  *
  * With hosted_vpp_scale (FeedConfig::vpp_scale), the part and its size go
@@ -77,20 +79,30 @@
  * take fresh_ms, a layer is never unseen. A layer the stream hides is not
  * unseen: its frames go nowhere, as above.
  *
- * Wide pictures: a phone told the whole cluster's geometry (the patch's
- * high panel at 1632x720 while fullscreen) lays its map out for all of it,
- * and the decoder hands those pictures over at their own size
+ * A layout (set_frame_size; layout_state.h): frames of another size than the
+ * texture's are a layout's picture. The layer is made again at their size,
+ * from their first frame (nothing of the size before goes to it): hosted,
+ * the whole picture in the host's rect; else fitted in the feed's own target
+ * as the map area is. No part, no scaling on the head unit and no turn card
+ * for it on the cluster; the HUD's layer, which scales, scales the layout's
+ * part for the HUD (HudPart, layout_state.h hud_part) to the size it is
+ * shown at, so it looks as it does with woc/map.
+ *
+ * Wide pictures (this fork): a phone told the whole cluster's geometry (the
+ * patch's high panel at 1632x720 while fullscreen) lays its map out for all
+ * of it, and the decoder hands those pictures over at their own size
  * (VideoProducer's wide_width), so the pictures are larger than the map's
- * frame (set_source). On `panel`
- * (fullscreen) the layer shows the whole picture: at its own size, or
- * scaled to the map's frame (FeedConfig::fullscreen_full_res). Everywhere
- * else the map is a part of the picture (map_part): its wide_crop (the
- * map's frame's size, around the phone's safe area), cut out 1:1 by the
- * scaling worker for the map slot; or, with FeedConfig::wide_whole, the
- * whole picture, scaled by the worker to the map's frame (1632x720 to
- * 1088x480: two thirds). The HUD and a host scale from that part. VPP never
- * makes a part of a wide picture. A new size makes the layer again; no
- * picture of the old size goes to it.
+ * frame (set_source), which stays the texture's: they are not a layout's
+ * (a plan at that size has no layouts), and set_frame_size ends them. On
+ * `panel` (fullscreen) the layer shows the whole picture: at its own size,
+ * or scaled to the map's frame (FeedConfig::fullscreen_full_res).
+ * Everywhere else the map is a part of the picture (map_part): its
+ * wide_crop (the map's frame's size, around the phone's safe area), cut out
+ * 1:1 by the scaling worker for the map slot; or, with
+ * FeedConfig::wide_whole, the whole picture, scaled by the worker to the
+ * map's frame (1632x720 to 1088x480: two thirds). The HUD and a host scale
+ * from that part. VPP never makes a part of a wide picture. A new size
+ * makes the layer again; no picture of the old size goes to it.
  *
  * Holes (map_holes.h): on `panel`, not hosted, the shapes of
  * FeedConfig::holes are see-through, so the cluster's own gauges under the
@@ -122,6 +134,7 @@
 #include "map_rect.h"
 #include "map_geometry.h"
 #include "map_holes.h"
+#include "source_crop.h"
 
 namespace woc {
 
@@ -131,8 +144,7 @@ const unsigned kHudMaxPct = 85;
 /* The F Series HUD's scene (cluster-render's hud target in slot 0x373), and
  * the HUD map's default width there, % of the HUD's width: about the share
  * the kit's fitted box takes of the 800x480 HUD, so it sits inside what the
- * windshield shows with room to move. Every other HUD size takes the kit's
- * fitted box. */
+ * windshield shows with room to move. */
 const uint32_t kFSeriesHudWidth = 480, kFSeriesHudHeight = 240;
 const unsigned kHudStandardPct = 57;
 
@@ -172,8 +184,9 @@ struct FeedConfig {
     unsigned hole_feather = 12;
     unsigned fullscreen_fade = kFadeDefault;
     /* On the HUD: the map's width in percent of the HUD's (its height follows
-     * the picture's shape, at most the HUD's), centred. 0: the kit's fitted
-     * box (about 57 %), or kHudStandardPct on the F Series HUD. */
+     * the picture's shape, at most the HUD's), centred. 0: kHudMaxPct on
+     * iDrive 8's HUD, kHudStandardPct on the F Series HUD, else the kit's
+     * fitted box (about 57 %). */
     unsigned hud_width_pct = 0;
     /* On the HUD: the map moved from its centred place, in the HUD scene's
      * pixels (+x right, +y down), held inside the HUD's scene. */
@@ -221,6 +234,7 @@ struct FeedStatus {
     bool bmw_route = false;        /* BMW's own route keeps the map away (MapFeeds::set_bmw_route) */
     std::string hud_state = "off";   /* off, disabled, or the HUD feed's state */
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
+    unsigned hud_standard_pct = 0;   /* the default's width, % of the HUD's: iDrive 8's widest, else 0 (not said) */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     /* the cluster map's layout, achieved (MapFeeds): 0 in its slot, 1 over
@@ -277,17 +291,23 @@ public:
      * RGBA at x, y of the map's picture; rgba null: none. It has a layer
      * only while the map is shown and its video live (not stalled, before
      * its first frame or refused), on a cluster target of the feed's own
-     * where the picture is shown at its size (not hosted, not scaled, not
-     * the HUD); that layer never asks for or holds the slot or BMW's turn
+     * where the picture is shown at its size (not scaled, not the HUD), or
+     * hosted by an app that gives the card a place (then there, at most as
+     * wide as it says, and not at x, y; one for the bottom only with a place
+     * there); that layer never asks for or holds the slot or BMW's turn
      * box. Pixels that differ from the last card's go as one rectangle. */
-    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
+    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y,
+                  unsigned size_pct = 100, bool bottom_anchor = false);
     /* The card has a layer (for the tests and the status). */
     bool card_drawn() const { return card_layer_ != 0; }
+    /* The map's host has a place for a card at the top, none at the bottom. */
+    bool card_top_only() const { return hosted() && host_.card_w && !host_.card_bottom; }
     const std::string &target() const { return cfg_.target; }
-    /* The size of the pictures offered from now on (offer, hold, repeat):
-     * the decoded frame's (FeedConfig::video), or a wide picture's (the
-     * header's "Wide pictures"). A new size makes the layer again for it,
-     * and a picture of the old size held for it is dropped. */
+    /* A wide picture's size (the header's "Wide pictures") for the
+     * pictures offered from now on (offer, hold, repeat), the map's frame
+     * the texture's meanwhile (a layout's ends); set_frame_size ends them.
+     * A new size makes the layer again for it, and a picture of the old
+     * size held for it is dropped. */
     void set_source(uint32_t w, uint32_t h);
     uint32_t source_w() const { return src_w_; }
     uint32_t source_h() const { return src_h_; }
@@ -335,6 +355,17 @@ public:
      * (-1: none). */
     int64_t wake_in_ms(int64_t now_ms) const;
 
+    /* The size of the frames from now on (FeedConfig::video's: the
+     * texture's; another: a layout's) and, on the HUD, the part of them it
+     * shows (unset: all), the layer made again for them when they change.
+     * The header's "A layout". The pictures are the frames: wide ones
+     * (set_source) end. */
+    void set_frame_size(uint32_t w, uint32_t h, const HudPart &hud = HudPart());
+    /* The layout the map's host wants there (cluster-render's host event
+     * layout), while hosted and shown; else empty. */
+    std::string host_layout() const { return hosted() && host_.shown ? host_.layout : std::string(); }
+    /* A host owns the layout even when it uses the default map. */
+    bool hosted() const { return !host_.into.empty() && !host_unusable_; }
     /* The newest decoded frame (the whole atlas), taken without a copy;
      * replaces one not yet sent. *atlas comes back as a buffer to fill next
      * (its size and contents undefined). A layer that scales keeps it and
@@ -418,9 +449,6 @@ private:
     /* The host of the feed's target from now on (into empty: none): the
      * layer made again where it goes, or none while hidden. */
     void set_host(const cr::Host &h);
-    /* Hosted, and the host's place can be drawn (else on the feed's own
-     * target until the host changes: the map is never nowhere). */
-    bool hosted() const { return !host_.into.empty() && !host_unusable_; }
     /* The target the layer is on: the host's, or the feed's own. */
     const std::string &drawn_target() const { return hosted() ? host_.into : cfg_.target; }
     /* A layer that scales: the scaled frame to the renderer, and the newest
@@ -453,7 +481,14 @@ private:
     void sync_card();
 
     FeedConfig cfg_;
-    uint32_t src_w_, src_h_;   /* the pictures' size (set_source) */
+    uint32_t src_w_, src_h_;   /* the pictures' size: the frames', or a wide picture's (set_source) */
+    uint32_t tex_w_, tex_h_;   /* the texture's size: frames of another are a layout's */
+    bool layout() const { return cfg_.video.w != tex_w_ || cfg_.video.h != tex_h_; }
+    /* On the HUD, not hosted: the part of the frames it shows
+     * (set_frame_size's hud; unset: all of them). */
+    HudPart hud_part_;
+    MapRect shown_part() const;
+    bool hud_scales(uint32_t sw, uint32_t sh) const;
     cr::Client client_;
     cr::Host host_;   /* the feed's target's host, from the renderer's events */
     bool host_unusable_ = false;
@@ -479,6 +514,8 @@ private:
     std::vector<uint8_t> card_px_;
     unsigned card_w_ = 0, card_h_ = 0;
     int card_x_ = 0, card_y_ = 0;
+    unsigned card_size_pct_ = 100;
+    bool card_bottom_anchor_ = false;
     bool card_refused_ = false;   /* the renderer refused its layer: none until the card is set again */
     uint32_t card_layer_ = 0;
     cr::LayerOptions card_lo_;

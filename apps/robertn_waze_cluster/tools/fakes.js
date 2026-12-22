@@ -24,7 +24,8 @@
  * runDpi, runCard), or nothing waits when aapd runs it already; a Zoom or
  * card change while Android Auto's patch is not planned is only saved;
  * aaStart() is that head-unit start; status -> the current state; a command
- * while one runs -> refused, to its asker; reboot -> restarting, or with
+ * while one runs, or a Zoom or card change with `aaRefuse` set (the reason,
+ * as patchd gives one moments after the last), -> refused, to its asker; reboot -> restarting, or with
  * `rebootFails` set, failed with that code. The map settings per driver
  * profile as patchd keeps them: `map` the settings in effect, `shared` and
  * `own` (by id) the rest, `current` the profile last told; profile and
@@ -151,9 +152,23 @@ class FakeRender extends LineServer {
         /* the pixels the fullscreen map's edge fades over (null: a tool
          * without the setting, or a mask that does not take it) */
         this.fade = 52;
+        /* iDrive 8 (idrive8()): the cluster draws the map itself */
+        this.native = false;
+        this.hudStandard = 0;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
+        this.carplayCard = undefined;   /* 0 or 1 where the phone can draw the card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
+    }
+
+    /* iDrive 8's render: state native, the cluster always on, the turn box
+     * not held, the HUD's default 85 %, the HUD map as it is (hudState, else
+     * showing). */
+    idrive8() {
+        this.native = true;
+        this.guideDisabled = 1;
+        this.hudStandard = 85;
+        this._set('native', null, null, 'Shown by the cluster');
     }
 
     announce(state, reason) {
@@ -175,14 +190,18 @@ class FakeRender extends LineServer {
         const s = { ev: 'status', state: this.state, target: this.target, page: this.page, reason: this.reason };
         /* hud null: a tool without the HUD's fields (one refused by its head unit) */
         if (this.hud !== null) {
-            Object.assign(s, { cluster: this.cluster, hud: this.hud, hud_state: this.hud ? this.hudState || this.state : 'off',
+            const hudState = this.hudState || (this.native ? 'showing' : this.state);
+            Object.assign(s, { cluster: this.native ? 1 : this.cluster, hud: this.hud, hud_state: this.hud ? hudState : 'off',
                 hud_width_pct: this.hudWidth || 0, hud_x: this.hudX || 0, hud_y: this.hudY || 0 });
+            if (this.hudStandard) s.hud_standard_pct = this.hudStandard;
             if (this.hudKeep !== null) s.hud_keep_shown = this.hudKeep;
             if (this.fullscreen !== null) s.fullscreen = this.cluster ? this.fullscreen : 0;
             if (this.fade !== null) s.fullscreen_fade = this.fade;
         }
         /* turnCard null: a tool without the turn card */
-        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
+        if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.carplayCard ? 'off' : this.turnCard;
+        if (this.turnCardSize !== null) s.turn_card_size_pct = this.turnCardSize || 100;
+        if (this.carplayCard !== undefined) s.carplay_card = this.carplayCard;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
         if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
@@ -218,7 +237,7 @@ class FakeRender extends LineServer {
             this.hide = msg.hide;
             this._broadcast(this._status());
         }
-        if (msg.cmd === 'cluster' && msg.on !== undefined) {
+        if (msg.cmd === 'cluster' && msg.on !== undefined && !(this.native && Number(msg.on) === 0)) {
             this.cluster = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
@@ -238,7 +257,16 @@ class FakeRender extends LineServer {
             }
         }
         if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
+            if (this.carplayCard !== undefined) this.carplayCard = 0;
             this.turnCard = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'turn_card' && msg.mode === 'phone' && this.carplayCard !== undefined) {
+            this.carplayCard = 1;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'turn_card_size' && Number.isInteger(msg.pct) && msg.pct >= 75 && msg.pct <= 150 && msg.pct % 5 === 0) {
+            this.turnCardSize = msg.pct;
             this._broadcast(this._status());
         }
         if (msg.cmd === 'maneuver') {
@@ -281,6 +309,7 @@ class FakePatch extends LineServer {
         this.rebootFails = null;   /* 'refused' | 'stayed' | 'error': the restart fails so */
         this.mute = false;         /* commands received and not answered */
         this.holdAa = false;       /* an Android Auto change stays busy until releaseAa(failure) */
+        this.aaRefuse = null;      /* a Zoom or card change refused with this reason */
         this.releaseAa = null;
         this.map = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, fullscreen: 0,
             fullscreen_fade: 52 };
@@ -289,6 +318,9 @@ class FakePatch extends LineServer {
         this.active = null;
         this.current = undefined;
         this.profileMute = false;
+        /* CarPlay's cluster map view: {colours, same_view, dropped, supported, hooks_why, panels_info}; undefined: a daemon without it */
+        this.carplayView = undefined;
+        this.viewMute = false;     /* carplay-view commands received and not answered */
         this._rebooting = false;
         this._timer = null;
     }
@@ -334,13 +366,39 @@ class FakePatch extends LineServer {
     }
 
     _status() {
-        return { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
+        const s = { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
             res: this.res, safe: this.safe, mapurl: this.mapurl, carplay: this.carplay, reason: this.reason,
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
             restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
-            res_wanted: this.resWanted || undefined, safe_wanted: this.safeWanted || undefined };
+            res_wanted: this.resWanted || undefined, safe_wanted: this.safeWanted || undefined,
+            ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
+        /* undefined: a tool before map layouts (no field) */
+        if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
+        return s;
+    }
+
+    /* The preload's report changes, as patchd sends it: a status. */
+    setCarplayView(v) {
+        this.carplayView = Object.assign({}, this.carplayView, v);
+        this._broadcast(this._status());
+    }
+
+    /* patchd's carplay-view: saved, answered, a status to every client. */
+    _carplayView(msg, socket) {
+        if (this.carplayView === undefined) return;
+        if (('colours' in msg && !['auto', 'day', 'night'].includes(msg.colours)) || ('same_view' in msg && ![0, 1].includes(msg.same_view))) {
+            this._send(socket, { ev: 'carplay-view-reply', ok: false, reason: 'a bad value' });
+            return;
+        }
+        const v = Object.assign({}, this.carplayView);
+        if ('colours' in msg) v.colours = msg.colours;
+        if ('same_view' in msg) v.same_view = msg.same_view;
+        if (msg.same_view === 1) v.dropped = false;
+        this.carplayView = v;
+        this._send(socket, { ev: 'carplay-view-reply', ok: true, carplay_view: this.carplayView });
+        this._broadcast(this._status());
     }
 
     _ownSettings() {
@@ -373,6 +431,12 @@ class FakePatch extends LineServer {
         if (ownBefore !== null && ownBefore !== this._ownSettings()) setTimeout(() => this._broadcast(this._status()), this.statusDelayMs || 0);
     }
 
+    /* A map layout waiting for the next phone connection, as patchd sends it: a status. */
+    setLayoutsPending(on) {
+        this.layoutsPending = on;
+        this._broadcast(this._status());
+    }
+
     /* CarPlay's Wi-Fi band changes, as patchd sends it: a status. */
     setWifi(wifi) {
         this.wifi = wifi;
@@ -402,6 +466,10 @@ class FakePatch extends LineServer {
             if (this.profileDrop) socket.destroy();
             else if (this.profileRefuse) this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'not now' });
             else if (!this.profileMute) this._profile(msg, socket);
+            return;
+        }
+        if (msg.cmd === 'carplay-view') {
+            if (!this.viewMute) this._carplayView(msg, socket);
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],
@@ -452,6 +520,10 @@ class FakePatch extends LineServer {
         }
         if (this.busy || this.aa.state === 'busy' || this._rebooting) {
             this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'another operation is running' });
+            return;
+        }
+        if (this.aaRefuse && /^aa-(density|card)$/.test(msg.cmd)) {
+            this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: this.aaRefuse });
             return;
         }
         clearTimeout(this._timer);

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The cluster-render client it ships is cluster-render 0.10.0's (upstream's
+host layouts and turn card places, which this app does not use).
+
 ## 0.1.0.8
 
 Four changes of Cockpit+ 0.9.26 and 0.9.29, as they are there:

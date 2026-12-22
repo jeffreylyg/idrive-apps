@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+Upstream's 0.9.12 to 0.10.0 (below) and its unreleased change, with this
+fork's changes.
+
+An app that hosts the map can name the place for its turn card there, and the
+map's producer is told where.
+
+## 0.10.0
+
+An app that hosts the map can name the map layout it wants there, and the map's
+producer is told which one.
+
+## 0.9.14
+
+If the cluster stops responding while the map is moving, later drives use
+a lower upload limit even when the map was only on the HUD or had just
+stopped updating.
+
+## 0.9.13
+
+On iDrive 8, a widget that opts in is shown again after a wake, a layout
+change or a cluster warning, until the driver picks another one.
+
+## 0.9.12
+
+`/run/cluster-render/stages.txt`, collected with the saved logs, shows in
+10-second windows how long each step of the map's upload takes, in wall and
+CPU time, and the frames and bytes each window carried.
+
 ## 0.9.11.1
 
 Upstream's 0.9.4 to 0.9.11 (below), with this fork's changes: a map with a
