@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The Maps on cluster app's **Delete logs** (its Logs page): patchd deletes
+the logs the tools keep on the head unit's flash, Save logs' archives, the
+journal windows kept across restarts and the render's and cluster-render's
+logs, and says how many files went; the logs service then lists the
+archives anew.
+
 ## 0.16.9.1
 
 Upstream's 0.15.3 to 0.16.9 (below), with this fork's changes.

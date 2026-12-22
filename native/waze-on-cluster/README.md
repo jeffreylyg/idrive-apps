@@ -577,6 +577,13 @@ sources are left out.
   in `patchd-logs.json`, with the daemon's time and the message's
   timestamp. Tracing on writes nothing to the eMMC: the head unit's
   `dlt.conf` sets no offline trace or log storage.
+- **Delete logs** on the Logs page (in this fork; patchd's `logs-delete`,
+  `patch/logs_delete.js`) deletes the logs kept on the flash: Save logs'
+  archives, the journal keeper's windows in
+  `/var/opt/waze-on-cluster/journal/`, and the render's and
+  cluster-render's logs with their `.1`. Only regular files of those names
+  go, and no link is followed; the logs in RAM are left to the next
+  restart.
 - **Save logs** keeps at most 5 archives in `/var/opt/waze-on-cluster/saved`.
   The Logs page serves them to a phone on the car's Wi-Fi hotspot, at the
   address it shows, while the page is open and for 15 minutes after a save.

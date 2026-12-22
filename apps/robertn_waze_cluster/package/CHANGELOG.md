@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The Logs page has **Delete logs** (press it twice within 5 seconds): it
+deletes the logs kept on the head unit, the saved files among them, and
+says **Logs deleted**. Needs the waze-on-cluster released with it.
+
 ## 0.7.2.1
 
 Upstream's 0.7.1 and 0.7.2 (below), with this fork's changes: the line

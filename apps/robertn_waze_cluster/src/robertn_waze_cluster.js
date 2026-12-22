@@ -132,6 +132,7 @@ const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
 const LOGS_STATE = 'ST_OnlineApps_WazeClusterLogs';
 const LOGS_SAVE = 'wocLogsSave';
+const LOGS_DELETE = 'wocLogsDelete';
 const LOGS_STATUS = 'wocLogsStatus';
 const LOGS_QR = 'wocLogsQr';
 const LOGS_URL = 'wocLogsUrl';
@@ -174,7 +175,7 @@ class WazeClusterApp extends OnlineApp {
         this._shutdownPromise = null;
         this._control = new WazeClusterControl({ log: logger });
         this._control.on('change', () => this._render());
-        this._logs = new LogsControl({ log: logger });
+        this._logs = new LogsControl({ log: logger, patch: this._control });
         this._logs.on('change', () => this._renderLogs());
         /* the map settings per driver profile, page shown or not */
         this._profiles = new ProfileSync({ control: this._control, log: logger, readProfile: sessionReader(someipBuilders, logger) });
@@ -248,7 +249,7 @@ class WazeClusterApp extends OnlineApp {
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, FULLSCREEN_NAME, FADE_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
-                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
+                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES, [LOGS_DELETE]);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
         if (missing.length) {
@@ -324,6 +325,7 @@ class WazeClusterApp extends OnlineApp {
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
         this._bind(LOGS_SAVE, () => this._logs.save());
+        this._bind(LOGS_DELETE, () => this._logs.askDelete());
         // Presses also arrive as the application's raw 'userEvent'; both paths
         // land in _press, which keeps a press delivered twice to one.
         rhmi.on('userEvent', (ev) => {
@@ -701,6 +703,8 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(LOGS_SAVE, this._logs.canSave());
         const rows = this._logs.rows();
         LOGS_ROW_NAMES.forEach((name, i) => this._write(name, oneRow(rows[i])));
+        this._write(LOGS_DELETE, this._logs.deleteText());
+        this._setEnabled(LOGS_DELETE, this._logs.canDelete());
         if (this._pages.logs) {
             this._showQr(this._logs.url());
         }

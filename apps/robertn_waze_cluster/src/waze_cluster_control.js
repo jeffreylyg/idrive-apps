@@ -1341,6 +1341,16 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
+    /* ---- the Logs page's Delete logs (LogsControl asks; patchd's
+     * logs-delete, its answer passed on as 'logs-delete') ---- */
+    deleteLogs() {
+        if (!this.connectedPatch()) {
+            return false;
+        }
+        this.patch.send({ cmd: 'logs-delete' });
+        return true;
+    }
+
     /* ---- capture ---- */
     canCapture() {
         return this.connectedPatch() && !this._restartRequested && this.captureState.state !== 'closing';
@@ -1525,11 +1535,16 @@ class WazeClusterControl extends EventEmitter {
                 this._restartRequested = false;
             }
             this.emit('change');
+        } else if (msg.ev === 'logs-delete-reply') {
+            this.emit('logs-delete', msg);
         } else if (msg.ev === 'refused') {
             this._log.info(`patchd refused ${msg.cmd}: ${msg.reason}`);
             if (msg.cmd === 'aa-card') {
                 this._cardAsked = null;
                 this.emit('change');
+            }
+            if (msg.cmd === 'logs-delete') {
+                this.emit('logs-delete', { ok: false, reason: msg.reason });
             }
         }
     }

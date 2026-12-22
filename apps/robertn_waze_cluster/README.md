@@ -223,6 +223,12 @@ If you are asked for a capture: press **Start capture**, reconnect your
 phone, wait until the problem shows, then press **Save logs**. The capture
 stops by itself after 5 minutes.
 
+**Delete logs**, the page's last row, deletes the logs kept on the head
+unit: the saved files, the journal kept across restarts, and the map's and
+the renderer's logs. Press it twice within 5 seconds; it says **Logs
+deleted** when it is done. Not while a save runs. The logs in RAM go at
+the next head-unit restart anyway.
+
 ![The Logs page](docs/logs-page.png)
 
 ## Remove

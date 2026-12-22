@@ -1606,6 +1606,92 @@ test('render unreachable while patched', async (render, patch) => {
     c.close();
 });
 
+test('logs: Delete logs: a second press within its window asks patchd, the answer shows a while and the list is read anew; ' +
+    'refused, unanswered or patchd gone: failed; never while a save runs or without patchd', async (render, patch) => {
+    const logs = new FakeLogs(LSOCK);
+    await logs.listen();
+    const c = control();
+    try {
+        c.open();
+        await until('patch up', () => c.connectedPatch());
+        logs.archives = [{ name: 'woc-logs-20261218T081500Z.tar.gz', size: 412 * 1024, mtime: Date.now() }];
+        const l = new LogsControl({ path: LSOCK, retryMs: 50, patch: c, askMs: 200, shownMs: 200, timeoutMs: 300 });
+        l.open();
+        await until('state', () => l.state && l.statusText() === 'Saved logs: 1');
+        assert.strictEqual(l.deleteText(), 'Delete logs');
+        assert.strictEqual(l.canDelete(), true);
+        /* the first press arms, and goes back by itself */
+        l.askDelete();
+        assert.strictEqual(l.deleteText(), 'Press again to delete');
+        await until('disarmed', () => l.deleteText() === 'Delete logs');
+        assert.strictEqual(patch.count('logs-delete'), 0, 'one press deletes nothing');
+        /* two presses: patchd asked once; the answer shown; the list read anew */
+        let changes = 0;
+        l.on('change', () => { changes++; });
+        patch.logsDeleteMs = 80;
+        l.askDelete();
+        logs.archives = [];
+        l.askDelete();
+        assert.strictEqual(l.deleteText(), 'Deleting…');
+        assert.strictEqual(l.canDelete(), false, 'not twice at once');
+        l.askDelete();
+        l.askDelete();
+        await until('deleted', () => l.deleteText() === 'Logs deleted');
+        assert.strictEqual(patch.count('logs-delete'), 1);
+        await until('read anew', () => logs.count('state') === 1 && l.statusText() === 'Saved logs: None');
+        await until('the result gone', () => l.deleteText() === 'Delete logs');
+        assert(changes >= 3, 'each step a change');
+        /* a failure: some files not deleted */
+        patch.logsDelete = { ok: false, files: 1, bytes: 10, failed: ['/var/opt/x: EROFS'] };
+        l.askDelete();
+        l.askDelete();
+        await until('failed', () => l.deleteText() === 'Delete failed');
+        /* refused (an older patchd that knows its refusal) */
+        patch.logsDelete = undefined;
+        patch.logsDeleteRefused = 'not now';
+        await until('ready', () => l.deleteText() === 'Delete logs');
+        l.askDelete();
+        l.askDelete();
+        await until('refused', () => l.deleteText() === 'Delete failed');
+        /* no answer at all (a patchd without the command) */
+        patch.logsDeleteRefused = null;
+        patch.logsDelete = null;
+        await until('ready again', () => l.deleteText() === 'Delete logs');
+        l.askDelete();
+        l.askDelete();
+        assert.strictEqual(l.deleteText(), 'Deleting…');
+        await until('given up', () => l.deleteText() === 'Delete failed');
+        /* not while a save runs */
+        patch.logsDelete = undefined;
+        await until('ready once more', () => l.deleteText() === 'Delete logs');
+        logs.saving = true;
+        logs.announce();
+        await until('saving', () => l.statusText() === 'Saved logs: Saving…');
+        assert.strictEqual(l.canDelete(), false, 'not while a save runs');
+        const asked = patch.count('logs-delete');
+        l.askDelete();
+        l.askDelete();
+        assert.strictEqual(patch.count('logs-delete'), asked);
+        logs.saving = false;
+        logs.announce();
+        await until('saved', () => l.canDelete());
+        /* patchd gone while it deletes: failed; and without patchd nothing to press */
+        patch.logsDelete = null;
+        l.askDelete();
+        l.askDelete();
+        await until('deleting', () => l.deleteText() === 'Deleting…');
+        c.close();
+        await until('patchd gone: failed', () => l.deleteText() === 'Delete failed');
+        assert.strictEqual(l.canDelete(), false, 'without patchd');
+        l.close();
+        assert.strictEqual(new LogsControl({ path: LSOCK }).canDelete(), false, 'without a patch connection');
+    } finally {
+        c.close();
+        await logs.close();
+        try { fs.unlinkSync(LSOCK); } catch (e) { /* gone */ }
+    }
+});
+
 test('logs: before the logs service runs, unavailable and nothing to save', async () => {
     const l = new LogsControl({ path: LSOCK, retryMs: 50 });
     l.open();

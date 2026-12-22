@@ -121,6 +121,11 @@
     "{0} px (standard)": "{0} px（标准）",
     "{0} px (compact, wider map)": "{0} px（紧凑，地图更宽）",
     "{0} px (soft, wider fade)": "{0} px（柔和，羽化更宽）",
-    "Instrument cluster › Central display area: Map view or Route preview": "组合仪表 › 中央显示区域：地图模式或路线预览"
+    "Instrument cluster › Central display area: Map view or Route preview": "组合仪表 › 中央显示区域：地图模式或路线预览",
+    "Delete logs": "删除日志",
+    "Press again to delete": "再按一次即删除",
+    "Deleting…": "删除中…",
+    "Logs deleted": "日志已删除",
+    "Delete failed": "删除失败"
   }
 }

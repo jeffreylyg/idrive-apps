@@ -9,10 +9,12 @@
  *
  * Socket (newline-delimited JSON):
  *   app -> logs   {"cmd":"save"}
+ *                 {"cmd":"state"}   the state again, the archives read anew
+ *                                   (after patchd's logs-delete removed them)
  *   logs -> app   {"ev":"state","url":"http://<address>:8475/<token>/"|null,"saving":bool,
  *                  "error":null|"no-space"|"too-large"|"failed","saved":"<name>"|null,
  *                  "archives":[{"name","size","mtime"}]}   (newest first)
- *                 on connect and on every change
+ *                 on connect, on every change and to a state request
  *
  * Save: with MIN_FREE free in DIR, collect-logs.sh -o DIR writes
  * woc-logs-<UTC>.tar.gz there. One larger than ARCHIVE_MAX is deleted; then
@@ -347,6 +349,7 @@ function main() {
                 var msg = null;
                 try { msg = JSON.parse(line); } catch (e) { /* not a request */ }
                 if (msg && msg.cmd === 'save') save();
+                else if (msg && msg.cmd === 'state') { try { sock.write(JSON.stringify(state()) + '\n'); } catch (e) {} }
             }
         });
         sock.on('error', function () { /* close follows */ });

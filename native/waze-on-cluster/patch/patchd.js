@@ -127,6 +127,15 @@
  *                  {"cmd":"capture-start"|"capture-stop"|"capture-status"}
  *                                   (capture-reply to the asker; every client gets
  *                                   ev capture, also once a second)
+ *                  {"cmd":"logs-delete"}
+ *                                   deletes the logs the tools keep on the
+ *                                   flash (logs_delete.js: Save logs'
+ *                                   archives, the journal keeper's windows,
+ *                                   the render's and cluster-render's logs),
+ *                                   the Logs page's Delete logs; the reply
+ *                                   (logs-delete-reply) carries ok (nothing
+ *                                   failed), files, bytes and failed (the
+ *                                   paths not deleted, with why)
  *   patchd -> app  {"ev":"status","state":...,"panel":...,"mode":...,"res":...,"safe":...,"reason":...,"carplay":...,
  *                   "pending":...,"conflict":...,"removable":...,"busy":...,"restart":...,"aa":...,
  *                   "res_wanted":"WxH","safe_wanted":"WxH+X+Y"}
@@ -229,6 +238,7 @@ var record = require('./patch_record.js');
 var wifiBand = require('./wifi_band.js');
 var inmem = require('./inmem.js');
 var patchReport = require('./patch_report.js');
+var logsDelete = require('./logs_delete.js');
 
 var HERE = __dirname;
 var PATCHER = process.env.WOC_CARPLAY_PATCHER || path.join(HERE, 'carplay_patch.js');
@@ -2798,6 +2808,19 @@ function logsReply(sock) {
     });
 }
 
+/* The Logs page's Delete logs: the logs the tools keep on the flash deleted
+ * (logs_delete.js), logged, and answered with logs-delete-reply: ok when
+ * nothing failed, the files and bytes deleted, and the paths that could not
+ * be, with why. */
+function logsDeleteCmd(sock) {
+    var r = logsDelete.run();
+    log('logs deleted on request: ' + r.files + ' files, ' + Math.ceil(r.bytes / 1024) + ' KB' +
+        (r.failed.length ? '; not deleted: ' + r.failed.join('; ') : ''));
+    var m = { ev: 'logs-delete-reply', ok: !r.failed.length, files: r.files, bytes: r.bytes };
+    if (r.failed.length) m.failed = r.failed;
+    reply(sock, m);
+}
+
 /* The kombi-net collection under way (logs_extra.js kombiNet's abort), or
  * null. */
 var kombiAbort = null;
@@ -2851,6 +2874,8 @@ function handle(line, sock) {
         return;
     }
     if (msg.cmd === 'logs') { logsReply(sock); return; }
+    /* not an operation on carplay either: never held back by one */
+    if (msg.cmd === 'logs-delete') { logsDeleteCmd(sock); return; }
     if (quitting && msg.cmd === 'capture-start') return;
     if (msg.cmd === 'capture-start' || msg.cmd === 'capture-stop' || msg.cmd === 'capture-status') {
         captureCommand(msg.cmd.slice(8), function (state) {

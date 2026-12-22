@@ -351,12 +351,15 @@ async function main() {
     assert.deepStrictEqual(xmlIds('2').map(([id, type]) => `${id} ${type}`).sort(),
         Object.entries(logsPage.components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the Logs page');
     assert.deepStrictEqual(xmlIds('2').map(([id]) => logsPage.components[id].name), ['wocLogsTitle', 'wocCapture', 'wocCaptureStatus',
-        'wocLogsSave', 'wocLogsStatus', 'wocLogsQr', 'wocLogsUrl', 'wocLogsRow1', 'wocLogsRow2', 'wocLogsRow3', 'wocLogsRow4', 'wocLogsRow5']);
+        'wocLogsSave', 'wocLogsStatus', 'wocLogsQr', 'wocLogsUrl', 'wocLogsRow1', 'wocLogsRow2', 'wocLogsRow3', 'wocLogsRow4', 'wocLogsRow5',
+        'wocLogsDelete']);
+    assert(/<component id="171" type="button" widget="LT_Button_1Row">/.test(XML) && logsPage.components['171'].rows[0].Text.value === 'Delete logs',
+        'Delete logs: a button, the page\'s last row, id 171 (this fork\'s own, past upstream\'s)');
     assert(/<component id="83" type="label" widget="LT_Label_1Graphic_Scalable">/.test(XML), 'the QR code is a graphic');
     assert.strictEqual(APP_JSON.application.entryPoints.length, 1);
     assert.deepStrictEqual(xmlIds('2').slice(1).map(([id]) => logsPage.components[id].rows[0].Text && logsPage.components[id].rows[0].Text.value)
         .slice(0, 4), ['Start capture', 'Capture: Unavailable', 'Save logs', 'Saved logs: Connecting…']);
-    console.log('ok   the Logs page: Start capture and its row, Save logs and its row, QR code, address, five archives; a child of the main page');
+    console.log('ok   the Logs page: Start capture and its row, Save logs and its row, QR code, address, five archives, Delete logs; a child of the main page');
 
     const render = new FakeRender(RSOCK);
     let patch = new FakePatch(PSOCK);
@@ -377,7 +380,7 @@ async function main() {
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave',
+            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsDelete', 'wocLogsSave',
             'wocProfile', 'wocRestart', 'wocTurnCard', 'wocTurnCardShow'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
@@ -982,6 +985,19 @@ async function main() {
         assert.strictEqual(lserver.count('save'), 1);
         assert.strictEqual(byName.wocLogsRow2.text, '');
         console.log('ok   Save logs saves once and lists the archive');
+
+        assert.strictEqual(byName.wocLogsDelete.text, 'Delete logs');
+        assert.strictEqual(byName.wocLogsDelete.enabled, true);
+        byName.wocLogsDelete.emit('action');
+        await until('armed', () => byName.wocLogsDelete.text === 'Press again to delete');
+        assert.strictEqual(patch.count('logs-delete'), 0, 'one press deletes nothing');
+        lserver.archives = [];
+        await sleep(450);   /* past the page's PRESS_DEDUPE_MS: a second press, not the first delivered twice */
+        byName.wocLogsDelete.emit('action');
+        await until('deleted', () => byName.wocLogsDelete.text === 'Logs deleted' && patch.count('logs-delete') === 1);
+        await until('the list read anew', () => lserver.count('state') === 1 && byName.wocLogsStatus.text === 'Saved logs: None' &&
+            byName.wocLogsRow1.text === '');
+        console.log('ok   Delete logs: a second press asks patchd, the row says so, the list is read anew');
 
         lserver.url = 'http://172.16.222.97:8475/fedcba9876543210fedcba9876543210/';
         lserver.announce();

@@ -179,6 +179,11 @@
       "mode": "0644"
     },
     {
+      "path": "logs_delete.js",
+      "from": "patch/logs_delete.js",
+      "mode": "0644"
+    },
+    {
       "path": "logs_fw.js",
       "from": "patch/logs_fw.js",
       "mode": "0644"

@@ -421,6 +421,17 @@ class FakePatch extends LineServer {
             setTimeout(() => this._send(socket, { ev: `${msg.cmd}-reply`, ok: true, settings: this.map }), this.saveMs || 0);
             return;
         }
+        if (msg.cmd === 'logs-delete') {
+            /* logsDelete: the answer's fields (default: all went), null: none (an old patchd);
+             * logsDeleteRefused: refused with that reason */
+            if (this.logsDeleteRefused) {
+                this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: this.logsDeleteRefused });
+            } else if (this.logsDelete !== null) {
+                setTimeout(() => this._send(socket, Object.assign({ ev: 'logs-delete-reply', ok: true, files: 3, bytes: 3 * 1024 * 1024 },
+                    this.logsDelete || {})), this.logsDeleteMs || 0);
+            }
+            return;
+        }
         if (msg.cmd === 'reboot') {
             const deny = this._rebooting ? 'a restart is already in progress'
                 : this.carplay !== 'deferred' && !this.aa.pending ? 'no restart is pending' : null;
@@ -527,9 +538,13 @@ class FakeLogs extends LineServer {
         this._clients.delete(socket);
     }
 
-    _onCommand(msg) {
+    _onCommand(msg, socket) {
         this.received.push(msg);
         this.emit('command', msg);
+        if (msg.cmd === 'state') {
+            this._send(socket, this.state());
+            return;
+        }
         if (msg.cmd !== 'save' || this.saving) {
             return;
         }

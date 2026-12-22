@@ -120,6 +120,18 @@ function get(url, opts) {
     assert.strictEqual(a.state.archives[0].size, 2048);
     console.log('ok   the app\'s save: saving, then the archive listed and named');
 
+    /* a state request: the state again, the archives read anew (patchd's
+     * logs-delete removes them behind the service's back) */
+    var away = path.join(path.dirname(s.dir), 'away-' + a.state.saved), was = a.state.saved, seen = a.states.length;
+    fs.renameSync(path.join(s.dir, was), away);
+    a.send({ cmd: 'state' });
+    await until('a state answered', function () { return a.states.length > seen; });
+    assert.deepStrictEqual(a.state.archives, [], 'the archive gone from the list');
+    fs.renameSync(away, path.join(s.dir, was));
+    a.send({ cmd: 'state' });
+    await until('listed again', function () { return a.state.archives.length === 1 && a.state.archives[0].name === was; });
+    console.log('ok   a state request: the state again, the archives read anew');
+
     var base = a.state.url, name = a.state.saved;
     var r = await get(base);
     assert.strictEqual(r.status, 200);
