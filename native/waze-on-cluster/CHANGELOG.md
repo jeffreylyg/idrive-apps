@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.9.2
+
 The Maps on cluster app's **Delete logs** (its Logs page): patchd deletes
 the logs the tools keep on the head unit's flash, Save logs' archives, the
 journal windows kept across restarts and the render's and cluster-render's
