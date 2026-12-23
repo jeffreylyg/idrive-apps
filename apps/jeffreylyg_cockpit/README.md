@@ -28,12 +28,9 @@ English is chosen.
 
 ![Every widget, with Fullscreen with dials](docs/cockpit-fullscreen-with-dials.png)
 
-![The turn card, the lanes and the arrival time, with Windowed map](docs/cockpit-windowed-map.png)
-
-The pictures are drawn on a computer (`node tools/preview.js`) with made-up
-values: a dark field stands for the map, the outline is the central map
-area, and BMW's own gauges are not drawn. **The app has not been tried on a
-car yet.**
+The picture is drawn on a computer (`node tools/preview.js`) with made-up
+values: a dark field stands for the map, and BMW's own gauges are not
+drawn. **The app has not been tried on a car yet.**
 
 ## What it draws
 
@@ -43,8 +40,7 @@ chosen in Maps on cluster, and only while the map is on the cluster.
 | Cluster map layout | Drawn | BMW's own |
 |---|---|---|
 | **Fullscreen with dials** | Every widget, over the whole cluster. The speed readout is where the map covers BMW's digital speed; the right-side card is where the cluster takes its own right-side widget off the screen while a map covers the whole cluster; the readouts sit in the free corners and beside BMW's own: the brake bar under the right dial (not in Park), oil and coolant temperature bottom left, the 12 V battery bottom right, the cabin temperature in the bottom bar. | The dial rings, BMW's outer readouts, the bottom bar, the warning lights. |
-| **Windowed map** | The turn card, the lanes and the arrival time, inside the central map area. | Everything else, the digital speed and the right-side widget (the one the BC button pages) among them. |
-| **Upstream small map**, or no map on the cluster | Nothing. | The whole cluster. |
+| **Windowed map**, or no map on the cluster | Nothing. | The whole cluster. |
 
 A change of layout is followed within about a second. Without a route the
 turn card, the lanes and the arrival time are not drawn; the turn card shows
@@ -73,8 +69,7 @@ own digital speed and its right-side widget, where the call's card is.
 After the call the map and the widgets come back
 by themselves. The app asks the Cluster renderer for it, and Maps on
 cluster's service moves the map; with the widgets switched off (General)
-nothing is asked and the map stays over the whole cluster. Windowed map
-never covers the right-side widget, so its two cards stay through a call.
+nothing is asked and the map stays over the whole cluster.
 
 **While the steering wheel's list shows** (the one its thumbwheel brings
 up: phone, media) Fullscreen with dials gives the cluster back in the
@@ -94,11 +89,10 @@ its tile opens its settings.
 
 **The phone's own cards.** Maps on cluster asks the phone for its map
 alone (CarPlay's patch; Cockpit+ does the same for its fullscreen), so
-with Fullscreen with dials and Windowed map the turn card and the arrival
-time on the cluster are this app's and no other. Turned off here, there
-are none in those two layouts. With Upstream small map, Maps on cluster
-draws a turn card of its own (its **Turn card** row), and this app
-nothing.
+with Fullscreen with dials the turn card and the arrival time on the
+cluster are this app's and no other. Turned off here, there are none in
+that layout. With Windowed map, Maps on cluster draws a turn card of its
+own (its **Turn card** row), and this app nothing.
 
 ## Settings
 
@@ -281,8 +275,6 @@ change.
   Cockpit+'s does, with a cluster renderer that takes the map's second
   mask: a dark pixel and a day-bright one fade as in Cockpit+, one in
   between within 4 % of full opacity (6 % at 96 pixels), at every width.
-- **Windowed map** keeps BMW's digital speed and right-side widget, so
-  only the two cards are drawn, in the map slot.
 - **No HUD widgets.** Cockpit+'s HUD layers (its own HUD navigation, three
   lines of readouts, the distance to the car ahead) are fixed off and have
   no page (`app.js`, `FIXED_SETTINGS`); the service only they read (the
@@ -306,8 +298,8 @@ change.
   follows the map (`_mapLayout`), as before.
 - **Lanes under the turn card.** Cockpit+ 0.9.22 draws lane guidance on
   its HUD and none on the cluster (its code leaves that to the cluster's
-  own lane bar). Here a strip under the turn card draws the lanes, in
-  either layout, with the lane painter of Cockpit+'s HUD
+  own lane bar). Here a strip under the turn card draws the lanes, with
+  the lane painter of Cockpit+'s HUD
   (`hud_nav_renderer.js`, `drawLaneRow`; `overlay_renderer.js`,
   `_paintClusterLaneBar`). Switched off, the cluster is as Cockpit+'s.
 - **A larger cabin temperature.** Cockpit+ draws it in 11 px (the label)
@@ -338,8 +330,9 @@ change.
   207x92 mm, for which, by its own account, the phone draws the map at
   two thirds of the size, with more of it. Its zoom choice for the small
   map goes with that. Its turn card and arrival time in the map slot
-  with the stock map are what Windowed map has here, with this app's own
-  sizes and the lanes. Its menus follow the head unit's language; these
+  with the stock map are not taken either: with Windowed map the map
+  slot's turn card is Maps on cluster's. Its menus follow the head unit's
+  language; these
   are Simplified Chinese. Its check that the fullscreen map is live
   before the speed shows is not needed: this app draws by
   waze-on-cluster's status.

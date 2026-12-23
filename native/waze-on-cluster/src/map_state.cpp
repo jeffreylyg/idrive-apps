@@ -26,7 +26,8 @@ std::string trim(const std::string &s)
 
 /* A whole number in the key's range: the map on (1) or off (0), 0 or 20-100 %
  * wide, -800..800 px from the centre, kept shown (1) or not (0), the
- * cluster map's layout (0, 1 or 2: map_feeds.h "Fullscreen"), the
+ * cluster map's layout (0 or 1: map_feeds.h "Fullscreen"; 2, an earlier
+ * release's windowed map, which MapFeeds reads as 0), the
  * fullscreen map's edge fade (28-160 px). */
 bool valid(const std::string &key, const std::string &value)
 {

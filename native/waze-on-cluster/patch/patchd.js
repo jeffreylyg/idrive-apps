@@ -67,7 +67,7 @@
  *                  {"cmd":"hud-size","hud_width_pct":0|20..100}   (over 85 saved as 85)
  *                  {"cmd":"hud-pos","hud_x":-800..800,"hud_y":-800..800}
  *                  {"cmd":"hud-keep-shown","on":0|1}
- *                  {"cmd":"fullscreen","on":0|1|2}
+ *                  {"cmd":"fullscreen","on":0|1}
  *                  {"cmd":"fullscreen-fade","px":28..160}
  *                                   the map on the cluster on or off, on the HUD on
  *                                   or off, the HUD's size
@@ -75,9 +75,9 @@
  *                                   the centre (HUD pixels), whether it stays
  *                                   shown over BMW's pop-ups, the
  *                                   cluster map's layout (0 in its slot, 1 over
- *                                   the whole cluster under the dial faces, 2
- *                                   the windowed map: in its slot from the
- *                                   whole cluster's pictures) and how many
+ *                                   the whole cluster under the dial faces; a
+ *                                   2 saved by an earlier release, the
+ *                                   windowed map, is read as 0) and how many
  *                                   pixels the fullscreen map's edge fades
  *                                   over, saved
  *                                   for the render's
@@ -93,18 +93,19 @@
  *                                   fullscreen-fade-reply)
  *                                   follows the write and carries ok, the values
  *                                   saved, reason and the settings in effect.
- *                                   fullscreen also moves CarPlay's patch: an
- *                                   enabled plan made for another geometry is
- *                                   planned again for the one it wants
+ *                                   fullscreen moves CarPlay's patch only
+ *                                   where its plan cannot have the cluster
+ *                                   map's layouts (wantedGeometry): then an
+ *                                   enabled plan made for another geometry
+ *                                   is planned again for the one it wants
  *                                   (followPanel: the high panel at 1632x720,
- *                                   safe area 560x500+536+110, the phone asked
- *                                   for its map without its cards, while
- *                                   fullscreen, 1 or 2 alike, so a change
- *                                   between them restarts nothing; the high
- *                                   panel's default otherwise),
- *                                   carplay restarted where it can be; a
- *                                   driver profile that changes it does the
- *                                   same.
+ *                                   safe area 560x500+536+110, while
+ *                                   fullscreen; the high panel's default
+ *                                   otherwise), carplay restarted where it
+ *                                   can be; a driver profile that changes it
+ *                                   does the same. With layouts the plan
+ *                                   stays the default's and the render
+ *                                   switches the phone's layout in place.
  *                                   With "profile":"<id>"|null and "own":0|1
  *                                   (the driver profile and set the app's page
  *                                   showed), each is saved only while that
@@ -170,10 +171,16 @@
  *                                   paths not deleted, with why)
  *   patchd -> app  {"ev":"status","state":...,"panel":...,"mode":...,"res":...,"safe":...,"reason":...,"carplay":...,
  *                   "pending":...,"conflict":...,"removable":...,"busy":...,"restart":...,"aa":...,
- *                   "res_wanted":"WxH","safe_wanted":"WxH+X+Y"}
+ *                   "res_wanted":"WxH","safe_wanted":"WxH+X+Y","fullscreen_layout":0|1}
+ *                    fullscreen_layout: 1 while the fullscreen map is a
+ *                    layout of the phone's stream (fullscreenByLayout), so
+ *                    a change of the setting restarts nothing; 0 while it
+ *                    takes the whole cluster's geometry, which a change
+ *                    to or from it restarts CarPlay for.
  *                    res_wanted, safe_wanted: while the cluster map is
- *                    fullscreen, the size and safe area the Patch button's
- *                    high panel gets (wantedGeometry); absent: the defaults
+ *                    fullscreen without layouts, the size and safe area
+ *                    the Patch button's high panel gets (wantedGeometry);
+ *                    absent: the defaults
  *                    state: original | patched | unknown | busy | error
  *                    removable: Remove patch would change carplay now (a
  *                    patch of ours on disk, waiting for a restart or not);
@@ -410,12 +417,19 @@ function rewriteConf(file, set, drop) {
 }
 
 /* A map setting's value as a file holds it: a whole number in the key's
- * range (the commands' below). */
+ * range (the commands' below; fullscreen 2 too, the windowed map of
+ * releases up to 0.19.1.1, which mapNumber reads as 0). */
 function mapValueOk(k, v) {
     var n = Number(v);
     return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= 100)
         : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : k === 'fullscreen' ? n >= 0 && n <= 2
         : k === 'fullscreen_fade' ? n >= FADE_MIN && n <= FADE_MAX : n === 0 || n === 1);
+}
+/* A valid value (mapValueOk) as the setting in effect: fullscreen 2, an
+ * earlier release's windowed map, is the map slot (0). */
+function mapNumber(k, v) {
+    var n = Number(v);
+    return k === 'fullscreen' && n === 2 ? 0 : n;
 }
 
 /* Moves any of MAP_KEYS found in LOCAL_CONF into MAP_STATE, a value already
@@ -576,7 +590,7 @@ function profileSettings(o) {
         var k = MAP_KEYS[i];
         var v = typeof o[k] === 'number' ? String(o[k]) : MAP_LATER_KEYS.indexOf(k) >= 0 && !(k in o) ? String(MAP_DEFAULTS[k]) : null;
         if (v === null || !mapValueOk(k, v)) return null;
-        s[k] = Number(v);
+        s[k] = mapNumber(k, v);
     }
     return s;
 }
@@ -584,7 +598,7 @@ function profileSettings(o) {
  * render's defaults for a key it lacks. */
 function mapSettingsNow() {
     var c = readConf(MAP_STATE), s = {};
-    MAP_KEYS.forEach(function (k) { s[k] = k in c && mapValueOk(k, c[k]) ? Number(c[k]) : MAP_DEFAULTS[k]; });
+    MAP_KEYS.forEach(function (k) { s[k] = k in c && mapValueOk(k, c[k]) ? mapNumber(k, c[k]) : MAP_DEFAULTS[k]; });
     if (mapSave) MAP_KEYS.forEach(function (k) { if (k in mapSave.settings) s[k] = mapSave.settings[k]; });
     return s;
 }
@@ -592,32 +606,66 @@ function sameSettings(a, b) { return MAP_KEYS.every(function (k) { return a[k] =
 
 /* The geometry CarPlay's patch advertises for the map settings in effect:
  * the high panel's, as upstream (the central map area's 1088x480 and its
- * default safe area: res and safe null), unless the cluster map is
- * fullscreen or the windowed map (the setting 1 or 2 alike: both show
- * the phone's whole-cluster picture), then the high panel at FULL_RES, the
- * whole width the fullscreen map shows, with the safe area FULL_SAFE, the
- * geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on
- * a G20's KOMBI4 since its 0.9.26: the phone lays its map out for the
- * whole cluster, with its car arrow in the middle of the safe area (Apple
+ * default safe area: res and safe null). The fullscreen map (the setting
+ * 1) is a map layout of the phone's 1920x720 stream then, this tool's own
+ * waze-on-cluster/full (cluster-map-layouts.json: 1632x720, its safe area
+ * 560x500 at 536,110), which the render asks the phone for and switches
+ * to and from in place (fullscreenByLayout): a change restarts nothing.
+ * Only where CarPlay's plan cannot have the layouts is it the high panel
+ * at FULL_RES with the safe area FULL_SAFE, as fork releases up to
+ * 0.19.1.1 had it for every fullscreen map: the phone lays its map out for
+ * the whole cluster at its connection, so a change to or from it takes a
+ * CarPlay restart. Either way the picture is the whole width the
+ * fullscreen map shows, with the safe area Cockpit+
+ * (github.com/Hyperionism/idrive7-cockpit-plus) runs on a G20's KOMBI4
+ * since its 0.9.26: the phone keeps its car arrow in the middle of it (Apple
  * Maps, Google Maps, Waze), here the middle of the picture, panel x 680 to
  * 1240 and y 110 to 610, between the Cockpit widgets app's speed readout
  * and right-side card, and below its turn card but for 4 px. Until
  * 0.15.2.2 it was 840x570+396+40 (Cockpit+ 0.9.22's), which reached under
  * all three and put the arrow 35 px higher; a plan made with it is planned
- * again (the update's install step, or a change of the setting). With
- * either geometry the patcher asks the phone for its cluster page's map
- * alone (its ShowUI edit): over the whole cluster's map the turn card and
+ * again (the update's install step, or a change of the setting). The
+ * phone is asked for its cluster page's map alone in a layout of ours
+ * (the preload's ShowUI) and with the whole cluster's geometry (the
+ * patcher's ShowUI edit): over the whole cluster's map the turn card and
  * the arrival time are the Cockpit widgets app's (apps/jeffreylyg_cockpit),
- * over the central map area's the tool's own turn card. The phone takes
- * its geometry at connection: a change takes a CarPlay restart. */
+ * over the central map area's the tool's own turn card. */
 var FULL_RES = '1632x720', FULL_SAFE = '560x500+536+110';
 function wantedGeometry() {
-    return mapSettingsNow().fullscreen > 0 ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE }
+    return mapSettingsNow().fullscreen === 1 && !fullscreenByLayout() ? { panel: 'high', res: FULL_RES, safe: FULL_SAFE }
         : { panel: 'high', res: null, safe: null };
+}
+/* Whether the fullscreen map is a layout of the phone's stream: CarPlay's
+ * plan has the cluster map's layouts (its cp-layouts line). An enabled
+ * plan at the map's geometry says so itself (its record's layouts, the
+ * patcher's finding); otherwise (no plan, or one at another geometry)
+ * whether a plan at the map's geometry would have them, from Cinemo's
+ * library on disk (carplay_patch.js layoutsWhyNot), found again only when
+ * the library changes. */
+var layoutsFound = { key: null, why: null };
+function fullscreenByLayout() {
+    var r = inmem.readRecord('carplay');
+    if (r && r.enabled === true && Array.isArray(r.args) && typeof r.layouts === 'string') {
+        var g = argsGeometry(r.args);
+        if (g.panel === 'high' && !g.res && !g.safe) return r.layouts === 'located';
+    }
+    var cpPatch = require('./carplay_patch.js'), key;
+    try {
+        var st = fs.statSync(cpPatch.CINEMO_CP);
+        key = [st.ino, st.size, st.mtime.getTime()].join(':');
+    } catch (e) { key = e.code || 'unreadable'; }
+    if (key !== layoutsFound.key) {
+        var why = null;
+        try { why = cpPatch.layoutsWhyNot(); } catch (e) { why = e.message; }
+        if (why !== layoutsFound.why || layoutsFound.key === null)
+            log('the fullscreen map: ' + (why ? 'the whole cluster\'s geometry (no map layouts: ' + why + ')' : 'a map layout of the phone\'s stream'));
+        layoutsFound = { key: key, why: why };
+    }
+    return !layoutsFound.why;
 }
 /* The fullscreen setting, for the log. */
 function fullscreenText(n) {
-    return n === 2 ? 'the windowed map' : n ? 'under the dial faces' : 'off';
+    return n === 1 ? 'under the dial faces' : 'off';
 }
 
 /* The arguments of an enabled plan of CarPlay's (null without one) as
@@ -1539,9 +1587,11 @@ function status(extra, aaExtra, opts) {
         msg.wifi = wifi ? wifi.current() : null;
         msg.own_settings = ownSettings();
         /* the geometry the Patch button applies, while it is not the high
-         * panel's default (fullscreen) */
+         * panel's default (fullscreen without layouts), and whether the
+         * fullscreen map is a layout (its changes restart nothing) */
         var gw = wantedGeometry();
         if (gw.res) { msg.res_wanted = gw.res; msg.safe_wanted = gw.safe; }
+        msg.fullscreen_layout = fullscreenByLayout() ? 1 : 0;
         ensureViewFiles();
         var vs = readViewState(), dropped = viewDrop(vs);
         msg.carplay_view = viewMsg(vs);
@@ -2350,7 +2400,8 @@ function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBac
 /* The plan's arguments for the patcher: the panel, the sink of the
  * mode (avb: the stock sink; udp: the stream sink this tool receives;
  * fifo: the file:// FIFO) and, for the high panel while the cluster map
- * is fullscreen, its size and its safe area (wantedGeometry). */
+ * is fullscreen without layouts, its size and its safe area
+ * (wantedGeometry). */
 function planArgs(panel, mode) {
     var g = wantedGeometry();
     var args = ['--panel', panel].concat(panel === 'high' && g.res ? ['--res', g.res, '--safe', g.safe] : []);
@@ -3391,7 +3442,7 @@ function handle(line, sock) {
         return;
     }
     if (msg.cmd === 'fullscreen') {
-        if (msg.on !== 0 && msg.on !== 1 && msg.on !== 2) { reply(sock, { ev: 'fullscreen-reply', ok: false, reason: 'on must be 0, 1 or 2' }); return; }
+        if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'fullscreen-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
         saveMapSettings(sock, 'fullscreen-reply', { fullscreen: msg.on }, 'the cluster map fullscreen');
         followPanel('the cluster map fullscreen ' + fullscreenText(msg.on));
         return;

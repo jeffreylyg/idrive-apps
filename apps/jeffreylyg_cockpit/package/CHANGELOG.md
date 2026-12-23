@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The turn card, lanes and arrival time it drew in the central map area for
+Maps on cluster's earlier Windowed map are gone with that layout: with
+Windowed map (the central map area) the turn card is Maps on cluster's, and
+this app draws nothing there. Fullscreen with dials is as before.
+
 ## 0.1.0.9
 
 The cluster-render client it ships is cluster-render 0.10.0's (upstream's

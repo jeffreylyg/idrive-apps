@@ -209,8 +209,9 @@ void MapFeed::make_layer()
             shape_.crop_w = crop.w;
             shape_.crop_h = crop.h;
         } else {
-            /* the map is a larger part of the picture, scaled to the map's
-             * frame (wide_whole): the host's part of that, at even places */
+            /* the map is a part of another size than the map's frame (a
+             * wide picture smaller than it): the host's part of that, at
+             * even places */
             const auto in_pic = [](uint32_t v, uint32_t part, uint32_t frame) {
                 return (uint32_t)((uint64_t)v * part / frame) & ~1u;
             };
@@ -276,8 +277,7 @@ void MapFeed::make_layer()
         shape_.black = cfg_.hud_black_background;
     } else if (wide) {
         /* the map slot (or the HUD unscaled): the map's part of the wide
-         * picture, cut out 1:1, or the whole of it scaled to the map's
-         * frame (wide_whole) */
+         * picture, cut out 1:1 */
         scaling_ = true;
         shape_ = ScaleShape();
         shape_.w = src_w_;
@@ -359,9 +359,6 @@ MapRect MapFeed::map_part() const
 {
     const uint32_t w = cfg_.video.w, h = cfg_.video.h;
     if (!wide_source() || src_w_ < w || src_h_ < h)
-        return MapRect{0, 0, src_w_, src_h_};
-    /* the whole picture, where it has the frame's shape */
-    if (cfg_.wide_whole && (uint64_t)src_w_ * h == (uint64_t)src_h_ * w)
         return MapRect{0, 0, src_w_, src_h_};
     const MapRect &c = cfg_.wide_crop;
     if (c.set() && c.w == w && c.h == h && c.fits(src_w_, src_h_) && !(c.x % 2) && !(c.y % 2))
@@ -699,16 +696,6 @@ void MapFeed::set_holes(const std::vector<Hole> &holes)
         return;
     }
     if (wanted || wants_mask())
-        remake_layer();
-}
-
-void MapFeed::set_wide_whole(bool whole)
-{
-    if (whole == cfg_.wide_whole)
-        return;
-    cfg_.wide_whole = whole;
-    /* off the panel a wide picture's layer shows another part of it now */
-    if (layer_ && wide_source() && cfg_.target != "panel")
         remake_layer();
 }
 

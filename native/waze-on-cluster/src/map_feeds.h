@@ -40,13 +40,17 @@
  * map in its slot; 1 the cluster's feed on the renderer's whole-cluster
  * `panel` target (1920x720, over the gauges) instead of `map`, the map
  * under the dial faces and the KOMBI's own gauges seen through the holes
- * of fullscreen_holes; 2 the windowed map: the feed in the map slot
- * again, under the KOMBI's gauges, showing the whole of the phone's
- * whole-cluster picture scaled to the slot (FeedConfig::wide_whole, the HUD
- * too). While `panel` shows, the KOMBI takes its own right-side widget
- * (slot 0x200, the one the BC button pages) off the screen: 2 keeps it, as
- * 0 does, and the phone keeps the geometry of 1, so 1 and 2 swap without a
- * CarPlay restart. A switch between the slot and the panel makes the new
+ * of fullscreen_holes. While `panel` shows, the KOMBI takes its own
+ * right-side widget (slot 0x200, the one the BC button pages) off the
+ * screen. With 1 the phone is asked for the whole cluster's map layout
+ * (wants_fullscreen_layout, kFullscreenLayout: 1632x720, its safe area
+ * Cockpit+'s, in the tool's cluster-map-layouts.json), whose pictures the
+ * decoder marks as wide ones (MapFeed "Wide pictures"), so a switch
+ * restarts nothing; where CarPlay's plan cannot have layouts, patchd plans
+ * the phone's geometry for the whole cluster instead (patchd.js
+ * wantedGeometry), whose pictures are wide by their size. Releases up to
+ * 0.19.1.1 also had 2, the windowed map, read as 0 now. A switch between
+ * the slot and the panel makes the new
  * feed first, started from the newest picture, then drops the old one, so
  * the map never goes blank beyond the panel scene's one-time load. The
  * status's fullscreen is achieved: 1 only while the cluster's feed is on
@@ -74,7 +78,7 @@
  * any more, each way as a switch of the setting does it. The setting is
  * untouched: the status keeps fullscreen
  * 1, its target `map` and gave_way 1 saying where the map is and why.
- * With 0 and 2 the map is in its slot anyway. What the renderer says
+ * With 0 the map is in its slot anyway. What the renderer says
  * counts from its hello to the cluster's feed, so a feed just made for
  * the other target keeps the answer of the one before until its own.
  *
@@ -95,21 +99,31 @@
 
 namespace woc {
 
+/* The whole cluster's map layout, the fullscreen map's: 1632x720, its safe
+ * area 560x500 at 536,110 (the tool's cluster-map-layouts.json, which
+ * patchd's catalogue takes as the installed tool's). */
+extern const char *const kFullscreenLayout;
+
 class MapFeeds {
 public:
     /* base: the cluster's feed; cluster, hud: each on from the start, the
      * HUD at hud_fps frames a second at most; fullscreen: the cluster
-     * map's layout from the start, 0, 1 or 2 (the header's "Fullscreen"). */
+     * map's layout from the start, 0 or 1 (the header's "Fullscreen"; 2,
+     * an earlier release's windowed map, is 0). */
     MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps, unsigned fullscreen = 0);
 
     /* The cluster and the HUD on or off, each at once. */
     void set_cluster(bool on);
     void set_hud(bool on);
-    /* The cluster map in its map slot (0), over the whole cluster (1) or in
-     * its slot from the whole cluster's pictures (2), at once (the header's
-     * "Fullscreen"); kept for a cluster feed made later. Another value is
-     * ignored. */
+    /* The cluster map in its map slot (0) or over the whole cluster (1), at
+     * once (the header's "Fullscreen"); kept for a cluster feed made later.
+     * Another value is ignored. */
     void set_fullscreen(unsigned mode);
+    /* The phone is to draw the cluster map in kFullscreenLayout: fullscreen 1
+     * with a cluster feed, on the panel or giving way (its slot shows the
+     * pictures' wide_crop then, which a switch of layout for a phone call
+     * would only delay). */
+    bool wants_fullscreen_layout() const { return cluster_ && fullscreen_ == 1; }
     /* The fade of the fullscreen map's kombi4 outline (the setting
      * fullscreen_fade, kFadeMin-kFadeMax pixels), at once: a map on the
      * panel has its mask written again, its layer untouched; kept for a

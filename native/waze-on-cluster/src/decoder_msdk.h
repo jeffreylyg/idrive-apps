@@ -167,6 +167,8 @@ struct VideoFrame {
     bool layout;
     /* The layout's part for the HUD (LayoutCrop::hud); unset: all of it. */
     HudPart hud;
+    /* Made by the whole cluster's layout (LayoutCrop::wide): a wide picture. */
+    bool wide_layout;
 };
 
 class Decoder {

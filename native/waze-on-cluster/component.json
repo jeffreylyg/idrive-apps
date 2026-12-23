@@ -250,6 +250,11 @@
       "mode": "0644"
     },
     {
+      "path": "cluster-map-layouts.json",
+      "from": "cluster-map-layouts.json",
+      "mode": "0644"
+    },
+    {
       "path": "collect-logs.sh",
       "from": "tools/collect-logs.sh",
       "mode": "0755"

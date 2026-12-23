@@ -181,12 +181,6 @@ def draw_preview(name):
         rect(478-width/2, y-height/2, width, height, 40, WHITE, PANEL, 7)
         route(478, y, int(width-44), int(height-34))
         dials(y, width)
-    elif name == 'layout-window':
-        cluster(210, enabled=False)
-        route(478, 210, 150, 132)
-        rect(566, 168, 64, 84, 8, DIM)
-        for y in (190, 210, 230):
-            line(580, y, 616, y, colour=DIM, width=4)
     elif name == 'fade':
         rect(208, 88, 540, 244, 40, WHITE, PANEL, 7)
         route(538, 210, 380, 210)
@@ -217,11 +211,11 @@ def dials(y, width):
 
 # Supersample the strokes. A small palette keeps the shipped PNGs compact.
 # Names on the command line draw only those (this fork's: layout-full
-# layout-window fade). Without libimagequant a full-colour PNG: Pillow's own
-# palettes band the glow.
+# fade). Without libimagequant a full-colour PNG: Pillow's own palettes band
+# the glow.
 ALL = ('both cluster hud off profile turn-box card-off card-bottom card-top card-carplay example logs '
        'hud-keep hud-size hud-left hud-right hud-up hud-down hud-centre phone-patch phone-unpatch '
-       'day night auto same-view zoom phone-card restart layout-full layout-window fade').split()
+       'day night auto same-view zoom phone-card restart layout-full fade').split()
 QUANTIZE = features.check('libimagequant')
 for name in sys.argv[1:] or ALL:
     layer = Image.new('RGBA', (W*S, H*S))

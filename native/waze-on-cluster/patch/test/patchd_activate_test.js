@@ -772,13 +772,24 @@ async function conflicts() {
     ok('another build, a mid-panel plan: an install plans the high panel in its place, pending', r.code === 0 && armed() && !!rec() &&
         rec().args[rec().args.indexOf('--panel') + 1] === 'high' && !!marker() && marker().action === 'apply' && disk() === sha(other),
         JSON.stringify([m, r.result, rec()]));
-    /* while the cluster map is fullscreen an install plans the whole cluster's geometry with this version's safe area
-     * (Cockpit+ 0.9.26's), whatever the plan had: how a plan of releases up to 0.15.2.2 (840x570+396+40) moves */
+    /* while the cluster map is fullscreen and the plan has the cluster map's layouts (its record says the patcher
+     * located them) the fullscreen map is a layout: an install plans the map's own geometry */
     var MS = path.join(STATE, 'map.state.conf'), msWas = fs.existsSync(MS) ? fs.readFileSync(MS, 'utf8') : null;
     fs.writeFileSync(MS, 'fullscreen = 1\n');
+    var RECF = inmem.paths('carplay').record;
+    fs.writeFileSync(RECF, JSON.stringify(Object.assign(rec(), { layouts: 'located' })) + '\n');
     headUnitStart();
     r = hook('activate');
     var fa = rec() ? rec().args : [];
+    ok('another build, the cluster map fullscreen, a plan with the layouts: an install plans the map\'s own geometry',
+        r.code === 0 && armed() && fa.indexOf('--res') < 0 && fa.indexOf('--safe') < 0 && fa[fa.indexOf('--panel') + 1] === 'high',
+        JSON.stringify([r.result, rec()]));
+    /* without them (none located here: no Cinemo library) an install plans the whole cluster's geometry with this
+     * version's safe area (Cockpit+ 0.9.26's), whatever the plan had: how a plan of releases up to 0.15.2.2
+     * (840x570+396+40) moves */
+    headUnitStart();
+    r = hook('activate');
+    fa = rec() ? rec().args : [];
     ok('another build, the cluster map fullscreen: an install plans 1632x720 with the safe area 560x500+536+110, pending',
         r.code === 0 && armed() && fa[fa.indexOf('--res') + 1] === '1632x720' && fa[fa.indexOf('--safe') + 1] === '560x500+536+110' &&
         !!marker() && marker().action === 'apply', JSON.stringify([r.result, rec()]));

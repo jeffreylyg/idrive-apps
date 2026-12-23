@@ -168,9 +168,9 @@ below the phone's position arrow and the street name it writes there,
 compact (all on one line); or none. It shows and hides with the map, on
 the map slot or where an app that hosts the map gives it a place ("Inside
 another app's scene" below), not on the HUD. In this fork it is
-Upstream small map's alone (`fullscreen = 0`): over a whole-cluster map,
-Fullscreen with dials or Windowed map, none is drawn, and the Cockpit
-widgets app draws the turn card. The app's **Turn
+Windowed map's alone (`fullscreen = 0`): over the whole-cluster map,
+Fullscreen with dials, none is drawn, and the Cockpit widgets app draws
+the turn card. The app's **Turn
 card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
@@ -347,7 +347,7 @@ shows never sets guidanceState: the navigation keeps a state of its own
 for a phone's guidance and names the phone in guidingProvider, so a
 phone's route never takes the map away. The app shows **Hidden while BMW
 navigation guides**. With `guidance = 0` the map stays. In this fork the
-whole-cluster layouts (Fullscreen with dials, Windowed map) step aside too:
+whole-cluster layout (Fullscreen with dials) steps aside too:
 the cluster is BMW's until the route ends, and the Cockpit widgets app,
 which draws only while the map shows, draws nothing meanwhile.
 
@@ -396,15 +396,25 @@ and the HUD. Older renderers ignore the hint. Set the upload budget with `upload
 
 The map covers the cluster's central map area, 1088x480 on the 1920x720
 panel. The patch's high panel advertises exactly that, so `tex_size` must
-equal it. While the cluster map is fullscreen, patchd advertises 1632x720
-instead, with the safe area 560x500+536+110 (Cockpit+ 0.9.26's, on the same
-cluster): the phone lays its map out for that width, with its car arrow in
-the middle of the cluster, between the Cockpit widgets app's speed readout
-and right-side card, and those pictures are decoded at their own size
-(`wide_size`). With either geometry the phone is
-asked for its map alone, without its own turn card and arrival-time card
-(PATCH.md, Edit 6): over a whole-cluster map the Cockpit widgets app
-(`apps/jeffreylyg_cockpit`) draws both, and without that app nothing
+equal it. While the cluster map is fullscreen (`fullscreen = 1`, Fullscreen
+with dials) the phone lays its map out for 1632x720 instead, with the safe
+area 560x500+536+110 (Cockpit+ 0.9.26's, on the same cluster): its car
+arrow in the middle of the cluster, between the Cockpit widgets app's speed
+readout and right-side card. That is one of the map layouts ("Map layouts"
+above): this tool's own `waze-on-cluster/full`, in its
+`cluster-map-layouts.json`, which the render asks the phone for while
+fullscreen and leaves for `woc/map` (or the phone's `woc/phone`) after, so
+a change of layout moves the phone's map in place and CarPlay keeps
+running; while giving way (below) the phone stays on it. Where CarPlay's
+plan cannot have layouts (Cinemo's library not located), patchd plans
+the phone's geometry itself for the whole cluster while fullscreen
+(1632x720 with the same safe area), and a change to or from it restarts
+CarPlay; its status says which (`fullscreen_layout`). Either way those
+pictures are decoded at their own size: the layout's frames, which the
+decoder marks, or the stream's (`wide_size`). In every layout the phone
+is asked for its map alone, without its own turn card and arrival-time
+card (PATCH.md, Edit 6): over the whole-cluster map the Cockpit widgets
+app (`apps/jeffreylyg_cockpit`) draws both, and without that app nothing
 does; over the central map area's the turn card above does. With
 `fullscreen = 1` the pictures are
 shown 1:1, centred, inside the KOMBI4 bezel's outline (`fullscreen_holes =
@@ -414,14 +424,12 @@ wider where the map's picture is
 bright: a second mask, which cluster-render mixes in by each pixel's
 brightness), so a fullscreen frame costs up to
 about 2.25 times the upload of
-the slot's. With `fullscreen = 2`, the windowed map, the whole picture
-is scaled on the head unit to the map slot (two thirds), under the
-cluster's own gauges: the upload of the slot's frame, and the cluster's
-right-side widget, which it takes off the screen while the whole-cluster
-panel shows, stays. A change between the two moves the map between the
-panel and its slot; CarPlay is not restarted. Until CarPlay restarts after
-`fullscreen` goes to 0, the map slot shows their `wide_crop` (the central
-map area's place, 1:1).
+the slot's. Until the phone is on the map's own layout again after
+`fullscreen` goes to 0 (a moment; without layouts, until CarPlay
+restarts), the map slot shows their `wide_crop` (the central map area's
+place, 1:1). Releases up to 0.19.1.1 also had `fullscreen = 2`, the
+windowed map (the whole picture scaled into the map slot): a saved 2 is
+read as 0.
 
 **During a phone call** the `fullscreen = 1` map leaves the panel, as
 Cockpit+'s does: the cluster shows a call's card in its right-side widget,
@@ -514,7 +522,10 @@ after the phone connected, or registered again at another size or safe
 area) as the largest rect of its shape in the middle of `woc/panel`, made
 at its size, until the next phone connection; none,
 an unknown one or the host hiding the map: `woc/map`. The unhosted cluster
-uses `woc/map` or, for the map app's own CarPlay card, `woc/phone`. With
+uses `woc/map` or, for the map app's own CarPlay card, `woc/phone`; in this
+fork, while the cluster map is fullscreen (Fullscreen with dials), this
+tool's own `waze-on-cluster/full` (its `cluster-map-layouts.json`: the
+whole cluster's 1632x720), whatever a host or the turn card would have. With
 a host's custom layout, the HUD shows the 1088x480 part of it
 around its safe area's centre (or the largest part of that shape it has),
 scaled as `woc/map` is, so the HUD looks the same.

@@ -449,7 +449,8 @@ async function main() {
     await check('fullscreen saved: the render told it before the displays; a patchd before fullscreen: not told it', async () => {
         assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 1)).map((m) => m.cmd), ['fullscreen', 'cluster', 'hud', 'hud']);
         assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 1))[0], { cmd: 'fullscreen', on: '1' });
-        assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0, 0, 2))[0], { cmd: 'fullscreen', on: '2' }, 'the centred layout');
+        assert(!renderCommands(settings(1, 0, 0, 0, 0, 0, 2)).some((m) => m.cmd === 'fullscreen'),
+            'an earlier release\'s windowed map (2), which patchd reads as 0: no command');
         assert(!renderCommands(settings(1, 0, 0, 0, 0, 0)).some((m) => m.cmd === 'fullscreen'), 'no key, no command');
     });
     await check('the fullscreen map\'s fade saved: the render told it in the layout\'s command; a patchd before it, or a width out of range: not told it',

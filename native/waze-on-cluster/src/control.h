@@ -8,7 +8,7 @@
  *                  {"cmd":"hud","hud_width_pct":"0"|"20".."100"}  the HUD map's size
  *                  {"cmd":"hud","hud_x":"-800".."800","hud_y":...}  where it is, from the centre
  *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
- *                  {"cmd":"fullscreen","on":"0"|"1"|"2"}  the cluster map's layout (map_feeds.h "Fullscreen")
+ *                  {"cmd":"fullscreen","on":"0"|"1"}  the cluster map's layout (map_feeds.h "Fullscreen")
  *                  {"cmd":"fullscreen","fade":"28".."160"}  the pixels the fullscreen map's edge fades over
  *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
  *                  {"cmd":"turn_card_size","pct":75..150}  steps of 5; status turn_card_size_pct
@@ -18,7 +18,7 @@
  *                  the navigation does not guide, card_choice.h); kind "none": nothing
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
- *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,"fullscreen":0|1|2,
+ *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,"fullscreen":0|1,
  *                   "turn_card":"off"|"bottom"|"top","carplay_card":0|1}
  *                  carplay_card only when the phone's full layout is available; 1 turns the overlay off;
  *                  and, only while it holds, "hosted":1 (the map is in another app's scene) and

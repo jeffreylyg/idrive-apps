@@ -103,7 +103,7 @@ const untranslated = [];
  * settings, in English and Simplified Chinese; elsewhere t() shows the
  * English word. */
 const ZH = ['zh-CN'];
-const ONLY_IN = { 'Cluster map layout': ZH, 'Upstream small map': ZH, 'Fullscreen with dials': ZH, 'Windowed map': ZH,
+const ONLY_IN = { 'Cluster map layout': ZH, 'Fullscreen with dials': ZH, 'Windowed map': ZH,
     '{0} (restarts CarPlay)': ZH, 'Fullscreen fade width': ZH,
     'Delete logs': ZH, 'Press again to delete': ZH, 'Deleting…': ZH, 'Logs deleted': ZH, 'Delete failed': ZH };
 /* the fade list's widths, and the captions of this fork's rows (src/previews.js) */

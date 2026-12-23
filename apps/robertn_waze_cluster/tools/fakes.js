@@ -241,7 +241,7 @@ class FakeRender extends LineServer {
             this.cluster = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
-        if (msg.cmd === 'fullscreen' && this.fullscreen !== null && ['0', '1', '2'].includes(msg.on)) {
+        if (msg.cmd === 'fullscreen' && this.fullscreen !== null && ['0', '1'].includes(msg.on)) {
             this.fullscreen = Number(msg.on);
             if (!this.statusDelayMs) this._broadcast(this._status());
         }
@@ -294,6 +294,9 @@ class FakePatch extends LineServer {
         this.safe = null;   /* and its safe area: "WxH+X+Y", null for the default */
         this.resWanted = null;     /* res_wanted and safe_wanted in each status (fullscreen); null: none, as before them */
         this.safeWanted = null;
+        /* fullscreen_layout in each status: 1 the fullscreen map is a map layout (its changes restart nothing), 0 the
+         * whole cluster's geometry; undefined: a tool before it (no field) */
+        this.fullscreenLayout = undefined;
         this.mapurl = undefined;   /* the URL edits: 'map' | 'outdated' | 'off' | null; undefined: a daemon that does not send it */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
         this.pending = null;  /* 'apply' | 'revert': the change waiting for a head-unit start */
@@ -376,6 +379,7 @@ class FakePatch extends LineServer {
             ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
         /* undefined: a tool before map layouts (no field) */
         if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
+        if (this.fullscreenLayout !== undefined) s.fullscreen_layout = this.fullscreenLayout;
         return s;
     }
 

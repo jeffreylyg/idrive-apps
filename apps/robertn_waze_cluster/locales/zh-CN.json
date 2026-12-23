@@ -166,7 +166,6 @@
     "These settings need a compatible Android Auto patch. Check the status above.": "这些设置需要兼容的 Android Auto 补丁。请查看上方的状态。",
     "Shown by the cluster": "由仪表盘显示",
     "Cluster map layout": "仪表盘地图样式",
-    "Upstream small map": "上游小地图",
     "Fullscreen with dials": "全屏双表盘",
     "Windowed map": "小窗地图",
     "{0} (restarts CarPlay)": "{0}（需重启 CarPlay）",
@@ -190,12 +189,11 @@
     "130 px": "130 px",
     "145 px": "145 px",
     "160 px": "160 px",
-    "Choose where the map sits on the cluster. Moving to or from the small map restarts CarPlay.": "选择地图在仪表盘上的位置。切换到小地图或从小地图切出都会重启 CarPlay。",
-    "The map in the cluster's central area, as upstream, with this app's turn card.": "地图位于仪表盘中央区域，与上游相同，转向卡片由本应用绘制。",
+    "Choose where the map sits on the cluster.": "选择地图在仪表盘上的位置。",
+    "The map in the cluster's central area, with this app's turn card.": "地图位于仪表盘中央区域，转向卡片由本应用绘制。",
     "The map fills the cluster under the dial faces. The Cockpit widgets app adds the turn card.": "地图铺满仪表盘，位于表盘下方。转向卡片由“仪表盘部件”应用绘制。",
-    "The whole-cluster map scaled into the central area, beside BMW's right-side widget.": "整个仪表盘的地图缩放到中央区域，宝马右侧部件保留。",
     "Set how wide the edge of the Fullscreen with dials map fades out. Wider blends it in more softly.": "设置全屏双表盘地图边缘的羽化宽度。越宽，过渡越柔和。",
-    "With Fullscreen with dials or Windowed map, the Cockpit widgets app draws the turn card.": "使用全屏双表盘或小窗地图时，转向卡片由“仪表盘部件”应用绘制。",
+    "With Fullscreen with dials, the Cockpit widgets app draws the turn card.": "使用全屏双表盘时，转向卡片由“仪表盘部件”应用绘制。",
     "To set the fade, first choose Fullscreen with dials under Cluster map layout.": "要设置羽化宽度，请先在“仪表盘地图样式”中选择“全屏双表盘”。",
     "Delete the saved logs and the map's logs kept on the head unit. Press twice to confirm.": "删除主机上保存的日志和地图日志。按两次确认。"
   }

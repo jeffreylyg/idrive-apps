@@ -554,14 +554,16 @@ class WazeClusterApp extends OnlineApp {
 
     /* This fork's two lists, each as the render says, '—' in place of the
      * first until it has: the cluster map's layout, where one whose pick
-     * restarts CarPlay from the one shown says so (layoutRestartsCarPlay),
-     * and the Fullscreen with dials map's fade width (src/previews.js). */
+     * restarts CarPlay from the one shown says so (layoutRestartsCarPlay:
+     * only without map layouts), and the Fullscreen with dials map's fade
+     * width (src/previews.js). */
     _writeLayoutLists() {
         const c = this._control;
-        const layout = c.fullscreenMode();
+        const layout = c.fullscreenMode(), byLayout = c.fullscreenByLayout();
         this._writeChoices(FULLSCREEN_NAME, t('Cluster map layout'), layout,
-            [t('Upstream small map'), t('Fullscreen with dials'), t('Windowed map')].map((text, row) =>
-                (layout !== null && layoutRestartsCarPlay(FULLSCREEN_MODES[row], layout) ? t('{0} (restarts CarPlay)', text) : text)));
+            [t('Windowed map'), t('Fullscreen with dials')].map((text, row) =>
+                (layout !== null && layoutRestartsCarPlay(FULLSCREEN_MODES[row], layout, byLayout)
+                    ? t('{0} (restarts CarPlay)', text) : text)));
         this._setEnabled(FULLSCREEN_NAME, c.canChooseFullscreen());
         this._writeValueList(FADE_NAME, t('Fullscreen fade width'));
         this._setEnabled(FADE_NAME, c.canChooseFade());

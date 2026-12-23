@@ -73,21 +73,22 @@
  *   the worker; with fullscreen_holes, their mask (half the map's quad,
  *   over it) bound to the map's own layer, drawn by the masked shaders, no
  *   effect on the panel, shown and hidden with the map's layer, none in the
- *   map slot; a 1632x720 picture (the geometry patchd asks for while
- *   fullscreen) 1:1 at 144,0, masked by the kombi4 outline over that quad;
- *   the windowed map (fullscreen 2) and back: the map in its slot
- *   as 1088x480 frames of the whole picture scaled, nothing on the panel;
- *   1 again on the panel under its mask; its outline's fade changed there
- *   (fullscreen_fade): the masks written again on the same layer; 3
- *   ignored; 0 from 2 the picture's
- *   wide_crop cut out 1:1; 2 with 1088x480 pictures the map's frame as it
- *   is; 2 from the start, and beside the HUD, which shows the whole picture
- *   scaled too;
+ *   map slot; a 1632x720 picture (the whole cluster's layout, or the
+ *   geometry patchd asks for while fullscreen without layouts) 1:1 at
+ *   144,0, masked by the kombi4 outline over that quad; the small map
+ *   (fullscreen 0) and back: the map in its slot, the picture's wide_crop
+ *   cut out 1:1, nothing on the panel, the map's own layout wanted; 1 again
+ *   on the panel under its mask, the whole cluster's layout wanted; its
+ *   outline's fade changed there (fullscreen_fade): the masks written again
+ *   on the same layer; 3 and 2 ignored; 1088x480 pictures fullscreen
+ *   fitted to the panel's height; 2 from the start (an earlier release's
+ *   windowed map) the map slot, as 0, beside the HUD;
  * - giving way (giving_way; map_feeds.h "Giving way"): another app asks the
  *   panel to give way (a phone call): the fullscreen map in its slot with
  *   the picture's wide_crop 1:1, the panel left without its linger, the status
- *   fullscreen 1 with gave_way; a layout picked meanwhile; the ask over,
- *   back on the panel; the windowed and the upstream small map untouched;
+ *   fullscreen 1 with gave_way, the whole cluster's layout still wanted; a
+ *   layout picked meanwhile; the ask over, back on the panel; the small
+ *   map untouched;
  *   an ask standing when the feed starts; the asking app gone;
  * - hosted by another app's scene (hosting): the map in its scene at the
  *   host's rect with the host's part of the picture, its own slot released;
@@ -2053,9 +2054,10 @@ static void fullscreen_map()
     };
     feeds.set_bmw_route(true);
     pump(b, feeds, 2000, nullptr);
-    ok("BMW's route in fullscreen: no feed or layer, the status off, the setting kept",
+    ok("BMW's route in fullscreen: no feed or layer, the status off, the setting kept, no layout of the whole cluster "
+       "wanted",
        !feeds.cluster() && layers_now(b) == 0 && feeds.status("decode").state == "off" && feeds.status("decode").bmw_route &&
-           feeds.status("decode").cluster);
+           feeds.status("decode").cluster && !feeds.wants_fullscreen_layout());
     feeds.set_bmw_route(false);
     pump(b, feeds, 2000, &f1);
     ok("BMW's route ended in fullscreen: on the panel again with the next picture",
@@ -2084,9 +2086,9 @@ static void fullscreen_map()
     MapFeeds none(nf, true, false, 10, true);
     none.set_stream(true, false, Picture::Shown);
     pump(n, none, 2000, &f1);
-    ok("a renderer without the panel: the map stays in its slot, fullscreen never achieved",
+    ok("a renderer without the panel: the map stays in its slot, fullscreen never achieved, the map's own layout wanted",
        none.status("decode").state == "showing" && none.status("decode").target == "map" &&
-           !none.status("decode").fullscreen && n.drawing("map", f1, &with) && with);
+           !none.status("decode").fullscreen && !none.wants_fullscreen_layout() && n.drawing("map", f1, &with) && with);
 
     Rig o;
     o.feed.reset();
@@ -2097,12 +2099,14 @@ static void fullscreen_map()
     off.set_stream(true, false, Picture::Shown);
     off.set_fullscreen(true);
     pump(o, off, 500, &f1);
-    ok("the cluster off: fullscreen saved but inert, nothing on any target",
-       !off.wants_frames() && o.svc->compositor().layers().empty() && !off.status("decode").fullscreen);
+    ok("the cluster off: fullscreen saved but inert, nothing on any target, no layout of the whole cluster wanted",
+       !off.wants_frames() && o.svc->compositor().layers().empty() && !off.status("decode").fullscreen &&
+           !off.wants_fullscreen_layout());
     off.set_cluster(true);
     pump(o, off, 2000, &f1);
-    ok("the cluster on then: built straight on the panel",
-       layer_on(o, 1) && off.status("decode").fullscreen && o.drawing("panel", f1, &with) && with);
+    ok("the cluster on then: built straight on the panel, the whole cluster's layout wanted",
+       layer_on(o, 1) && off.status("decode").fullscreen && off.wants_fullscreen_layout() &&
+           o.drawing("panel", f1, &with) && with);
 }
 
 /* A 1920x720 picture (the phone's layout for the whole cluster): its pixels
@@ -2391,13 +2395,11 @@ static void wide_map()
        holes_bright(nf.holes) && map_day_mask(n.gpu, &day_shader) == kday && day_shader && kday.size() == kquad.size() &&
            kday != kquad && kday[0] == 255 && kday[180 * 816 + 408] == 0);
 
-    /* The windowed map (fullscreen 2) and back: the map in its slot
-     * again, under the cluster's own gauges, as 1088x480 frames of the whole
-     * 1632x720 picture scaled down; nothing on the panel (the cluster takes
-     * its right-side widget off the screen while the panel shows), the
-     * phone's pictures as they are; 1 again: on the panel under its mask;
-     * 0 from 2: the slot kept, the picture's wide_crop cut out 1:1 until
-     * CarPlay restarts. */
+    /* The small map (fullscreen 0) and back: the map in its slot, under the
+     * cluster's own gauges, the 1632x720 picture's wide_crop cut out 1:1
+     * (the phone still on the whole cluster's layout); nothing on the panel
+     * (the cluster takes its right-side widget off the screen while the
+     * panel shows); 1 again: on the panel under its mask. */
     Rig q;
     q.feed.reset();
     q.start();
@@ -2416,21 +2418,25 @@ static void wide_map()
     const std::vector<uint8_t> kombi = hole_mask_in(qf.holes, 12, 144, 0, 1632, 720, 816, 360);
     ok("fullscreen 1: the map's own layer on the panel under the kombi4 mask, no effect, nothing in the slot, the status 1",
        layers_on(1, "video").size() == 1 && layers_on(1, "effect").empty() && layers_on(0, "video").empty() &&
-           map_mask(q.gpu, &shader) == kombi && shader && both.status("decode").fullscreen == 1);
-    both.set_fullscreen(2);
+           map_mask(q.gpu, &shader) == kombi && shader && both.status("decode").fullscreen == 1 &&
+           both.wants_fullscreen_layout());
+    both.set_fullscreen(0);
     pump(q, both, 2000, &n1, 1632, 720);
     const crs::Layer *cm = layer_on(q, 0);
     const crs::VideoParams *cmv = video_of(cm);
-    ok("fullscreen 2: one layer, in the map slot, 1088x480 frames of the whole 1632x720 picture scaled to it; nothing on "
-       "the panel; the status 2",
+    ok("fullscreen 0: one layer, in the map slot, the picture's wide_crop cut out 1:1; nothing on the panel; the status "
+       "0, the map's own layout wanted",
        cm && cmv && cmv->w == 1088 && cmv->h == 480 && cm->params.rect.w == 1088 && cm->params.rect.h == 480 &&
-           cm->params.visible && both.status("decode").fullscreen == 2 && both.status("decode").state == "showing" &&
-           both.status("decode").target == "map" && q.drawing("map", scaled_of(n1, 1632, 720, 1088, 480), &with) && with);
+           cm->params.visible && layers_on(1, "video").empty() && both.status("decode").fullscreen == 0 &&
+           both.status("decode").state == "showing" && both.status("decode").target == "map" &&
+           !both.wants_fullscreen_layout() &&
+           q.drawing("map", part_of(n1, 1632, 720, 416, 136, 1088, 480), &with) && with);
     std::vector<uint8_t> n2 = n1;
     for (size_t i = 0; i < n2.size(); i += 7)
         n2[i] = (uint8_t)(n2[i] + 90);
     pump(q, both, 1000, &n2, 1632, 720);
-    ok("fullscreen 2: the next picture scaled whole too", q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
+    ok("fullscreen 0: the next picture's wide_crop too",
+       q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
     both.set_fullscreen(1);
     pump(q, both, 2000, &n2, 1632, 720);
     ok("fullscreen 1 again: on the panel under the kombi4 mask with the newest picture, the slot left",
@@ -2458,13 +2464,13 @@ static void wide_map()
     both.set_fullscreen_fade(200);
     pump(q, both, 300, &n2, 1632, 720);
     ok("fade 20 and 200: ignored", both.status("decode").fullscreen_fade == 84 && map_mask(q.gpu, nullptr) == k84);
-    both.set_fullscreen(2);
+    both.set_fullscreen(0);
     both.set_fullscreen_fade(36);
     pump(q, both, 2000, &n2, 1632, 720);
     std::vector<Hole> h36 = qf.holes;
     holes_set_fade(&h36, 36);
     ok("fade 36 while the map is in its slot: nothing on the panel, the status 36",
-       layers_on(1, "video").empty() && both.status("decode").fullscreen_fade == 36 && both.status("decode").fullscreen == 2);
+       layers_on(1, "video").empty() && both.status("decode").fullscreen_fade == 36 && both.status("decode").fullscreen == 0);
     both.set_fullscreen(1);
     pump(q, both, 2000, &n2, 1632, 720);
     ok("fade 36: the map back on the panel takes it",
@@ -2487,29 +2493,18 @@ static void wide_map()
         ok("fade: the configuration's fullscreen_fade from the start", from_conf.status("decode").fullscreen_fade == 84);
     }
     both.set_fullscreen(3);
+    both.set_fullscreen(2);
     pump(q, both, 300, &n2, 1632, 720);
-    ok("fullscreen 3: ignored", both.status("decode").fullscreen == 1 && layers_on(1, "video").size() == 1);
-    both.set_fullscreen(2);
-    both.set_fullscreen(0);
-    pump(q, both, 2000, &n2, 1632, 720);
-    bool slot = layers_on(1, "video").empty() && layers_on(1, "effect").empty();
-    for (const crs::Layer *l : q.svc->compositor().layers())
-        slot = slot && l->target() == 0;
-    ok("fullscreen 0 from 2: in the map slot, nothing on the panel, the picture's wide_crop cut out 1:1, the status 0",
-       slot && both.status("decode").fullscreen == 0 &&
-           q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
-    both.set_fullscreen(2);
-    pump(q, both, 1000, &n2, 1632, 720);
-    ok("fullscreen 2 from 0: the same slot, the whole picture scaled again, the status 2",
-       layer_on(q, 0) && both.status("decode").fullscreen == 2 &&
-           q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
-    /* 1088x480 pictures (CarPlay not restarted on the whole cluster's
-     * geometry yet): the slot's own frames, as with 0 */
+    ok("fullscreen 3, and 2 (an earlier release's windowed map): ignored",
+       both.status("decode").fullscreen == 1 && layers_on(1, "video").size() == 1);
+    /* 1088x480 pictures (the phone not on the whole cluster's layout yet):
+     * the map's frame fitted to the panel's height */
     pump(q, both, 1500, &f1, 1088, 480);
-    ok("fullscreen 2, 1088x480 pictures: the map's frame as it is", q.drawing("map", f1, &with) && with &&
-                                                                         both.status("decode").fullscreen == 2);
+    ok("fullscreen 1, 1088x480 pictures: the map's frame, fitted to the panel's height",
+       q.drawing("panel", f1, &with) && with && both.status("decode").fullscreen == 1);
 
-    /* From the start; and beside the HUD, which shows the whole picture too. */
+    /* 2 from the start (saved by an earlier release: the windowed map): the
+     * map slot, as 0; beside the HUD. */
     Rig cs(false, 6000, false, true, true);
     cs.feed.reset();
     cs.start();
@@ -2520,21 +2515,16 @@ static void wide_map()
     MapFeeds centre(cf, true, true, 10, 2);
     centre.set_stream(true, false, Picture::Shown);
     pump(cs, centre, 3000, &n1, 1632, 720);
-    const crs::Layer *chl = nullptr;
-    size_t n_panel = 0, n_map = 0;
+    size_t n_panel = 0, n_map = 0, n_hud = 0;
     for (const crs::Layer *l : cs.svc->compositor().layers()) {
         n_panel += l->target() == 1;
         n_map += l->target() == 0;
-        if (l->target() == 2)
-            chl = l;
+        n_hud += l->target() == 2;
     }
-    const crs::VideoParams *chv = video_of(chl);
-    ok("fullscreen 2 from the start: the cluster's feed in the map slot with the whole picture scaled, the status 2",
-       centre.cluster() && centre.cluster()->target() == "map" && centre.cluster()->wide_whole() && n_map == 1 &&
-           !n_panel && centre.status("decode").fullscreen == 2 &&
-           cs.drawing("map", scaled_of(n1, 1632, 720, 1088, 480), &with) && with);
-    ok("fullscreen 2, the HUD beside it: the whole picture scaled to the size it is shown at",
-       chl && chv && chv->w < 1088 && cs.drawing("hud", scaled_of(n1, 1632, 720, chv->w, chv->h), &with) && with);
+    ok("2 from the start: the map slot, as 0: the cluster's feed there with the picture's wide_crop, the status 0",
+       centre.cluster() && centre.cluster()->target() == "map" && n_map == 1 && !n_panel && n_hud == 1 &&
+           centre.status("decode").fullscreen == 0 && !centre.wants_fullscreen_layout() &&
+           cs.drawing("map", part_of(n1, 1632, 720, 416, 136, 1088, 480), &with) && with);
 
     char tmpl[] = "/tmp/woc-wide-XXXXXX";
     const std::string root = mkdtemp(tmpl) ? tmpl : "/nonexistent";
@@ -2571,18 +2561,6 @@ static void wide_map()
     ok("wide, hosted with hosted_vpp_scale: no part asked of the decoder, the host's part of the wide_crop cut out",
        r.st().state == "showing" && r.st().hosted && !r.feed->part().set() && r.feed->scaled_frames() > 0 &&
            r.drawing("panel", part_of(w1, 1920, 720, 416 + 264, 136 + 40, 560, 400), &with) && with);
-    /* the windowed map hosted: the whole 1632x720 picture is the map,
-     * so the host's 560x400 at 264,40 of the map is its 840x600 at 396,60,
-     * scaled to the host's rect */
-    std::vector<uint8_t> hn((size_t)1632 * 1080);
-    for (size_t i = 0; i < hn.size(); i++)
-        hn[i] = (uint8_t)((i * 7 / 5 + 3) & 0xff);
-    r.feed->set_wide_whole(true);
-    r.feed->set_source(1632, 720);
-    r.pump(2500, &hn);
-    ok("wide whole, hosted: the host's part of the whole picture, scaled to its rect",
-       r.st().state == "showing" && r.st().hosted && r.feed->wide_whole() &&
-           r.drawing("panel", scaled_of(hn, 1632, 720, 560, 400, 396, 60, 840, 600), &with) && with);
     design.drop(sc);
     r.pump(500, &w1);
     r.other = nullptr;
@@ -2598,8 +2576,9 @@ static void wide_map()
  * linger; the status keeps fullscreen 1, with the map's target and
  * gave_way, and is due at once; a layout picked meanwhile stays in the
  * slot; the ask over, the map is back on the panel under its mask with the
- * newest picture. The windowed map and the upstream small map are in the
- * slot anyway: nothing moves, and the status never says gave_way. An ask
+ * newest picture; the whole cluster's layout is wanted throughout. The
+ * small map is in the slot anyway: nothing moves, and the status never
+ * says gave_way. An ask
  * that stands when the map's feed starts takes it to the slot once the
  * renderer's hello says so; the asking app gone, it is over. As the
  * service's loop polls the feeds: with their sockets' events. */
@@ -2714,18 +2693,15 @@ static void giving_way()
     pump(q, feeds, 1000, &n2);
     ok("give way: the next picture's wide_crop too", q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
 
+    ok("give way: the whole cluster's layout still wanted (no switch of the phone's for a call)",
+       feeds.wants_fullscreen_layout());
     /* a layout picked during the call: in the slot whichever it is */
-    feeds.set_fullscreen(2);
-    pump(q, feeds, 1000, &n2);
-    st = feeds.status("decode");
-    ok("give way, the windowed map picked meanwhile: the same slot, the whole picture scaled, the status 2 without gave_way",
-       on(q, 0, "video").size() == 1 && on(q, 1, "video").empty() && st.fullscreen == 2 && !st.gave_way &&
-           q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
     feeds.set_fullscreen(0);
     pump(q, feeds, 1000, &n2);
     st = feeds.status("decode");
-    ok("give way, the upstream small map picked meanwhile: the picture's wide_crop cut out 1:1, the status 0",
+    ok("give way, the small map picked meanwhile: the picture's wide_crop cut out 1:1, the status 0",
        on(q, 0, "video").size() == 1 && on(q, 1, "video").empty() && st.fullscreen == 0 && !st.gave_way &&
+           !feeds.wants_fullscreen_layout() &&
            q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
     feeds.set_fullscreen(1);
     pump(q, feeds, 1000, &n2);
@@ -2743,18 +2719,6 @@ static void giving_way()
            !st.gave_way && st.target == "panel" && st.state == "showing" && q.drawing("panel", n2, &with) && with && moved);
 
     /* in the slot anyway: nothing moves */
-    feeds.set_fullscreen(2);
-    pump(q, feeds, 1500, &n2);
-    const crs::Layer *windowed = on(q, 0, "video").size() == 1 ? on(q, 0, "video")[0] : nullptr;
-    const uint32_t windowed_id = windowed ? windowed->id() : 0;
-    cockpit.give_way("panel", true);
-    pump(q, feeds, 1000, &n2);
-    st = feeds.status("decode");
-    ok("give way: the windowed map stays as it is, the same layer, the status 2 without gave_way",
-       on(q, 0, "video").size() == 1 && on(q, 0, "video")[0]->id() == windowed_id && on(q, 1, "video").empty() &&
-           st.fullscreen == 2 && !st.gave_way && st.state == "showing" &&
-           q.drawing("map", scaled_of(n2, 1632, 720, 1088, 480), &with) && with);
-    cockpit.give_way("panel", false);
     feeds.set_fullscreen(0);
     pump(q, feeds, 1500, &n2);
     const crs::Layer *small = on(q, 0, "video").size() == 1 ? on(q, 0, "video")[0] : nullptr;
@@ -2762,7 +2726,7 @@ static void giving_way()
     cockpit.give_way("panel", true);
     pump(q, feeds, 1000, &n2);
     st = feeds.status("decode");
-    ok("give way: the upstream small map stays as it is, the same layer, the status 0 without gave_way",
+    ok("give way: the small map stays as it is, the same layer, the status 0 without gave_way",
        small_id && on(q, 0, "video").size() == 1 && on(q, 0, "video")[0]->id() == small_id && on(q, 1, "video").empty() &&
            st.fullscreen == 0 && !st.gave_way && st.state == "showing" &&
            q.drawing("map", part_of(n2, 1632, 720, 416, 136, 1088, 480), &with) && with);
@@ -2916,10 +2880,10 @@ static void turn_card()
 }
 
 /* The turn card and the fullscreen layouts: the card is the small map's
- * (fullscreen 0). With a whole-cluster layout (1, on the panel; 2, the
- * windowed map) the phone is asked for the map alone and the Cockpit
- * widgets app draws the turn card over it, so none is drawn here; back at
- * 0 it shows again, over the map's new layer. */
+ * (fullscreen 0). With the whole-cluster layout (1, on the panel) the
+ * phone is asked for the map alone and the Cockpit widgets app draws the
+ * turn card over it, so none is drawn here; back at 0 it shows again, over
+ * the map's new layer. */
 static void card_with_layouts()
 {
     const std::vector<uint8_t> f1 = atlas(21);
@@ -2967,9 +2931,6 @@ static void card_with_layouts()
     pump(b, feeds, 2000, &f1);
     ok("card and layouts: fullscreen with dials, the map on the panel: no card",
        !card_layer(&b) && feeds.status("decode").target == "panel");
-    feeds.set_fullscreen(2);
-    pump(b, feeds, 2000, &f1);
-    ok("card and layouts: the windowed map: no card", !card_layer(&b) && feeds.status("decode").target == "map");
     feeds.set_fullscreen(0);
     pump(b, feeds, 2000, &f1);
     c = card_layer(&b);

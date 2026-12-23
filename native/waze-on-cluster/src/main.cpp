@@ -176,10 +176,10 @@ public:
                 log_warn("cluster: iDrive 8's cluster draws the map itself; it stays on");
         } else if (cmd == "fullscreen" && (on != msg.end() || fade != msg.end())) {
             if (on != msg.end()) {
-                if (on->second == "0" || on->second == "1" || on->second == "2")
+                if (on->second == "0" || on->second == "1")
                     feeds_->set_fullscreen((unsigned)(on->second[0] - '0'));
                 else
-                    log_warn("fullscreen: on must be 0, 1 or 2, not %s", on->second.c_str());
+                    log_warn("fullscreen: on must be 0 or 1, not %s", on->second.c_str());
             }
             /* and how wide its edge fades */
             if (fade != msg.end()) {
@@ -448,7 +448,11 @@ public:
             const LayoutServe &s = p.state.serve();
             if (s.n != p.served) {
                 p.served = s.n;
-                producer->set_layout(s, k);
+                /* the fullscreen map's layout: wide pictures (this fork's
+                 * MapFeed "Wide pictures"), each marked by the decoder */
+                LayoutServe w = s;
+                w.crop.wide = s.id == kFullscreenLayout;
+                producer->set_layout(w, k);
                 log_info("%s", describe(k).c_str());
             }
         }
@@ -777,9 +781,17 @@ int serve(Config cfg)
         const int64_t now = now_ms();
         server.tick(now, guided && guidance.guiding() == 1);
         feed.set_bmw_route(guided && guidance.bmw_route());
-        /* Hosts choose their own layout. A HUD on its own keeps the map alone. */
-        const bool phone = card.phone() && feed.cluster() && !feed.cluster()->hosted();
-        if (!id8) layouts.tick(now, server.test_layout().empty() ? feed.host_layout() : server.test_layout(), phone, &producer);
+        /* Hosts choose their own layout. A HUD on its own keeps the map alone.
+         * The fullscreen map (this fork) is the whole cluster's layout,
+         * whatever a host or the turn card would have. */
+        const bool full = feed.wants_fullscreen_layout();
+        const bool phone = !full && card.phone() && feed.cluster() && !feed.cluster()->hosted();
+        if (!id8)
+            layouts.tick(now,
+                         !server.test_layout().empty() ? server.test_layout()
+                         : full                         ? std::string(kFullscreenLayout)
+                                                        : feed.host_layout(),
+                         phone, &producer);
         uint64_t id = 0;
         bool same = false;
         OutputPart part;

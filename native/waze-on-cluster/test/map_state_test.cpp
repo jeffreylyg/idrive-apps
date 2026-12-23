@@ -77,7 +77,8 @@ int main()
     std::ofstream(path) << "fullscreen = 2\n";
     c = conf();
     load_map_state(&c, path);
-    ok("fullscreen 2 (the windowed map) taken", settings(c) == "1 0 60 0 0 0 2 52");
+    ok("fullscreen 2 (an earlier release's windowed map) taken: the map feeds read it as 0",
+       settings(c) == "1 0 60 0 0 0 2 52");
     std::ofstream(path) << "fullscreen_fade = 28\n";
     c = conf();
     load_map_state(&c, path);

@@ -33,11 +33,10 @@ const MAIN = {
     // This fork's layouts and fade width (waze_cluster_control.js FULLSCREEN_MODES, FADE_STEPS).
     wocFullscreen: {
         image: 'cluster',
-        text: 'Choose where the map sits on the cluster. Moving to or from the small map restarts CarPlay.',
+        text: 'Choose where the map sits on the cluster.',
         choices: [
-            { label: 'Upstream small map', image: 'cluster', text: "The map in the cluster's central area, as upstream, with this app's turn card." },
-            { label: 'Fullscreen with dials', image: 'layout-full', text: 'The map fills the cluster under the dial faces. The Cockpit widgets app adds the turn card.' },
-            { label: 'Windowed map', image: 'layout-window', text: "The whole-cluster map scaled into the central area, beside BMW's right-side widget." }
+            { label: 'Windowed map', image: 'cluster', text: "The map in the cluster's central area, with this app's turn card." },
+            { label: 'Fullscreen with dials', image: 'layout-full', text: 'The map fills the cluster under the dial faces. The Cockpit widgets app adds the turn card.' }
         ]
     },
     wocFade: Object.assign({}, FADE, { choices: FADE_STEPS.map((px) => Object.assign({ label: fadeLabel(px) }, FADE)) }),
@@ -95,7 +94,7 @@ const HINTS = {
     hudDisabled: 'Update Cluster renderer in the Store. You can still use the map on the cluster.',
     aaPatch: 'Choose Patch under Android Auto first. You can then adjust zoom and the turn card.',
     aaStatus: 'These settings need a compatible Android Auto patch. Check the status above.',
-    cockpitCard: 'With Fullscreen with dials or Windowed map, the Cockpit widgets app draws the turn card.',
+    cockpitCard: 'With Fullscreen with dials, the Cockpit widgets app draws the turn card.',
     fade: 'To set the fade, first choose Fullscreen with dials under Cluster map layout.'
 };
 

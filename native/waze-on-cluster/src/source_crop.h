@@ -37,17 +37,22 @@ struct HudPart {
 /* A layout of the phone's stream (layout_state.h): the part of a picture of
  * crop's size (crop.seq_w x crop.seq_h) that becomes the map, made at
  * out_w x out_h, and of that the part the HUD shows. Unset (crop unset):
- * none. */
+ * none. wide (this fork): the whole cluster's layout, the fullscreen map's
+ * (map_feeds.h kFullscreenLayout), whose pictures the render shows as wide
+ * ones (map_feed.h "Wide pictures"); the decoder marks each picture it
+ * makes with it. */
 struct LayoutCrop {
     SourceCrop crop;
     uint32_t out_w = 0, out_h = 0;
     HudPart hud;
+    bool wide = false;
 
     bool set() const { return crop.enabled(); }
     bool operator==(const LayoutCrop &o) const
     {
         return crop.seq_w == o.crop.seq_w && crop.seq_h == o.crop.seq_h && crop.x == o.crop.x && crop.y == o.crop.y &&
-               crop.w == o.crop.w && crop.h == o.crop.h && out_w == o.out_w && out_h == o.out_h && hud == o.hud;
+               crop.w == o.crop.w && crop.h == o.crop.h && out_w == o.out_w && out_h == o.out_h && hud == o.hud &&
+               wide == o.wide;
     }
     bool operator!=(const LayoutCrop &o) const { return !(*this == o); }
 };

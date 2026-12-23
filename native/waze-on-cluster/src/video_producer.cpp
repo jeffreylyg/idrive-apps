@@ -729,6 +729,7 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
                 back_h_ = f.h;
                 back_part_ = f.part;
                 back_layout_ = f.layout;
+                back_wide_layout_ = f.wide_layout;
                 back_hud_ = f.hud;
                 back_dirty_ = true;
                 repeat_ = false;
@@ -771,9 +772,9 @@ bool VideoProducer::take(std::vector<uint8_t> *frame, uint64_t *id, bool *same, 
     }
     if (hud)
         *hud = back_hud_;
-    if (wide_out)
-        *wide_out = !back_part_.set() && !back_layout_ && cfg_.wide_width && back_w_ == cfg_.wide_width &&
-                    back_h_ == cfg_.wide_height;
+    if (wide_out)   /* a wide sequence's (wide_size), or the whole cluster's layout's */
+        *wide_out = !back_part_.set() && (back_wide_layout_ || (!back_layout_ && cfg_.wide_width &&
+                                                                back_w_ == cfg_.wide_width && back_h_ == cfg_.wide_height));
     *id = back_id_;
     back_dirty_ = repeat_ = false;
     return true;

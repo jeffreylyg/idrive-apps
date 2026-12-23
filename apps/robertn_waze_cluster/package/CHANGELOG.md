@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Cluster map layout** has two choices: **Windowed map** (the central map
+area, as before Upstream small map) and **Fullscreen with dials**. The
+earlier Windowed map, the whole-cluster picture scaled into the central map
+area, is gone. Switching no longer restarts CarPlay, and `(restarts
+CarPlay)` shows only where it still does. Needs the waze-on-cluster
+released with it.
+
 ## 0.11.0.1
 
 Upstream's 0.8.0 to 0.11.0 (below), with this fork's changes: **Cluster map

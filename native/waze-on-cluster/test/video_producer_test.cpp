@@ -16,7 +16,8 @@
  * back to every frame. Layouts (set_layout): from the access unit the
  * switch rule picks, a frame arriving before the notice keeping the layout
  * before, an IDR after it or a frame arriving an interval after it taking
- * the new one, each frame at its layout's size.
+ * the new one, each frame at its layout's size; the whole cluster's
+ * layout's (this fork's fullscreen map) a wide picture, no other's.
  *
  * Linux only: the producer's pipes are pipe2's. */
 #include <arpa/inet.h>
@@ -86,6 +87,7 @@ struct Picture {
     size_t bytes = 0;        /* its atlas's */
     woc::OutputPart part;    /* the part of the frame it is */
     uint32_t w = 0, h = 0;   /* its size */
+    bool wide = false;       /* a wide picture (take's wide) */
 };
 
 static Picture next_picture(VideoProducer &p, int timeout_ms)
@@ -97,7 +99,8 @@ static Picture next_picture(VideoProducer &p, int timeout_ms)
         struct pollfd pfd = {p.ready_fd(), POLLIN, 0};
         poll(&pfd, 1, (int)(end - now));
         uint64_t id = 0;
-        if (p.take(&frame, &id, &r.same, &r.part, &r.w, &r.h)) {
+        woc::HudPart hud;
+        if (p.take(&frame, &id, &r.same, &r.part, &r.w, &r.h, &hud, &r.wide)) {
             r.got = true;
             r.at = now_ms();
             r.bytes = frame.size();
@@ -416,6 +419,21 @@ static void layouts()
     r = next_picture(p, 1000);
     ok("layouts: an IDR right after the notice takes it", r.got && r.content == 13 && r.w == 1088 && r.h == 480);
     ok("layouts: the switch at the IDR described", p.layout_switch().find("woc/map at an IDR") == 0);
+    ok("layouts: a layout's picture is not a wide one", !r.wide);
+    /* the whole cluster's layout (this fork's fullscreen map, LayoutCrop::wide):
+     * its pictures wide ones */
+    woc::LayoutServe full = layout("waze-on-cluster/full", 1632, 720, 1632, 720, -1);
+    full.crop.crop.x = 144;
+    full.crop.wide = true;
+    p.set_layout(full);
+    rtp.send(nullptr, false, 15);
+    r = next_picture(p, 1000);
+    ok("layouts: the whole cluster's layout: 1632x720, a wide picture",
+       r.got && r.content == 15 && r.w == 1632 && r.h == 720 && r.wide);
+    p.set_layout(layout("woc/map", 1088, 480, 1088, 480, -1));
+    rtp.send(nullptr, false, 16);
+    r = next_picture(p, 1000);
+    ok("layouts: the map's again: not wide", r.got && r.content == 16 && r.w == 1088 && !r.wide);
     /* none: the whole picture at the texture's size, as without layouts */
     p.set_layout(woc::LayoutServe());
     rtp.send(nullptr, false, 14);

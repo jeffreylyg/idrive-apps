@@ -239,10 +239,14 @@ value to one shared OTHER table value, with slot 7 holding that OTHER value
 (stock) or slot 9's or 10's (patched). The stock and patched slot values are
 read from the table itself.
 
-In this fork the app applies IC_HIGH, as upstream. While the cluster map is
-fullscreen (1 over the whole cluster or 2 the windowed map alike: both
-show the phone's whole-cluster picture, so a change between the two
-restarts nothing), `patchd` gives it `--res 1632x720 --safe 560x500+536+110`, the
+In this fork the app applies IC_HIGH, as upstream. The fullscreen cluster
+map (the setting 1, over the whole cluster) is a map layout of the phone's
+stream where the plan has the cp-layouts line ("CarPlay's cluster map
+layouts": the tool's own `waze-on-cluster/full`, 1632x720 with the safe
+area below), and the plan stays the central map area's. Only where it
+cannot have that line (Cinemo's library not located: `patchd`
+`fullscreenByLayout`, carplay_patch.js `layoutsWhyNot`) does `patchd` give
+it, while the map is fullscreen, `--res 1632x720 --safe 560x500+536+110`, the
 geometry Cockpit+ (github.com/Hyperionism/idrive7-cockpit-plus) runs on a
 G20's KOMBI4 since its 0.9.26, so the phone lays its map out for the whole
 width the fullscreen map shows (waze-on-cluster.conf `wide_size`), with its
@@ -255,10 +259,11 @@ those three and put the arrow 35 px higher. With either
 geometry the phone is asked for its map alone (Edit 6): over a
 whole-cluster map the turn card and the arrival time are drawn by the
 Cockpit widgets app (`apps/jeffreylyg_cockpit`), over the central map
-area's by the tool's own turn card. A change of the
+area's by the tool's own turn card. Without layouts, a change of the
 setting, or of the driver profile, plans an enabled patch again for the
 geometry it wants (`followPanel`), carplay restarted where it can be; its
-status names that size and safe area (`res_wanted`, `safe_wanted`). A fresh
+status names that size and safe area (`res_wanted`, `safe_wanted`), and
+`fullscreen_layout` whether the fullscreen map is a layout. A fresh
 install plans it too; boot recovery plans the default. An earlier fork
 release's IC_MID plan is planned again at the next change. Fork releases
 up to 0.14.25.4 recorded `--showui map` among a whole-cluster plan's

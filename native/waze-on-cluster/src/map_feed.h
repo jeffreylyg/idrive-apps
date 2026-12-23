@@ -89,18 +89,17 @@
  * shown at, so it looks as it does with woc/map.
  *
  * Wide pictures (this fork): a phone told the whole cluster's geometry (the
- * patch's high panel at 1632x720 while fullscreen) lays its map out for all
- * of it, and the decoder hands those pictures over at their own size
- * (VideoProducer's wide_width), so the pictures are larger than the map's
- * frame (set_source), which stays the texture's: they are not a layout's
- * (a plan at that size has no layouts), and set_frame_size ends them. On
+ * whole cluster's map layout, MapFeeds kFullscreenLayout, or the patch's
+ * high panel at 1632x720 where CarPlay's plan has no layouts) lays its map
+ * out for all of it, and the decoder hands those pictures over at their
+ * own size (VideoProducer's wide_width, or that layout's frames, which the
+ * decoder marks), so the pictures are larger than the map's frame
+ * (set_source), which stays the texture's; set_frame_size ends them. On
  * `panel` (fullscreen) the layer shows the whole picture: at its own size,
  * or scaled to the map's frame (FeedConfig::fullscreen_full_res).
  * Everywhere else the map is a part of the picture (map_part): its
  * wide_crop (the map's frame's size, around the phone's safe area), cut out
- * 1:1 by the scaling worker for the map slot; or, with
- * FeedConfig::wide_whole, the whole picture, scaled by the worker to the
- * map's frame (1632x720 to 1088x480: two thirds). The HUD and a host scale
+ * 1:1 by the scaling worker for the map slot. The HUD and a host scale
  * from that part. VPP never makes a part of a wide picture. A new size
  * makes the layer again; no picture of the old size goes to it.
  *
@@ -161,12 +160,6 @@ struct FeedConfig {
      * the map, of video.w x video.h; unset, or not of that size inside the
      * picture: the picture's centre. */
     MapRect wide_crop;
-    /* A wide picture off `panel` (the map slot, the HUD, a host): 1 the map
-     * is the whole picture, scaled to video.w x video.h, where the picture
-     * has that shape (1632x720 for 1088x480; another shape: as 0); 0 its
-     * wide_crop, cut out 1:1. MapFeeds sets it for the windowed map
-     * (fullscreen 2). */
-    bool wide_whole = false;
     /* A wide picture on `panel`: 1 sent at its own size; 0 scaled to video.w
      * x video.h, which the KOMBI's GPU scales back up (the upload of the
      * map's frame, softer). */
@@ -238,8 +231,7 @@ struct FeedStatus {
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     /* the cluster map's layout, achieved (MapFeeds): 0 in its slot, 1 over
-     * the whole cluster (fullscreen_holes), 2 in its slot from the whole
-     * cluster's pictures (the windowed map) */
+     * the whole cluster (fullscreen_holes) */
     unsigned fullscreen = 0;
     /* fullscreen 1 and the map in its slot meanwhile: the panel gives
      * way (MapFeeds "Giving way": a phone call, the steering wheel's list) */
@@ -311,10 +303,6 @@ public:
     void set_source(uint32_t w, uint32_t h);
     uint32_t source_w() const { return src_w_; }
     uint32_t source_h() const { return src_h_; }
-    /* FeedConfig::wide_whole from now on, at once: a layer off `panel`
-     * showing a wide picture is made again for the other part of it. */
-    void set_wide_whole(bool whole);
-    bool wide_whole() const { return cfg_.wide_whole; }
     /* The see-through shapes on `panel` (the header's "Holes") from now on,
      * at once: a mask the layer samples is written again, the layer and
      * its assets as they are; shapes that need another set of masks (none
@@ -442,9 +430,8 @@ private:
     void drop_layer();
     /* The pictures are larger than the map's frame (set_source). */
     bool wide_source() const { return src_w_ != cfg_.video.w || src_h_ != cfg_.video.h; }
-    /* The map's part of a picture: all of it, or a wide picture's wide_crop
-     * (all of a wide picture too with wide_whole, where it has the frame's
-     * shape). */
+    /* The map's part of a picture: all of it, or a wide picture's
+     * wide_crop. */
     MapRect map_part() const;
     /* The host of the feed's target from now on (into empty: none): the
      * layer made again where it goes, or none while hidden. */

@@ -155,11 +155,11 @@
           "rows": [
             {
               "ItemText": {
-                "value": "Upstream small map",
+                "value": "Windowed map",
                 "type": "Text"
               },
               "ItemSelectionText": {
-                "value": "Upstream small map",
+                "value": "Windowed map",
                 "type": "Text"
               }
             },
@@ -170,16 +170,6 @@
               },
               "ItemSelectionText": {
                 "value": "Fullscreen with dials",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Windowed map",
-                "type": "Text"
-              },
-              "ItemSelectionText": {
-                "value": "Windowed map",
                 "type": "Text"
               }
             }

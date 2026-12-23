@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-only
 'use strict';
 /**
- * Draws what the app would put on the cluster into PNG files, on a computer:
+ * Draws what the app would put on the cluster into a PNG file, on a computer:
  *
  *   node tools/preview.js [out folder]        (default: the system's temp folder)
  *
- * One picture per layout: the 1920x720 cluster with Fullscreen with dials
- * (every widget and outer readout, on the panel), and with Windowed map (the turn card, the
- * lanes and the arrival capsule, in the 1088x480 map slot at 416,120). The cluster's
- * own gauges and the map are not drawn: a dark field stands for the map, an
- * outline for the map slot. The values are made up (a route with its lanes, a song).
+ * The 1920x720 cluster with Fullscreen with dials (every widget and outer readout, on the
+ * panel); with Windowed map the app draws nothing. The cluster's own gauges and the map are
+ * not drawn: a dark field stands for the map. The values are made up (a route with its
+ * lanes, a song).
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const JS = path.join(__dirname, '..', 'package', 'javascript');
-const { OverlayRenderer, MAP_SLOT } = require(path.join(JS, 'overlay_renderer'));
+const { OverlayRenderer } = require(path.join(JS, 'overlay_renderer'));
 const { Canvas } = require(path.join(JS, 'kit', 'canvas'));
 const units = require(path.join(JS, 'units'));
 
 const PANEL = { w: 1920, h: 720 };
-const SLOT_AT = { x: 416, y: 120 };
 
 /* The lanes before a right turn: two to take, of four. */
 const LANES = {
@@ -79,20 +77,11 @@ function picture(layout, settings, road) {
     r.render(model(road), settings, 1000);
     const out = new Canvas(PANEL.w, PANEL.h);
     out.clear([14, 22, 34, 255]);
-    // the map slot's outline
-    const edge = [70, 92, 120, 255];
-    for (let x = SLOT_AT.x; x < SLOT_AT.x + MAP_SLOT.w; x++) {
-        [SLOT_AT.y, SLOT_AT.y + MAP_SLOT.h - 1].forEach((y) => { const d = (y * out.w + x) * 4; edge.forEach((v, i) => { out.d[d + i] = v; }); });
-    }
-    for (let y = SLOT_AT.y; y < SLOT_AT.y + MAP_SLOT.h; y++) {
-        [SLOT_AT.x, SLOT_AT.x + MAP_SLOT.w - 1].forEach((x) => { const d = (y * out.w + x) * 4; edge.forEach((v, i) => { out.d[d + i] = v; }); });
-    }
     const drawn = [];
     Object.keys(r.layers).forEach((name) => {
         const l = r.layers[name];
         if (!l.visible) return;
-        const at = l.target === 'map' ? SLOT_AT : { x: 0, y: 0 };
-        blit(out, l.cv, at.x + l.rect.x, at.y + l.rect.y);
+        blit(out, l.cv, l.rect.x, l.rect.y);
         drawn.push(`${name}@${l.target} ${l.rect.x},${l.rect.y} ${l.rect.w}x${l.rect.h}`);
     });
     return { png: out.png(), drawn };
@@ -109,7 +98,7 @@ function main() {
         displayTarget: 'cluster', clusterSlotMode: 'panel_only', hudNavMode: 'yield_route', hudHeadway: 'off',
         hudLine1: 'off', hudLine2: 'off', hudLine3: 'off',
     });
-    [['panel', 'fullscreen-with-dials', 'Main Street'], ['slot', 'windowed-map', '中关村大街']].forEach(([layout, name, road]) => {
+    [['panel', 'fullscreen-with-dials', 'Main Street']].forEach(([layout, name, road]) => {
         const p = picture(layout, settings, road);
         const file = path.join(dir, `cockpit-${name}.png`);
         fs.writeFileSync(file, p.png);

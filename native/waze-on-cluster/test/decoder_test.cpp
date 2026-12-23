@@ -112,6 +112,7 @@ struct Run {
     std::vector<uint8_t> pictures;   /* the atlases' first bytes */
     bool whole = true;               /* every atlas one level throughout */
     std::vector<int> held;           /* each frame's VideoFrame::held */
+    std::vector<bool> wides;         /* and its wide_layout */
     uint32_t ow = 1088, oh = 480;    /* the size every frame comes at */
     OutputPart part;                 /* and the part it is (set_part) */
 
@@ -131,6 +132,7 @@ struct Run {
             expect(f.w == ow && f.h == oh && f.part == part, "every frame of the output size, the part it is");
             expect(!(f.same && f.atlas), "the same picture has no atlas");
             held.push_back(f.held);
+            wides.push_back(f.wide_layout);
             frames.push_back(f.atlas ? (*f.atlas)[0] : f.same ? 0 : -1);
             if (!f.atlas)
                 return;
@@ -747,6 +749,27 @@ int main()
         r.feed(nullptr, false, 3);
         expect(count("vpp 0,0,1088,480") == 2 && count("vpp 0,0,1920,720") == 1 && r.pictures.back() == 3,
                "between access units: from the next one");
+    }
+    {
+        /* The whole cluster's layout (LayoutCrop::wide, this fork's
+         * fullscreen map): each of its pictures marked wide, the map's not. */
+        Run r("");
+        LayoutCrop full = layout(144, 0, 1632, 720, 1632, 720);
+        full.wide = true;
+        r.dec.set_layout(map);
+        r.sequence("1920x720", 2, 1);
+        r.dec.set_layout(full);
+        r.ow = 1632;
+        r.oh = 720;
+        r.feed(nullptr, false, 3);
+        r.feed(nullptr, false, 4);
+        expect(count("vpp 144,0,1632,720") == 2 && r.wides == std::vector<bool>({false, false, true, true}),
+               "the whole cluster's layout: its pictures marked wide, the map's not");
+        r.dec.set_layout(map);
+        r.ow = 1088;
+        r.oh = 480;
+        r.feed(nullptr, false, 5);
+        expect(r.wides.back() == false, "the map's layout again: not wide");
     }
     {
         /* An SPS without its PPS in its access unit: the sequence's size

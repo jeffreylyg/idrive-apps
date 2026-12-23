@@ -89,41 +89,34 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   or **Cluster and HUD (experimental)**; the HUD map shows while the
   cluster shows CarPlay's map.
 - **Cluster map layout** (iDrive 7): where the map sits on the cluster:
-  - **Upstream small map** (the default): the central map area, as
-    upstream. The phone lays its map out for that area.
+  - **Windowed map** (the default): the central map area, as upstream.
+    The phone lays its map out for that area.
   - **Fullscreen with dials:** the map fills the cluster inside the
     gauges' outline, in a band between the cluster's top and its bottom
     bar, its edge fading out (the outline and fade of Cockpit+ 0.9.22's
     fullscreen). **The dial faces are covered**; the speed scale, the
     outer readouts, the top of the cluster, the bottom bar with the gear
     indicator and the warning lights stay visible.
-  - **Windowed map:** the fullscreen picture in a window: the map in the
-    central map area again, under BMW's own gauges, showing the phone's
-    whole-cluster picture scaled down to it (two thirds). BMW's right-side
-    widget, the one the BC button pages, stays: the cluster takes it off
-    the screen whenever a map covers the whole cluster. Whether the map's
-    text reads smaller than in Upstream small map has not been compared on
-    a car: the picture is scaled to two thirds, but the phone is given more
-    pixels for the same size of glass and may draw its map larger for them.
 
-  In Fullscreen with dials and Windowed map CarPlay's patch gives the
-  phone the whole cluster's layout (1632x720, as Cockpit+ does on this
-  cluster). In every layout it asks the phone for its map alone: the phone
-  draws neither its turn card nor its arrival-time card on the cluster.
-  The Cockpit widgets app (below) draws both over the map in these two
-  layouts; **without that app the cluster shows the map and no turn
-  card**, as with Cockpit+'s own fullscreen. In Upstream small map the
-  patch is the central map area's, as upstream, and the turn card is this
-  tool's own (**Turn card**, below). Switching between Fullscreen with
-  dials and Windowed map is immediate (the map moves between
-  the whole cluster and the central map area; CarPlay keeps running);
-  switching to or from Upstream small map restarts CarPlay (the phone
-  reconnects), or waits for a head-unit restart where CarPlay cannot be
-  restarted. The list says which: a layout whose pick restarts CarPlay
-  from the one shown reads `… (restarts CarPlay)`. The layout shown is the
-  one the map is actually in; the list is greyed while the map is off
-  the cluster or the installed tool is an older one. In Fullscreen with
-  dials a theme hosting the map is ignored.
+  In Fullscreen with dials the phone lays its map out for the whole
+  cluster (1632x720, as Cockpit+ does on this cluster): one of the map
+  layouts CarPlay is given
+  ([waze-on-cluster's "Map layouts"](../../native/waze-on-cluster/README.md#map-layouts)),
+  so switching between the two moves the phone's map at once and CarPlay
+  keeps running. Where CarPlay's patch cannot have map layouts, the patch
+  itself is the whole cluster's while in Fullscreen with dials, and
+  switching restarts CarPlay (the phone reconnects), or waits for a
+  head-unit restart where CarPlay cannot be restarted; the list then says
+  so: a layout whose pick restarts CarPlay from the one shown reads
+  `… (restarts CarPlay)`. In every layout the phone is asked for its map
+  alone: it draws neither its turn card nor its arrival-time card on the
+  cluster. The Cockpit widgets app (below) draws both over the map in
+  Fullscreen with dials; **without that app the cluster shows the map and
+  no turn card there**, as with Cockpit+'s own fullscreen. In Windowed map
+  the turn card is this tool's own (**Turn card**, below). The layout
+  shown is the one the map is actually in; the list is greyed while the
+  map is off the cluster or the installed tool is an older one. In
+  Fullscreen with dials a theme hosting the map is ignored.
 
   **Cockpit widgets**, a separate app of this repository
   ([its README](../jeffreylyg_cockpit/README.md)), draws over the map and
@@ -132,9 +125,8 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   trip values, tyres) and readouts round the gauges (brake pressure, oil
   and coolant temperature, cabin temperature, the 12 V battery) with
   Fullscreen with dials, where the map covers BMW's digital speed and the
-  cluster takes its right-side widget off the screen; the turn card, the
-  lanes and the arrival time with Windowed map; nothing with Upstream
-  small map.
+  cluster takes its right-side widget off the screen; nothing with
+  Windowed map.
   During a phone call that app also has the Fullscreen with dials map
   give the cluster back, as Cockpit+ does: the map moves to the central
   map area until the call is over, so the cluster shows its own speed and
@@ -182,8 +174,8 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   by the phone.
 - **Show an example** previews our card on the cluster for 10 seconds.
   This button is hidden when the map app draws the card.
-- Our turn card is Upstream small map's: with **Fullscreen with dials** or
-  **Windowed map** the Cockpit widgets app draws the turn card instead, and
+- Our turn card is Windowed map's: with **Fullscreen with dials** the
+  Cockpit widgets app draws the turn card instead, and
   this list reads `Turn card: —`, greyed with **Size** and **Show an
   example**.
 - While our turn card is on and the navigation guides with the map on the
@@ -352,7 +344,7 @@ The Logs page uses the download address to generate its QR code on demand.
   stays clear. Run `python3 tools/make_previews.py` with Pillow built
   with libimagequant to redraw the set, or name the pictures to redraw
   only those. Without libimagequant it writes full-colour PNGs, as this
-  fork's `layout-full`, `layout-window` and `fade` are: Pillow's own
+  fork's `layout-full` and `fade` are: Pillow's own
   palettes band the glow.
 - `node tools/test_page.js` checks coverage, focus changes, image dimensions
   and QR replacement on iDrive 7. Hmi8 has its own RHMI description with a native drop-down and a square QR preview.

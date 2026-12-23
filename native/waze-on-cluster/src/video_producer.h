@@ -149,7 +149,8 @@ public:
      * the part of the frame it is (set_part; unset: the whole frame). With
      * w and h, the frame's size: tex_size, the wide size, a layout's or the
      * part's; with wide, whether it is a wide picture (the whole frame at
-     * the wide size, not a layout's). */
+     * the wide size, not a layout's, or the whole cluster's layout's:
+     * LayoutCrop::wide). */
     bool take(std::vector<uint8_t> *frame, uint64_t *id, bool *same, OutputPart *part = nullptr, uint32_t *w = nullptr,
               uint32_t *h = nullptr, HudPart *hud = nullptr, bool *wide = nullptr);
     /* The layout of projection `stream` (Decoder::kLayouts of them) the
@@ -363,6 +364,7 @@ private:
     uint32_t back_w_ = 0, back_h_ = 0;
     OutputPart back_part_;           /* the part of the frame it is */
     bool back_layout_ = false;       /* a layout's (VideoFrame::layout) */
+    bool back_wide_layout_ = false;  /* the whole cluster's layout's (VideoFrame::wide_layout) */
     HudPart back_hud_;               /* its part for the HUD (VideoFrame::hud) */
     uint64_t back_id_ = 0;           /* its number in the decoder's lifetime */
     uint64_t same_total_ = 0;        /* pictures the same as the last (frame_mutex_) */

@@ -299,24 +299,6 @@ const PANEL_ALL_LAYERS = [
     'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'lane_bar', 'eta_pill',
 ];
 const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
-// The windowed map's cards, in the map slot's own pixels (1088x480, at panel 416,120): the
-// turn card at its top with the lanes under it and the arrival capsule at its bottom, centred
-// between the dials.
-const MAP_SLOT = { w: 1088, h: 480 };
-const SLOT_TURN_CARD_BASE = { x: 344, y: 8, w: 400, h: 96 };
-const SLOT_ETA_PILL_BASE = { x: 344, y: 426, w: 400, h: 46 };
-const SLOT_CARD_LAYERS = ['map_turn_card', 'map_lane_bar', 'map_eta_pill'];
-
-/* A card's place in the map slot: its base moved by the card's X/Y offsets, kept inside the slot. */
-function slotCardRect(base, nudgeX, nudgeY) {
-    return {
-        x: clamp(base.x + Math.round(Number(nudgeX) || 0), 0, MAP_SLOT.w - base.w),
-        y: clamp(base.y + Math.round(Number(nudgeY) || 0), 0, MAP_SLOT.h - base.h),
-        w: base.w,
-        h: base.h,
-    };
-}
-
 /* The lanes to draw: the route's lanes right now (NavTracker.snapshot: the shown manoeuvre's, or
  * lanes that came before one), when there are any. */
 function laneRowOf(hn) {
@@ -326,7 +308,7 @@ function laneRowOf(hn) {
 
 /* The lane strip's place: centred under the turn card, a few pixels below it (at the card's own
  * place where the card is switched off), moved by the strip's own offsets. Kept inside its target
- * (the panel, or the map slot). */
+ * (the panel). */
 function laneBarRect(card, cardOn, scale, bounds, nudgeX, nudgeY) {
     const w = Math.round(LANE_BAR_BASE.w * scale);
     const h = Math.round(LANE_BAR_BASE.h * scale);
@@ -1139,7 +1121,7 @@ class OverlayRenderer {
         this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
         this.layoutStore = new LayoutStore(o.layoutPath);
         this.isBench = Boolean(o.allowPanel || process.env.COCKPIT_PLUS_BENCH === '1' || process.env.CLUSTER_METRICS_BENCH === '1');
-        // The map's layout when no waze-on-cluster says it: a test names one (mapLayout: 'panel', 'slot' or
+        // The map's layout when no waze-on-cluster says it: a test names one (mapLayout: 'panel' or
         // 'none'); the bench, and a test that gives no status file, get the panel's, with every widget.
         this.layoutOverride = o.mapLayout || ((this.isBench && !o.wazeStatusPath && !process.env.WAZE_STATUS_PATH) ? 'panel' : '');
         this.mapLayout = 'none';
@@ -1213,23 +1195,22 @@ class OverlayRenderer {
      *   'panel'  Fullscreen with dials: the map over the whole cluster (slot 0x203). The KOMBI's
      *            digital speed is under the map and its right-side widget is off the screen, so
      *            every widget of this app is drawn, on the panel.
-     *   'slot'   Windowed map: the map in the stock map slot (0x100), under the KOMBI's own
-     *            gauges, which keep their speed readout and their right-side widget. Only the
-     *            turn card and the arrival capsule are drawn, inside the map slot.
-     *   'none'   Upstream small map, or no map on the cluster: nothing is drawn; the cluster is BMW's.
+     *   'none'   Windowed map (the map in the stock map slot, 0x100, under the KOMBI's own gauges,
+     *            which keep their speed readout and their right-side widget), or no map on the
+     *            cluster: nothing is drawn; the cluster is BMW's. (A status of an earlier
+     *            waze-on-cluster with fullscreen 2, its windowed map, is the map in its slot too.)
      */
     _mapLayout() {
         if (this.layoutOverride) return this.layoutOverride;
         const st = this.wazeStatus;
         if (!st || st.state !== 'showing') return 'none';
         if (st.target === 'panel') return 'panel';
-        if (st.target === 'map' && st.fullscreen === 2) return 'slot';
         return 'none';
     }
 
     _followMapLayout(layout, panelAllowed) {
         this.mapLayout = layout;
-        this.userMapMode = layout === 'panel' ? 'fullview_dials' : (layout === 'slot' ? 'center_slot' : 'native');
+        this.userMapMode = layout === 'panel' ? 'fullview_dials' : 'native';
         // the name the rest of this file knows the look by: the speed overlay's "auto" is on with it
         this.hostModeActive = (layout === 'panel' && panelAllowed) ? 'fullview_dials' : 'native';
     }
@@ -1486,9 +1467,8 @@ class OverlayRenderer {
         // from its status (_mapLayout):
         //   - Fullscreen with dials: the map on 0x203; every widget on the panel, the speed overlay and the
         //     right-side card among them, as the KOMBI's own are under the map or off the screen.
-        //   - Windowed map: the map in 0x100 under the KOMBI's own gauges, speed and right-side widget;
-        //     only the turn card and the arrival capsule, inside the map slot.
-        //   - Upstream small map, or no map: nothing; the panel is never asked for.
+        //   - Windowed map (the map in 0x100 under the KOMBI's own gauges), or no map: nothing; the panel
+        //     is never asked for.
         const clusterSlotMode = 'panel_only';
         const isOuterOnlyMode = false;
         const canPanel = this.canUsePanel();
@@ -1537,8 +1517,6 @@ class OverlayRenderer {
         // The panel only while the map is on it: these layers never bring the panel up, or keep it
         // up, by themselves (the KOMBI takes its own right-side widget off while the panel shows).
         const panelAllowed = Boolean(wantCluster && canPanel && mapLayout === 'panel' && !phoneCallYield);
-        // The windowed map: the turn card and the arrival capsule go into the map slot.
-        const slotCards = Boolean(wantCluster && mapLayout === 'slot');
         const showMapOverlay = false;
         this._followMapLayout(mapLayout, panelAllowed);
 
@@ -1811,7 +1789,7 @@ class OverlayRenderer {
             }
         }
         let turnCardGuide = null;
-        if (!routeOn || !clusterTurnCardEnabled || !(panelAllowed || slotCards)) {
+        if (!routeOn || !clusterTurnCardEnabled || !panelAllowed) {
             this._turnCardHold = null;
         } else if (activeGuide && (turnAlwaysOn || (turnDistMeters !== null && turnDistMeters <= turnTriggerM))) {
             this._turnCardHold = { untilMs: now + turnHoldMs, guide: activeGuide };
@@ -1826,13 +1804,10 @@ class OverlayRenderer {
         const showClusterTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
         const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
         const showClusterEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj);
-        const showSlotTurnCard = Boolean(slotCards && clusterTurnCardEnabled && turnCardGuide);
-        const showSlotEtaPill = Boolean(slotCards && clusterEtaEnabled && clusterEtaObj);
         // The lanes of the turn ahead, for as long as the route gives any: not held to the turn
         // card's trigger distance (lanes can come before the card does).
         const laneRow = (routeOn && clusterLaneBarEnabled) ? laneRowOf(hn) : null;
         const showClusterLaneBar = Boolean(panelAllowed && laneRow);
-        const showSlotLaneBar = Boolean(slotCards && laneRow);
         const showHudMain = Boolean(
             showHud && (
                 hudLine1 !== 'off' ||
@@ -1853,10 +1828,10 @@ class OverlayRenderer {
             showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
             showHvSocGauge, showCabinTemp,
             showClusterSpeed, showClusterTurnCard, showClusterEtaPill, turnDistMeters,
-            showClusterLaneBar, showSlotLaneBar,
+            showClusterLaneBar,
             hostModeActive: this.hostModeActive,
             userMapMode: this.userMapMode,
-            mapLayout, slotCards, showSlotTurnCard, showSlotEtaPill,
+            mapLayout,
             isNativeMapMode,
             isPureNativeMode,
             isCenterPanelMode,
@@ -2424,52 +2399,6 @@ class OverlayRenderer {
             }
         } else {
             MAP_LAYER_NAMES.forEach((n) => this._setVisible(n, false));
-        }
-
-        // 4. THE WINDOWED MAP'S CARDS, IN THE MAP SLOT (0x100: 1088x480 at panel 416,120; contend: false)
-        if (showSlotTurnCard) {
-            const tcRect = slotCardRect(SLOT_TURN_CARD_BASE, s.turnCardNudgeX, s.turnCardNudgeY);
-            const lTc = this._ensureOrLocal('map_turn_card', Object.assign({ target: 'map', klass: 'overlay', contend: false, visible: true, z: 21 }, tcRect));
-            // the panel's painter at its base size: the slot is 1088x480, the card's size setting is the panel's
-            const tk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
-            if (tk !== lTc._renderedKey || (this.cr && !lTc.prevBuf)) {
-                this._paintClusterTurnCard(lTc.cv, turnCardGuide, units, turnCardPlate, 1, turnCardAlign, turnCardTextOffsetX);
-                lTc._renderedKey = tk;
-            }
-            this._setVisible('map_turn_card', true);
-            this._upload('map_turn_card');
-        } else {
-            this._setVisible('map_turn_card', false);
-        }
-        if (showSlotLaneBar) {
-            // at its standard size, as the slot's cards are: the size settings are the panel's
-            const lbRect = laneBarRect(slotCardRect(SLOT_TURN_CARD_BASE, s.turnCardNudgeX, s.turnCardNudgeY), clusterTurnCardEnabled, 1, MAP_SLOT,
-                s.laneBarNudgeX, s.laneBarNudgeY);
-            const lLb = this._ensureOrLocal('map_lane_bar', Object.assign({ target: 'map', klass: 'overlay', contend: false, visible: true, z: 22 }, lbRect));
-            const lk = [laneBarKey(laneRow), laneBarPlate, lbRect.w + 'x' + lbRect.h].join('|');
-            if (lk !== lLb._renderedKey || (this.cr && !lLb.prevBuf)) {
-                this._paintClusterLaneBar(lLb.cv, laneRow, laneBarPlate, 1);
-                lLb._renderedKey = lk;
-            }
-            this._setVisible('map_lane_bar', true);
-            this._upload('map_lane_bar');
-        } else {
-            this._setVisible('map_lane_bar', false);
-        }
-        if (showSlotEtaPill) {
-            const epRect = slotCardRect(SLOT_ETA_PILL_BASE, s.etaPillNudgeX, s.etaPillNudgeY);
-            const lEp = this._ensureOrLocal('map_eta_pill', Object.assign({ target: 'map', klass: 'overlay', contend: false, visible: true, z: 20 }, epRect));
-            const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
-            const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
-            const epKey = [clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage()].join('|');
-            if (epKey !== lEp._renderedKey || (this.cr && !lEp.prevBuf)) {
-                this._paintClusterEtaPill(lEp.cv, clusterEtaObj, units, etaPillPlate, 1);
-                lEp._renderedKey = epKey;
-            }
-            this._setVisible('map_eta_pill', true);
-            this._upload('map_eta_pill');
-        } else {
-            this._setVisible('map_eta_pill', false);
         }
     }
 
@@ -4047,7 +3976,7 @@ module.exports = {
     CLUSTER_LAYER_NAMES,
     PANEL_ALL_LAYERS,
     MAP_LAYER_NAMES,
-    SLOT_CARD_LAYERS, SLOT_TURN_CARD_BASE, SLOT_ETA_PILL_BASE, MAP_SLOT, slotCardRect, APP_NAME,
+    APP_NAME,
     LANE_BAR_BASE, LANE_BAR_CELL, LANE_BAR_GAP, LANE_BAR_NUDGE, laneBarRect, laneBarKey, laneRowOf,
     drawTextBoldShadow,
 };

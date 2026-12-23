@@ -7,14 +7,14 @@
  *   node test/fork_tests.js
  *
  *  1. The widgets follow the cluster map's layout, read from waze-on-cluster's status: every
- *     widget on the panel with Fullscreen with dials (Cockpit+ 0.9.22's fullscreen), the turn
- *     card and the arrival capsule in the map slot with Windowed map, nothing otherwise; never
- *     a host, never a layer that asks for a slot, never the HUD. The speed readout is
+ *     widget on the panel with Fullscreen with dials (Cockpit+ 0.9.22's fullscreen), nothing
+ *     otherwise (Windowed map, the map in its slot under the KOMBI's own gauges, or no map);
+ *     never a host, never a layer that asks for a slot, never the HUD. The speed readout is
  *     cluster-render's text where it has text layers, a picture where it has not.
  *     During a phone call the panel is asked to give way (cluster-render's give_way) and the
  *     fullscreen layout's widgets go, as Cockpit+ gives its panel back; they return with the map.
- *     The lanes of the turn ahead are drawn under the turn card, in either layout: this fork's
- *     own (Cockpit+ 0.9.22 draws lanes on its HUD only).
+ *     The lanes of the turn ahead are drawn under the turn card: this fork's own (Cockpit+
+ *     0.9.22 draws lanes on its HUD only).
  *  2. Its diagnostics are Cockpit+'s, read-only, and no value is made up by default. Live data records for five
  *     minutes what the car tells the app and the cluster's slot table, with the list of the head unit's SOME/IP
  *     services, where Save logs of Maps on cluster takes them (vehicle_recorder.js).
@@ -36,7 +36,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PKG = path.join(ROOT, 'package');
 const APP_DIR = path.join(PKG, 'javascript');
 const {
-    OverlayRenderer, PANEL_ALL_LAYERS, SLOT_CARD_LAYERS, SLOT_TURN_CARD_BASE, SLOT_ETA_PILL_BASE, MAP_SLOT, slotCardRect, APP_NAME,
+    OverlayRenderer, PANEL_ALL_LAYERS, APP_NAME,
     SPEED_BASE, TURN_CARD_BASE, ETA_PILL_BASE, RIGHT_WIDGET_BASE,
     LANE_BAR_BASE, LANE_BAR_CELL, LANE_BAR_GAP, LANE_BAR_NUDGE, laneBarRect, laneBarKey,
 } = require(path.join(APP_DIR, 'overlay_renderer'));
@@ -194,8 +194,6 @@ function defaultSettings(over) {
  * under the speed and the outer readouts (brake bar, cabin temperature, the two corners). */
 const FULLSCREEN = ['brake_rail', 'cabin_temp', 'corner_left', 'corner_right', 'eta_pill', 'gear_badge', 'guidance_turn_card', 'right_widget', 'speed'];
 const WIDGETS = ['eta_pill', 'guidance_turn_card', 'right_widget', 'speed'];
-/* The windowed map's two cards, on a route that gives no lanes (drivingModel); the lane strip joins them with lanes. */
-const SLOT_CARDS = ['map_eta_pill', 'map_turn_card'];
 /* The lanes before a right turn: four, the two on the right to take (the third goes straight on too). */
 function rightTurnLanes() {
     return {
@@ -244,7 +242,7 @@ function appFixed() {
         };
         const visibleNames = () => Object.keys(r.layers).filter((n) => r.layers[n].visible).sort();
 
-        // Upstream small map (the map in its slot, as upstream): nothing at all, before and after the renderer is there
+        // Windowed map (the map in its slot, as upstream): nothing at all, before and after the renderer is there
         say({ state: 'showing', target: 'map', fullscreen: 0 });
         r.render(model, settings, now);
         assert.strictEqual(r.lastSummary.mapLayout, 'none');
@@ -255,8 +253,8 @@ function appFixed() {
         await frame();
         assert.strictEqual(r.lastSummary.mapLayout, 'none');
         assert.strictEqual(r.lastSummary.panelAllowed, false);
-        assert.strictEqual(env.layers.length, 0, 'Upstream small map: no layer is made');
-        assert.strictEqual(env.frames.length, 0, 'Upstream small map: nothing is drawn');
+        assert.strictEqual(env.layers.length, 0, 'Windowed map: no layer is made');
+        assert.strictEqual(env.frames.length, 0, 'Windowed map: nothing is drawn');
 
         // no map at all, a stream that froze, a status file that is gone: nothing either
         await frame({ state: 'idle', target: 'map', fullscreen: 0 });
@@ -288,51 +286,28 @@ function appFixed() {
         await frame();
         assert.strictEqual(env.frames.length, framesThen, 'the same values draw nothing again');
 
-        // Windowed map: the two cards in the map slot; the panel's layers hidden, so the panel is let go
+        // an earlier release's windowed map (fullscreen 2, the map in its slot): nothing, as with Windowed map
         await frame({ state: 'showing', target: 'map', fullscreen: 2 });
-        assert.strictEqual(r.lastSummary.mapLayout, 'slot');
-        assert.strictEqual(r.lastSummary.panelAllowed, false);
-        assert.strictEqual(env.shown('panel').length, 0, 'nothing of this app keeps the panel, so the KOMBI\'s right-side widget stays');
-        const inSlot = env.shown('map');
-        assert.deepStrictEqual(inSlot.map((l) => [l.x, l.y, l.w, l.h].join(',')).sort(),
-            [SLOT_TURN_CARD_BASE, SLOT_ETA_PILL_BASE].map((b) => [b.x, b.y, b.w, b.h].join(',')).sort());
-        inSlot.forEach((l) => {
-            assert(l.x >= 0 && l.y >= 0 && l.x + l.w <= MAP_SLOT.w && l.y + l.h <= MAP_SLOT.h, 'inside the 1088x480 slot');
-            assert.strictEqual(l.class, 'overlay', 'over the map\'s video layer (class content)');
-        });
-        assert.strictEqual(r.lastSummary.showClusterSpeed, false, 'the KOMBI draws its own speed over the map slot');
-        assert.strictEqual(r.lastSummary.rightWidgetPage, 'off', 'the KOMBI\'s own right-side widget shows');
-        assert.strictEqual(r.lastSummary.showSlotTurnCard, true);
-        assert.strictEqual(r.lastSummary.showSlotEtaPill, true);
-        assert.deepStrictEqual(Object.keys(r.layers).filter((n) => r.layers[n].visible).sort(), SLOT_CARDS);
+        assert.strictEqual(r.lastSummary.mapLayout, 'none');
+        assert.strictEqual(env.shown().length, 0, 'the map in its slot: the cluster is BMW\'s');
+        await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
+        assert.deepStrictEqual(visibleNames(), FULLSCREEN);
 
-        // the cards' offsets move them inside the slot, and no further
-        assert.deepStrictEqual(slotCardRect(SLOT_TURN_CARD_BASE, 500, 500), { x: MAP_SLOT.w - 400, y: MAP_SLOT.h - 96, w: 400, h: 96 });
-        assert.deepStrictEqual(slotCardRect(SLOT_ETA_PILL_BASE, -520, -560), { x: 0, y: 0, w: 400, h: 46 });
-        settings.turnCardNudgeX = 40;
-        settings.turnCardNudgeY = 20;
-        await frame();
-        const moved = env.shown('map').find((l) => l.h === 96);
-        assert.strictEqual(moved.x, SLOT_TURN_CARD_BASE.x + 40);
-        assert.strictEqual(moved.y, SLOT_TURN_CARD_BASE.y + 20);
-        settings.turnCardNudgeX = 0;
-        settings.turnCardNudgeY = 0;
-
-        // the route ends: the cards go, in either layout
+        // the route ends: the turn card and the arrival capsule go
         const route = model.telemetry.hudNav;
         model.telemetry.hudNav = { routeActive: false };
         model.telemetry.navRouteActive = false;
         await frame();
-        assert.strictEqual(env.shown().length, 0, 'no route: no card');
+        assert(!visibleNames().includes('guidance_turn_card') && !visibleNames().includes('eta_pill'), 'no route: no card');
         model.telemetry.hudNav = route;
         model.telemetry.navRouteActive = true;
 
-        // back to Fullscreen with dials, then to Upstream small map: every layer hidden again
+        // back to Fullscreen with dials, then to Windowed map: every layer hidden again
         await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
         assert.strictEqual(env.shown('panel').length, FULLSCREEN.length);
         assert.strictEqual(env.shown('map').length, 0);
         await frame({ state: 'showing', target: 'map', fullscreen: 0 });
-        assert.strictEqual(env.shown().length, 0, 'Upstream small map: the cluster is BMW\'s');
+        assert.strictEqual(env.shown().length, 0, 'Windowed map: the cluster is BMW\'s');
 
         // switched off in its menu: nothing, whatever the layout
         settings.enabled = false;
@@ -368,9 +343,9 @@ function appFixed() {
             assert(!l.exclusive && !l.prewarm && !l.preload);
         });
         const names = Object.keys(r.layers);
-        names.forEach((n) => assert(PANEL_ALL_LAYERS.indexOf(n) >= 0 || SLOT_CARD_LAYERS.indexOf(n) >= 0, 'an unexpected layer: ' + n));
+        names.forEach((n) => assert(PANEL_ALL_LAYERS.indexOf(n) >= 0, 'an unexpected layer: ' + n));
         assert(!names.some((n) => /^hud/.test(n)), 'no HUD layer is ever made: ' + names.join(', '));
-        assert(r.layerCount() <= FULLSCREEN.length + SLOT_CARD_LAYERS.length);
+        assert(r.layerCount() <= FULLSCREEN.length);
 
         // a panel slot set to another one (cluster-render.local.conf): the panel is left alone
         fs.writeFileSync(path.join(confDir, 'cluster-render.local.conf'), 'panel_slot = 0x202\n');
@@ -406,18 +381,11 @@ function appFixed() {
         const bench = new OverlayRenderer({ allowPanel: true });
         bench.render(model, defaultSettings(), 1000);
         assert.strictEqual(bench.lastSummary.mapLayout, 'panel');
-        const slot = new OverlayRenderer({ allowPanel: true, mapLayout: 'slot' });
-        slot.render(model, defaultSettings(), 1000);
-        assert.strictEqual(slot.lastSummary.mapLayout, 'slot');
-        assert.deepStrictEqual(Object.keys(slot.layers).filter((n) => slot.layers[n].visible).sort(), SLOT_CARDS);
-        assert.strictEqual(slot.layers.map_turn_card.target, 'map');
-        // the cards carry what the panel's do: the same painter, the same size
+        // the turn card has something drawn on it
         const panel = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
         panel.render(model, defaultSettings(), 1000);
-        assert(Buffer.from(slot.layers.map_turn_card.cv.d).equals(Buffer.from(panel.layers.guidance_turn_card.cv.d)), 'the same turn card');
-        assert(Buffer.from(slot.layers.map_eta_pill.cv.d).equals(Buffer.from(panel.layers.eta_pill.cv.d)), 'the same arrival capsule');
         let lit = 0;
-        const d = slot.layers.map_turn_card.cv.d;
+        const d = panel.layers.guidance_turn_card.cv.d;
         for (let i = 3; i < d.length; i += 4) if (d[i] > 0) lit++;
         assert(lit > 2000, 'the turn card has something drawn on it: ' + lit);
 
@@ -509,7 +477,6 @@ function appFixed() {
         // either, as Cockpit+ draws nothing during a call; the ask is not sent twice
         await frame(drive(TALKING), { state: 'showing', target: 'map', fullscreen: 1, gave_way: 1 });
         assert.strictEqual(r.lastSummary.mapLayout, 'none');
-        assert.strictEqual(r.lastSummary.slotCards, false, 'no cards in the map slot: that is the windowed map\'s');
         assert.strictEqual(r.lastSummary.callYielding, true);
         assert.strictEqual(r.lastSummary.panelAllowed, false, 'Cockpit+: an active call keeps panel 0x203 yielded');
         assert.deepStrictEqual(visible(r), []);
@@ -541,16 +508,15 @@ function appFixed() {
         await frame(drive(), { state: 'showing', target: 'panel', fullscreen: 1 });
         assert.deepStrictEqual(visible(r), FULLSCREEN, 'the list gone, the map back on the panel: every widget again');
 
-        // Windowed map: the panel is not up, so BMW's call card shows anyway and the two cards stay in the
-        // map slot through a call; the ask goes all the same (the layout may change during the call)
-        await frame(drive(), { state: 'showing', target: 'map', fullscreen: 2 });
-        assert.deepStrictEqual(visible(r), SLOT_CARDS);
+        // Windowed map: the panel is not up, so BMW's call card shows anyway, and nothing is drawn; the
+        // ask goes all the same (the layout may change during the call)
+        await frame(drive(), { state: 'showing', target: 'map', fullscreen: 0 });
+        assert.deepStrictEqual(visible(r), []);
         await frame(drive(TALKING));
         assert.deepStrictEqual(asks(env), ['panel:1', 'panel:0', 'panel:1']);
         assert.strictEqual(r.lastSummary.phoneCallYield, true);
-        assert.strictEqual(r.lastSummary.callYielding, false, 'nothing of the windowed map gives way');
-        assert.deepStrictEqual(visible(r), SLOT_CARDS, 'the cards stay');
-        assert.strictEqual(env.shown('map').length, SLOT_CARDS.length);
+        assert.strictEqual(r.lastSummary.callYielding, false, 'nothing of the map in its slot gives way');
+        assert.deepStrictEqual(visible(r), [], 'nothing drawn');
 
         // the widgets switched off during a call: the ask is taken back with them
         settings.enabled = false;
@@ -589,7 +555,7 @@ function appFixed() {
         rh.close();
     });
 
-    await test('Lanes: the lanes of the turn ahead under the turn card, in either layout; the strip moves with the card and has its own switch, size, background and offsets', async () => {
+    await test('Lanes: the lanes of the turn ahead under the turn card; the strip moves with the card and has its own switch, size, background and offsets', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-lanes-'));
         const confDir = path.join(tmp, 'conf');
         fs.mkdirSync(confDir);
@@ -625,14 +591,12 @@ function appFixed() {
         assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL),
             { x: 960 - LANE_BAR_BASE.w / 2, y: TURN_CARD_BASE.y + TURN_CARD_BASE.h + LANE_BAR_GAP, w: LANE_BAR_BASE.w, h: LANE_BAR_BASE.h });
         assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, false, 1, PANEL), { x: 822, y: TURN_CARD_BASE.y, w: 276, h: 74 });
-        assert.deepStrictEqual(laneBarRect(SLOT_TURN_CARD_BASE, true, 1, MAP_SLOT), { x: 406, y: 108, w: 276, h: 74 });
-        assert.deepStrictEqual(laneBarRect(slotCardRect(SLOT_TURN_CARD_BASE, 500, 500), true, 1, MAP_SLOT),
-            { x: MAP_SLOT.w - 276 - 62, y: MAP_SLOT.h - 74, w: 276, h: 74 }, 'a card at the slot\'s bottom: the strip stays inside the slot');
         assert.deepStrictEqual(laneBarRect({ x: 0, y: 0, w: 100, h: 50 }, true, 1.3, PANEL), { x: 0, y: 54, w: 359, h: 96 }, 'kept inside its target');
         assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL, 30, 12), { x: 852, y: 130, w: 276, h: 74 }, 'its own offsets, from its place under the card');
         assert.deepStrictEqual(LANE_BAR_NUDGE, { minX: -520, maxX: 520, minY: -120, maxY: 520 });
         assert.deepStrictEqual(laneBarRect(TURN_CARD_BASE, true, 1, PANEL, -9999, 9999), { x: 822 - 520, y: 118 + 520, w: 276, h: 74 }, 'as far as the position page moves it');
-        assert.deepStrictEqual(laneBarRect(SLOT_TURN_CARD_BASE, true, 1, MAP_SLOT, 9999, 9999), { x: MAP_SLOT.w - 276, y: MAP_SLOT.h - 74, w: 276, h: 74 }, 'and never out of the slot');
+        assert.deepStrictEqual(laneBarRect({ x: 1800, y: 600, w: 100, h: 50 }, true, 1, PANEL, 520, 520), { x: PANEL.w - 276, y: PANEL.h - 74, w: 276, h: 74 },
+            'and never out of the panel');
 
         // Fullscreen with dials, a route that gives no lanes: Cockpit+'s widgets alone, no layer made for the lanes
         say({ state: 'showing', target: 'panel', fullscreen: 1 });
@@ -811,51 +775,20 @@ function appFixed() {
         giveLanes(model, rightTurnLanes());
         await frame();
 
-        // Windowed map: the strip in the map slot, under the slot's turn card, over the map's video layer
-        await frame({ state: 'showing', target: 'map', fullscreen: 2 });
-        assert.deepStrictEqual(visible(), SLOT_CARD_LAYERS.slice().sort());
-        assert.strictEqual(r.lastSummary.showSlotLaneBar, true);
-        assert.strictEqual(r.lastSummary.showClusterLaneBar, false);
-        assert.strictEqual(env.shown('panel').length, 0, 'nothing of this app keeps the panel');
-        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 406, y: 108, w: 276, h: 74 });
-        const inSlot = env.shown('map').find((l) => l.w === 276 && l.h === 74);
-        assert(inSlot, 'the renderer has the strip in the map slot');
-        assert.deepStrictEqual([inSlot.x, inSlot.y, inSlot.class, inSlot.contend], [406, 108, 'overlay', 0]);
-        assert(inSlot.x >= 0 && inSlot.y >= 0 && inSlot.x + inSlot.w <= MAP_SLOT.w && inSlot.y + inSlot.h <= MAP_SLOT.h, 'inside the 1088x480 slot');
-        settings.turnCardNudgeX = 40;
-        settings.turnCardNudgeY = 20;
-        await frame();
-        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 446, y: 128, w: 276, h: 74 }, 'it moves with the slot\'s card');
-        settings.turnCardNudgeX = 0;
-        settings.turnCardNudgeY = 0;
-        // its own offsets and background hold in the slot too; its size does not (the slot's cards are at their standard size)
-        Object.assign(settings, { laneBarNudgeX: -20, laneBarNudgeY: 10, laneBarScale: 'xlarge', laneBarPlate: 'none' });
-        await frame();
-        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 386, y: 118, w: 276, h: 74 });
-        assert.strictEqual(px(r.layers.map_lane_bar.cv, 48, 37)[3], 0, 'no plate in the slot either');
-        Object.assign(settings, { laneBarNudgeX: 0, laneBarNudgeY: 0, laneBarScale: 'standard', laneBarPlate: 'glass_light' });
-        await frame();
-        assert.deepStrictEqual(rectOf('map_lane_bar'), { x: 406, y: 108, w: 276, h: 74 });
-        settings.clusterLaneBar = false;
-        await frame();
-        assert.deepStrictEqual(visible(), SLOT_CARDS, 'switched off: the two cards alone');
-        settings.clusterLaneBar = true;
-
-        // the route ends: the strip goes with the cards; Upstream small map: nothing
+        // the route ends: the strip goes with the cards; Windowed map: nothing
         const route = model.telemetry.hudNav;
         model.telemetry.hudNav = { routeActive: false };
         model.telemetry.navRouteActive = false;
         model.telemetry.navHasLanes = false;
         await frame();
-        assert.strictEqual(env.shown().length, 0, 'no route: no lanes');
-        await frame({ state: 'showing', target: 'panel', fullscreen: 1 });
+        assert(!visible().includes('lane_bar'), 'no route: no lanes');
         assert.strictEqual(r.lastSummary.showClusterLaneBar, false);
         model.telemetry.hudNav = route;
         model.telemetry.navRouteActive = true;
         await frame();
         assert.deepStrictEqual(visible(), FULLSCREEN.concat('lane_bar').sort());
         await frame({ state: 'showing', target: 'map', fullscreen: 0 });
-        assert.strictEqual(env.shown().length, 0, 'Upstream small map: the cluster is BMW\'s');
+        assert.strictEqual(env.shown().length, 0, 'Windowed map: the cluster is BMW\'s');
 
         // over every frame: never a host, never a layer that asks for a slot, never the HUD
         assert.strictEqual(env.ops.filter((m) => m.op === 'host' || m.op === 'unhost').length, 0);
@@ -864,19 +797,10 @@ function appFixed() {
             assert.strictEqual(l.contend, 0);
             assert(l.target === 'panel' || l.target === 'map', 'never the HUD: ' + l.target);
         });
-        Object.keys(r.layers).forEach((n) => assert(PANEL_ALL_LAYERS.indexOf(n) >= 0 || SLOT_CARD_LAYERS.indexOf(n) >= 0, 'an unexpected layer: ' + n));
-        assert(PANEL_ALL_LAYERS.indexOf('lane_bar') >= 0 && SLOT_CARD_LAYERS.indexOf('map_lane_bar') >= 0);
+        Object.keys(r.layers).forEach((n) => assert(PANEL_ALL_LAYERS.indexOf(n) >= 0, 'an unexpected layer: ' + n));
+        assert(PANEL_ALL_LAYERS.indexOf('lane_bar') >= 0);
         r.close();
-
-        // the slot's strip is the panel's at its standard size: the same painter, the same picture
-        const slot = new OverlayRenderer({ allowPanel: true, mapLayout: 'slot' });
         const panel = new OverlayRenderer({ allowPanel: true, mapLayout: 'panel' });
-        const withLanes = drivingModel();
-        giveLanes(withLanes, rightTurnLanes());
-        slot.render(withLanes, defaultSettings({ turnCardScale: 'xlarge', laneBarScale: 'xlarge' }), 1000);
-        panel.render(withLanes, defaultSettings(), 1000);
-        assert.deepStrictEqual(Object.assign({}, slot.layers.map_lane_bar.rect), { x: 406, y: 108, w: 276, h: 74 }, 'the size settings are the panel\'s alone');
-        assert(Buffer.from(slot.layers.map_lane_bar.cv.d).equals(Buffer.from(panel.layers.lane_bar.cv.d)), 'the same lane strip');
 
         // a phone call gives the fullscreen layout's cluster back: the strip goes with the other widgets
         const call = drivingModel();
@@ -994,7 +918,7 @@ function appFixed() {
         assert.strictEqual(env.ops.length, opsThen + 2, 'the same speed sends nothing');
 
         // the map leaves the panel: the digits go with the other widgets; a speed change then draws nothing
-        await frame({ state: 'showing', target: 'map', fullscreen: 2 });
+        await frame({ state: 'showing', target: 'map', fullscreen: 0 });
         assert.strictEqual(env.shown('panel').length, 0, 'Windowed map: nothing of this app on the panel');
         const opsSlot = env.ops.length;
         r.renderSpeedFast(80, model.units, settings);

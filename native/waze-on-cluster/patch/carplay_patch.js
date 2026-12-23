@@ -1031,6 +1031,16 @@ function layoutsLine(g) {
     return { line: ['cp-layouts', LAYOUTS_CATALOGUE, LAYOUTS_RUN, VIEW_SOCKET, r.buildId].concat(nums.map(function (n) { return n.toString(16); })).join(' ') };
 }
 
+/* Why a plan at the map's geometry (the high panel's 1088x480, no --res)
+ * would have no cp-layouts line, or null when it would have one: Cinemo's
+ * library missing or not located (layoutsLine). For patchd, which shows
+ * the fullscreen map in a layout of the phone's stream where the plan has
+ * them (patchd.js wantedGeometry; this fork). */
+function layoutsWhyNot() {
+    var l = layoutsLine({ w: RES_DEFAULT.w, h: RES_DEFAULT.h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: 0, safeh: 0, safex: 0, safey: 0 });
+    return l.line ? null : l.why;
+}
+
 /* `overlay`: the edit lines of `status` for the file with the plan laid
  * over it (what a process the plan was applied to runs), then `overlay:
  * ok` or `overlay: NO — why`. Read-only. */
@@ -1120,8 +1130,10 @@ function foreignIn(target, pre) {
 }
 
 /* edited, classify, resFor and sinkUrlFor: the image an earlier release's
- * apply wrote, for the tests' fixtures. */
+ * apply wrote, for the tests' fixtures. layoutsWhyNot and CINEMO_CP: for
+ * patchd (this fork). */
 module.exports = { trustedBackup: trustedBackup, SHIPPED: SHIPPED, parsePlan: parsePlan, overlay: overlay, againstPlan: againstPlan, planOf: planOf,
-    foreignIn: foreignIn, edited: edited, classify: classify, resFor: resFor, sinkUrlFor: sinkUrlFor };
+    foreignIn: foreignIn, edited: edited, classify: classify, resFor: resFor, sinkUrlFor: sinkUrlFor,
+    layoutsWhyNot: layoutsWhyNot, CINEMO_CP: CINEMO_CP };
 
 if (require.main === module) main();

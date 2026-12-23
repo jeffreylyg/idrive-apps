@@ -9,12 +9,15 @@
 
 namespace woc {
 
+const char *const kFullscreenLayout = "waze-on-cluster/full";
+
 MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps, unsigned fullscreen)
-    : base_(base), hud_fps_(hud_fps), cluster_on_(cluster), hud_on_(hud), fullscreen_(fullscreen <= 2 ? fullscreen : 0),
+    : base_(base), hud_fps_(hud_fps), cluster_on_(cluster), hud_on_(hud), fullscreen_(fullscreen == 1 ? 1 : 0),
       src_w_(base.video.w), src_h_(base.video.h), frame_w_(base.video.w), frame_h_(base.video.h)
 {
     base_.target = "map";
-    base_.wide_whole = fullscreen_ == 2;
+    if (fullscreen == 2)
+        log_info("fullscreen: 2, the windowed map of earlier releases, is the map slot now (0)");
     holes_set_fade(&base_.holes, base_.fullscreen_fade);
     if (base_.hud_width_pct > kHudMaxPct)
         base_.hud_width_pct = kHudMaxPct;
@@ -130,22 +133,16 @@ void MapFeeds::set_hud(bool on)
 
 void MapFeeds::set_fullscreen(unsigned mode)
 {
-    if (mode > 2) {
-        log_warn("fullscreen: %u is not 0, 1 or 2; left as it is", mode);
+    if (mode > 1) {
+        log_warn("fullscreen: %u is not 0 or 1; left as it is", mode);
         return;
     }
     const unsigned was = fullscreen_;
     fullscreen_ = mode;
-    /* the windowed map: the whole wide picture is the map, in the slot
-     * and on the HUD; a feed follow() makes has it from base_ */
-    base_.wide_whole = mode == 2;
     follow();
-    for (MapFeed *f : {cluster_.get(), hud_.get()})
-        if (f)
-            f->set_wide_whole(base_.wide_whole);
     send_card();   /* the turn card is the small map's (send_card) */
-    /* in its slot before and after: follow() said nothing */
-    if (was != mode && cluster_ && (give_way_ || (was != 1 && mode != 1)))
+    /* in its slot before and after (giving way): follow() said nothing */
+    if (was != mode && cluster_ && give_way_)
         log_info("cluster: the map %s", look());
 }
 
@@ -169,11 +166,10 @@ void MapFeeds::set_fullscreen_fade(unsigned px)
 
 const char *MapFeeds::look() const
 {
-    return fullscreen_ == 2 ? "in its map slot, the whole cluster's pictures scaled to it (the windowed map)"
-           : !fullscreen_   ? "in its map slot"
-           : give_way_      ? "in its map slot, the part of the whole cluster's pictures that is there, while the "
-                              "panel gives way (a phone call, or the steering wheel's list)"
-                            : "over the whole cluster (panel), under the dial faces";
+    return !fullscreen_ ? "in its map slot"
+           : give_way_  ? "in its map slot, the part of the whole cluster's pictures that is there, while the "
+                          "panel gives way (a phone call, or the steering wheel's list)"
+                        : "over the whole cluster (panel), under the dial faces";
 }
 
 void MapFeeds::set_bmw_route(bool on)
@@ -261,7 +257,7 @@ void MapFeeds::send_card()
         return;
     card_compact_ = compact_card();
     /* none to draw, or no map to draw it over: nothing rendered. Nor with a
-     * whole-cluster layout (fullscreen 1 or 2, card_has_map): the card's
+     * whole-cluster layout (fullscreen 1, card_has_map): the card's
      * place and size are the 1088x480 map's, and there the Cockpit widgets
      * app draws the turn card over the map (the phone is asked for the map
      * alone). */
@@ -480,10 +476,9 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     s.hud_keep_shown = base_.hud_keep_shown;
     /* achieved: 1 only while the cluster's feed is on the panel, or has
      * left it for a client that asks the panel to give way (gave_way, its
-     * target then the map's); 2 in its slot */
+     * target then the map's) */
     s.gave_way = cluster_ && fullscreen_ == 1 && give_way_ && cluster_->target() == "map";
-    s.fullscreen =
-        !cluster_ ? 0u : fullscreen_ == 1 ? (cluster_->target() == "panel" || s.gave_way ? 1u : 0u) : fullscreen_;
+    s.fullscreen = cluster_ && fullscreen_ == 1 && (cluster_->target() == "panel" || s.gave_way) ? 1u : 0u;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     s.fullscreen_fade = holes_take_fade(base_.holes) ? base_.fullscreen_fade : 0;

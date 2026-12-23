@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Fullscreen with dials is one of upstream's map layouts now (this tool's own,
+`waze-on-cluster/full`: the whole cluster's 1632x720 with the same safe
+area as before), so switching between it and the central map area moves
+the phone's map in place: CarPlay no longer restarts. This applies from the
+head unit's next start after the update. Where CarPlay's patch cannot have
+map layouts, Fullscreen with dials takes the whole cluster's geometry with a
+restart, as before.
+
+Windowed map (the whole-cluster picture scaled into the central map area)
+is gone: a saved Windowed map is the central map area now.
+
 ## 0.19.1.1
 
 Upstream's 0.16.10 to 0.19.1 (below) and its unreleased change, with this

@@ -589,8 +589,7 @@ mgu.run({
         function layoutNote(sum) {
             if (sum.callYielding) return tr('Phone call: map in its small slot, widgets hidden');
             if (sum.mapLayout === 'panel') return tr('Fullscreen with dials: all widgets');
-            if (sum.mapLayout === 'slot') return tr('Windowed map: turn card, lanes and arrival time');
-            return tr('Nothing drawn: no fullscreen or windowed map on the cluster');
+            return tr('Nothing drawn: no fullscreen map on the cluster');
         }
 
         function updateMainSummary(model) {
@@ -668,7 +667,7 @@ mgu.run({
                     ? (renderer.slotStatus.sceneId + ' (CONFLICTS WITH MAP - set 0x010004f8!)')
                     : (sum.callYielding ? ('panel ' + renderer.slotStatus.panelSlot + ' given back for a phone call')
                         : (sum.mapLayout === 'panel' ? ('panel ' + renderer.slotStatus.panelSlot + ' [RW:' + (sum.rightWidgetPage || 'off') + ']')
-                            : (sum.mapLayout === 'slot' ? 'map slot 0x100 (cards only)' : 'idle (no layout to draw over)'))));
+                            : 'idle (no layout to draw over)')));
             const fSt = getFontStatus();
             const fontTag = fSt.source === 'bmw_stock_ttf'
                 ? 'BMW TTF'
@@ -688,9 +687,9 @@ mgu.run({
             );
 
             const hn = t.hudNav || {};
-            const cockpitNavNote = ((sum.showClusterTurnCard || sum.showSlotTurnCard) ? ' | Card:On' : '') +
-                ((sum.showClusterLaneBar || sum.showSlotLaneBar) ? ' | Lanes:On' : '') +
-                ((sum.showClusterEtaPill || sum.showSlotEtaPill) ? ' | ETA:On' : '') +
+            const cockpitNavNote = (sum.showClusterTurnCard ? ' | Card:On' : '') +
+                (sum.showClusterLaneBar ? ' | Lanes:On' : '') +
+                (sum.showClusterEtaPill ? ' | ETA:On' : '') +
                 (typeof sum.turnDistMeters === 'number' ? (' | Turn:' + sum.turnDistMeters + 'm') : '') +
                 (hn.show && hn.show.src ? (' | Src:' + hn.show.src) : '') +
                 (hn.routeActive ? (' | ev=' + (hn.lastEventCount || 0) + '/' + (hn.lastEventRaw || 0) + (hn.lastEventKinds && hn.lastEventKinds.length ? '(' + hn.lastEventKinds.join(',') + ')' : '')) : '');
