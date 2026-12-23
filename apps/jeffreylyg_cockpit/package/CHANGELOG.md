@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The Store's description of the app no longer says it draws the turn card,
+the lanes and the arrival time with Windowed map: with Windowed map it draws
+nothing.
+
 ## 0.1.0.10
 
 The turn card, lanes and arrival time it drew in the central map area for
