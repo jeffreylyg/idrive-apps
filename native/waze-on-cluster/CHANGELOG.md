@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.1.2
+
 Fullscreen with dials is one of upstream's map layouts now (this tool's own,
 `waze-on-cluster/full`: the whole cluster's 1632x720 with the same safe
 area as before), so switching between it and the central map area moves

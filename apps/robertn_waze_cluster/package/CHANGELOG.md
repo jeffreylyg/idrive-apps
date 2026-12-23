@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0.2
+
 **Cluster map layout** has two choices: **Windowed map** (the central map
 area, as before Upstream small map) and **Fullscreen with dials**. The
 earlier Windowed map, the whole-cluster picture scaled into the central map

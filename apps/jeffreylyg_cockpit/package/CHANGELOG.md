@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.10
+
 The turn card, lanes and arrival time it drew in the central map area for
 Maps on cluster's earlier Windowed map are gone with that layout: with
 Windowed map (the central map area) the turn card is Maps on cluster's, and
