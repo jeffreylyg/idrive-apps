@@ -9,8 +9,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, SHOWN_ON, SHOWN_ON_ID8, MAP_COLOURS, TURN_CARD_MODES, FULLSCREEN_MODES, FADE_STEPS,
-    layoutRestartsCarPlay } = require('./waze_cluster_control.js');
+const { WazeClusterControl, SHOWN_ON, SHOWN_ON_ID8, MAP_COLOURS, TURN_CARD_MODES, FULLSCREEN_MODES, FADE_STEPS } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { MAIN, LOGS, HINTS } = require('./previews.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -553,33 +552,14 @@ class WazeClusterApp extends OnlineApp {
     }
 
     /* This fork's two lists, each as the render says, '—' in place of the
-     * first until it has: the cluster map's layout, where one whose pick
-     * restarts CarPlay from the one shown says so (layoutRestartsCarPlay:
-     * only without map layouts), and the Fullscreen with dials map's fade
-     * width (src/previews.js). */
+     * first until it has: the cluster map's layout and the Fullscreen with
+     * dials map's fade width (src/previews.js). */
     _writeLayoutLists() {
         const c = this._control;
-        const layout = c.fullscreenMode(), byLayout = c.fullscreenByLayout();
-        this._writeChoices(FULLSCREEN_NAME, t('Cluster map layout'), layout,
-            [t('Windowed map'), t('Fullscreen with dials')].map((text, row) =>
-                (layout !== null && layoutRestartsCarPlay(FULLSCREEN_MODES[row], layout, byLayout)
-                    ? t('{0} (restarts CarPlay)', text) : text)));
+        this._writeValueList(FULLSCREEN_NAME, t('Cluster map layout'));
         this._setEnabled(FULLSCREEN_NAME, c.canChooseFullscreen());
         this._writeValueList(FADE_NAME, t('Fullscreen fade width'));
         this._setEnabled(FADE_NAME, c.canChooseFade());
-    }
-
-    /* A value list's header and items (each also the closed list's line),
-     * the one at `selected` chosen; with selected null, '—' in place of the
-     * first. */
-    _writeChoices(name, header, selected, items) {
-        this._writeCell(name, 'HeaderText', header, 'Text');
-        items.forEach((text, row) => {
-            const item = selected === null && row === 0 ? '—' : text;
-            this._writeCell(name, 'ItemText', item, 'Text', row);
-            this._writeCell(name, 'ItemSelectionText', item, 'Text', row);
-        });
-        this._writeCell(name, 'SelectedItem', selected === null ? 0 : selected, 'UInt');
     }
 
     // iDrive can retain a blank, focusable row when a value list shrinks.

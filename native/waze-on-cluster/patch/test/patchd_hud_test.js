@@ -12,25 +12,12 @@
  * local conf into the state file (one there already kept, one out of range
  * dropped), the local conf's other lines kept, once: the local conf is then
  * one waze-on-cluster 0.8.7, the version "Undo update" goes back to,
- * starts with. CarPlay's patch follows fullscreen where its plan cannot
- * have the cluster map's layouts (here: no Cinemo library): while
- * fullscreen, each status names the size and safe area its Patch button's
- * high panel gets (1632x720, 560x500+536+110; none in the map slot, as
- * upstream) and fullscreen_layout 0; a change of fullscreen plans an
- * enabled plan made for another geometry (the high panel's default, the
- * whole cluster's or an earlier release's mid panel) again, its capture
- * mode kept, and nothing without a plan, with one turned off, or with one
- * of the wanted geometry already, whether or not its record names
- * --showui map, an option of fork releases up to 0.14.25.4 (the patcher
- * asks the phone for the map alone with every plan now). With an enabled
- * plan of the map's geometry that has the layouts (its record's layouts
- * "located") the fullscreen map is a layout: its status has no size asked
- * and fullscreen_layout 1, and a change of fullscreen plans nothing; one
- * whose record says the layouts were not located is planned again for the
- * whole cluster. A fullscreen of 2 (an earlier release's windowed map) is
- * refused, and a saved one read as 0. */
+ * starts with. The cluster map's layout (fullscreen 0 or 1; 2, an earlier
+ * release's windowed map, refused, and a saved one read as 0) and the
+ * fullscreen map's edge fade are saved next to them; neither plans
+ * CarPlay's patch again, whatever the plan (the render switches the
+ * phone's layout in place). */
 'use strict';
-require('./head_unit_env.js');   /* a HIGH head unit: CarPlay's patch is not refused */
 var assert = require('assert');
 var cp = require('child_process');
 var fs = require('fs');
@@ -83,7 +70,6 @@ var ENV = Object.assign({}, process.env, {
         WOC_DLT_RETRY_MS: '600000',
         WOC_REMOUNT_LOCK: path.join(dir, 'remount.lock'),
         WOC_MAP_SAVE_MS: String(SAVE_MS),
-        WOC_CINEMO_CP: path.join(dir, 'no-cinemo-lib.so'),   /* no layouts but a record's */
 });
 var out = '';
 function start() {
@@ -183,98 +169,25 @@ function ok(name, cond) {
     for (var px of [27, 161, 52.5, '52', undefined]) bad.push(await ask({ cmd: 'fullscreen-fade', px: px }));
     ok('a fade that is not a whole number from 28 to 160 is refused, nothing written',
         bad.every(function (b) { return !b.ok && /28 to 160/.test(b.reason); }) && fs.readFileSync(STATE, 'utf8') === state);
-    var f52 = out.split('CarPlay\'s patch planned again').length;
     await ask({ cmd: 'fullscreen-fade', px: 52 });
     /* the save's log line comes on patchd's own pipe, apart from its reply: waited for (on a busy machine the reply came
      * first) */
     var saved52 = function () { return /the fullscreen map's edge fade: fullscreen_fade 52 \(saved for the next start\)/.test(out); };
     for (t = 0; t < 5000 && !saved52(); t += 10) await sleep(10);
-    ok('the fade plans nothing for CarPlay: the phone\'s geometry is the same',
-        out.split('CarPlay\'s patch planned again').length === f52 && saved52());
-    /* CarPlay's patch follows fullscreen. */
-    var st = await statusOf();
-    ok('status: the map slot: no geometry asked beyond the high panel\'s default; no layouts here: fullscreen_layout 0',
-       st.res_wanted === undefined && st.safe_wanted === undefined && st.fullscreen_layout === 0);
-    ok('the log says the fullscreen map takes the whole cluster\'s geometry, and why',
-       /the fullscreen map: the whole cluster's geometry \(no map layouts: .*no-cinemo-lib\.so: ENOENT\)/.test(out));
-    var follows = function () { return out.split('CarPlay\'s patch planned again').length - 1; };
-    var f0 = follows();
-    await ask({ cmd: 'fullscreen', on: 1 });
-    st = await statusOf();
-    ok('fullscreen: the high panel at 1632x720, safe area 560x500+536+110; no plan of ours: nothing planned',
-       st.res_wanted === '1632x720' && st.safe_wanted === '560x500+536+110' && follows() === f0);
+    /* Neither setting plans CarPlay's patch again, whatever the plan: an
+     * enabled whole-cluster plan of an earlier fork release stays as it is
+     * (the app reads it as Update needed, and its Patch button plans the
+     * map's own) */
     var REC = path.join(dir, 'inmem-carplay.json');
-    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: false, args: ['--panel', 'high', '--coding', 'x'] }));
-    await ask({ cmd: 'fullscreen', on: 0 });
-    await ask({ cmd: 'fullscreen', on: 1 });
-    ok('a plan turned off: nothing planned', follows() === f0);
     fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
-        '--safe', '560x500+536+110', '--showui', 'map', '--sink', 'udp://x'] }));
+        '--safe', '560x500+536+110', '--sink', 'udp://x'] }));
     await ask({ cmd: 'fullscreen', on: 1 });
-    ok('an enabled plan with the wanted geometry already: nothing planned', follows() === f0);
-    await ask({ cmd: 'fullscreen', on: 0 });
-    for (t = 0; t < 2000 && follows() === f0; t += 50) await sleep(50);
-    ok('fullscreen off, an enabled whole-cluster plan: planned again for the central map area, as its Patch button would',
-       follows() === f0 + 1 && /fullscreen off: CarPlay's patch planned again for the central map area, 1088x480/.test(out));
-    for (t = 0; t < 5000 && !/applying (done|failed)/.test(out); t += 50) await sleep(50);
-    st = await statusOf();
-    ok('the apply ran and ended (no carplay here), patchd idle again', /applying (done|failed)/.test(out) && !st.busy);
-    /* a plan of the mid panel (an earlier fork release's fullscreen) is planned again */
-    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'mid', '--coding', 'x'] }));
-    var f1 = follows(), ends = function () { return (out.match(/applying (done|failed)/g) || []).length; }, e1 = ends();
-    await ask({ cmd: 'fullscreen', on: 1 });
-    for (t = 0; t < 2000 && follows() === f1; t += 50) await sleep(50);
-    ok('fullscreen on, a mid-panel plan: planned again for the whole cluster at 1632x720',
-       follows() === f1 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 560x500\+536\+110/.test(out));
-    for (t = 0; t < 5000 && ends() === e1; t += 50) await sleep(50);
-    /* a whole-cluster plan whose record names no --showui map has the wanted geometry too: what the phone is asked for is
-     * the patcher's own, the map alone, not an argument of the plan */
-    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
-        '--safe', '560x500+536+110'] }));
-    var f2 = follows();
-    await ask({ cmd: 'fullscreen', on: 1 });
-    await sleep(300);
-    ok('fullscreen again, a whole-cluster plan recorded without --showui map: the wanted geometry, nothing planned', follows() === f2);
-    /* a whole-cluster plan with the safe area of releases up to 0.15.2.2 (840x570+396+40, Cockpit+ 0.9.22's) is planned
-     * again for Cockpit+ 0.9.26's, its capture mode kept */
-    fs.writeFileSync(REC, JSON.stringify({ v: 3, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--res', '1632x720',
-        '--safe', '840x570+396+40', '--sink', 'udp://x'] }));
-    var f3 = follows(), e3 = ends(), o3 = out.length;
-    await ask({ cmd: 'fullscreen', on: 1 });
-    for (t = 0; t < 2000 && follows() === f3; t += 50) await sleep(50);
-    ok('a whole-cluster plan with the earlier safe area 840x570+396+40: planned again for 560x500+536+110',
-       follows() === f3 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720, safe area 560x500\+536\+110/.test(out.slice(o3)));
-    for (t = 0; t < 5000 && ends() === e3; t += 50) await sleep(50);
-    ok('that apply ran and ended (no carplay here)', ends() === e3 + 1);
-    /* With the cluster map's layouts (an enabled plan of the map's geometry
-     * whose record says the patcher located them): the fullscreen map is a
-     * layout, nothing planned either way. */
-    fs.writeFileSync(REC, JSON.stringify({ v: 5, enabled: true, args: ['--panel', 'high', '--coding', 'x', '--sink', 'udp://x'],
-        layouts: 'located' }));
-    var f4 = follows();
-    await ask({ cmd: 'fullscreen', on: 0 });
-    await ask({ cmd: 'fullscreen', on: 1 });
-    await sleep(300);
-    st = await statusOf();
-    ok('layouts in the plan: fullscreen is a layout: no geometry asked, fullscreen_layout 1, nothing planned',
-       follows() === f4 && st.res_wanted === undefined && st.safe_wanted === undefined && st.fullscreen_layout === 1);
-    await ask({ cmd: 'fullscreen', on: 0 });
-    await sleep(300);
-    st = await statusOf();
-    ok('layouts in the plan: back in the map slot: nothing planned', follows() === f4 && st.fullscreen_layout === 1);
-    /* a plan of the map's geometry whose layouts were not located: the
-     * whole cluster's geometry, as without a library */
-    fs.writeFileSync(REC, JSON.stringify({ v: 4, enabled: true, args: ['--panel', 'high', '--coding', 'x'],
-        layouts: '/usr/lib/cinemo/libNmeCarPlay.so: not located' }));
-    var f5 = follows(), e5 = ends(), o5 = out.length;
-    await ask({ cmd: 'fullscreen', on: 1 });
-    for (t = 0; t < 2000 && follows() === f5; t += 50) await sleep(50);
-    st = await statusOf();
-    ok('a plan of the map\'s geometry without the layouts: planned again for the whole cluster, fullscreen_layout 0',
-       follows() === f5 + 1 && /fullscreen under the dial faces: CarPlay's patch planned again for the whole cluster, 1632x720/.test(out.slice(o5)) &&
-       st.fullscreen_layout === 0 && st.res_wanted === '1632x720');
-    for (t = 0; t < 5000 && ends() === e5; t += 50) await sleep(50);
-    ok('that apply ran and ended too', ends() === e5 + 1);
+    await ask({ cmd: 'fullscreen-fade', px: 84 });
+    await ask({ cmd: 'fullscreen-fade', px: 52 });
+    var st = await statusOf();
+    ok('a change of the layout or the fade plans nothing for CarPlay; the status asks no geometry',
+        saved52() && !/planned again|applying/.test(out) && st.res_wanted === undefined && st.fullscreen_layout === undefined &&
+        JSON.parse(fs.readFileSync(REC, 'utf8')).args.indexOf('1632x720') >= 0);
     /* The log line of a save comes on patchd's own pipe, apart from its
      * reply: the burst below counts those lines, so this save's is waited
      * for (a count taken before it arrived made the burst seem to write
@@ -325,9 +238,7 @@ function ok(name, cond) {
     /* a fullscreen of 2 saved by an earlier release (the windowed map): the map slot */
     fs.writeFileSync(STATE, fs.readFileSync(STATE, 'utf8').replace(/fullscreen = \d\n/, '') + 'fullscreen = 2\n');
     r = await ask({ cmd: 'hud-keep-shown', on: 0 });
-    var st2 = await statusOf();
-    ok('a saved fullscreen 2 (an earlier release\'s windowed map): 0 in effect, no geometry asked',
-       r.ok && r.settings.fullscreen === 0 && st2.res_wanted === undefined);
+    ok('a saved fullscreen 2 (an earlier release\'s windowed map): 0 in effect', r.ok && r.settings.fullscreen === 0);
 })().catch(function (e) {
     ok('no error: ' + e.message, false);
 }).then(function () {

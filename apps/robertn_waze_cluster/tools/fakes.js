@@ -292,11 +292,6 @@ class FakePatch extends LineServer {
         this.panel = null;
         this.res = null;    /* the advertised geometry patchd reports: "WxH" */
         this.safe = null;   /* and its safe area: "WxH+X+Y", null for the default */
-        this.resWanted = null;     /* res_wanted and safe_wanted in each status (fullscreen); null: none, as before them */
-        this.safeWanted = null;
-        /* fullscreen_layout in each status: 1 the fullscreen map is a map layout (its changes restart nothing), 0 the
-         * whole cluster's geometry; undefined: a tool before it (no field) */
-        this.fullscreenLayout = undefined;
         this.mapurl = undefined;   /* the URL edits: 'map' | 'outdated' | 'off' | null; undefined: a daemon that does not send it */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
         this.pending = null;  /* 'apply' | 'revert': the change waiting for a head-unit start */
@@ -375,11 +370,9 @@ class FakePatch extends LineServer {
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
             restart: this.restart, wifi: this.wifi, own_settings: this._ownSettings(),
-            res_wanted: this.resWanted || undefined, safe_wanted: this.safeWanted || undefined,
             ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}) };
         /* undefined: a tool before map layouts (no field) */
         if (this.layoutsPending !== undefined) s.layouts_pending = this.layoutsPending;
-        if (this.fullscreenLayout !== undefined) s.fullscreen_layout = this.fullscreenLayout;
         return s;
     }
 
@@ -559,9 +552,8 @@ class FakePatch extends LineServer {
                 this.panel = msg.panel;
                 /* The geometry the patcher writes: the high panel's size and
                  * safe area; the mid panel keeps the stock geometry. */
-                this.res = msg.panel === 'high' ? this.resWanted || '1088x480' : null;
-                /* the default (null), or none on the mid panel; while fullscreen, the whole cluster's */
-                this.safe = msg.panel === 'high' ? this.safeWanted || null : null;
+                this.res = msg.panel === 'high' ? '1088x480' : null;
+                this.safe = null;   /* the default, or none on the mid panel */
                 if (this.mapurl !== undefined) this.mapurl = 'map';
                 this.reason = 'restarted';
                 this.log('apply done');

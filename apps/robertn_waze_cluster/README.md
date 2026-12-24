@@ -103,12 +103,9 @@ See the [iDrive 7 screenshots and controller recording](https://github.com/rober
   layouts CarPlay is given
   ([waze-on-cluster's "Map layouts"](../../native/waze-on-cluster/README.md#map-layouts)),
   so switching between the two moves the phone's map at once and CarPlay
-  keeps running. Where CarPlay's patch cannot have map layouts, the patch
-  itself is the whole cluster's while in Fullscreen with dials, and
-  switching restarts CarPlay (the phone reconnects), or waits for a
-  head-unit restart where CarPlay cannot be restarted; the list then says
-  so: a layout whose pick restarts CarPlay from the one shown reads
-  `… (restarts CarPlay)`. In every layout the phone is asked for its map
+  keeps running. Where CarPlay's patch cannot have map layouts, Fullscreen
+  with dials shows the central map area's picture scaled up to the
+  cluster. In every layout the phone is asked for its map
   alone: it draws neither its turn card nor its arrival-time card on the
   cluster. The Cockpit widgets app (below) draws both over the map in
   Fullscreen with dials; **without that app the cluster shows the map and

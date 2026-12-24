@@ -88,12 +88,10 @@
  * part for the HUD (HudPart, layout_state.h hud_part) to the size it is
  * shown at, so it looks as it does with woc/map.
  *
- * Wide pictures (this fork): a phone told the whole cluster's geometry (the
- * whole cluster's map layout, MapFeeds kFullscreenLayout, or the patch's
- * high panel at 1632x720 where CarPlay's plan has no layouts) lays its map
- * out for all of it, and the decoder hands those pictures over at their
- * own size (VideoProducer's wide_width, or that layout's frames, which the
- * decoder marks), so the pictures are larger than the map's frame
+ * Wide pictures (this fork): in the whole cluster's map layout (MapFeeds
+ * kFullscreenLayout) the phone lays its map out for all of it, and the
+ * decoder hands those pictures over at their own size, marked
+ * (LayoutCrop::wide), so the pictures are larger than the map's frame
  * (set_source), which stays the texture's; set_frame_size ends them. On
  * `panel` (fullscreen) the layer shows the whole picture: at its own size,
  * or scaled to the map's frame (FeedConfig::fullscreen_full_res).

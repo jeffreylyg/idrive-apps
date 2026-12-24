@@ -405,13 +405,11 @@ above): this tool's own `waze-on-cluster/full`, in its
 `cluster-map-layouts.json`, which the render asks the phone for while
 fullscreen and leaves for `woc/map` (or the phone's `woc/phone`) after, so
 a change of layout moves the phone's map in place and CarPlay keeps
-running; while giving way (below) the phone stays on it. Where CarPlay's
-plan cannot have layouts (Cinemo's library not located), patchd plans
-the phone's geometry itself for the whole cluster while fullscreen
-(1632x720 with the same safe area), and a change to or from it restarts
-CarPlay; its status says which (`fullscreen_layout`). Either way those
-pictures are decoded at their own size: the layout's frames, which the
-decoder marks, or the stream's (`wide_size`). In every layout the phone
+running; while giving way (below) the phone stays on it. Its pictures are
+decoded at their own size, marked by the decoder as the whole cluster's
+layout's. Where CarPlay's plan cannot have layouts (Cinemo's library not
+located), the fullscreen map is the map's own 1088x480 picture, scaled up
+to the cluster's height. In every layout the phone
 is asked for its map alone, without its own turn card and arrival-time
 card (PATCH.md, Edit 6): over the whole-cluster map the Cockpit widgets
 app (`apps/jeffreylyg_cockpit`) draws both, and without that app nothing
@@ -425,8 +423,7 @@ bright: a second mask, which cluster-render mixes in by each pixel's
 brightness), so a fullscreen frame costs up to
 about 2.25 times the upload of
 the slot's. Until the phone is on the map's own layout again after
-`fullscreen` goes to 0 (a moment; without layouts, until CarPlay
-restarts), the map slot shows their `wide_crop` (the central map area's
+`fullscreen` goes to 0 (a moment), the map slot shows their `wide_crop` (the central map area's
 place, 1:1). Releases up to 0.19.1.1 also had `fullscreen = 2`, the
 windowed map (the whole picture scaled into the map slot): a saved 2 is
 read as 0.

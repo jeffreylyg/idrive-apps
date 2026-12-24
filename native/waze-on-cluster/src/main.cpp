@@ -547,24 +547,6 @@ int serve(Config cfg)
         log_info("iDrive 8: the cluster draws CarPlay's map itself; the HUD map from %s, its %s scaled to %ux%u",
                  vc.avb_stream.c_str(), cfg.str(crop_key.c_str()).empty() ? "whole picture" : cfg.str(crop_key.c_str()).c_str(),
                  vc.tex_width, vc.tex_height);
-    /* wide_size: a sequence of exactly this size (the phone's layout for the
-     * whole cluster, the patch's IC_MID) decoded at its own size (MapFeed
-     * "Wide pictures"); empty: none. Not on iDrive 8: no fullscreen there. */
-    if (!id8 && !cfg.str("wide_size").empty()) {
-        unsigned ww = 0, wh = 0;
-        const char *why = !cfg.size("wide_size", &ww, &wh)                 ? "must be WxH, or empty"
-                          : ww % 4 || wh % 4                              ? "must be multiples of 4"
-                          : ww > 1920 || wh > 720                         ? "must be at most 1920x720"
-                          : ww < vc.tex_width || wh < vc.tex_height       ? "must be at least tex_size"
-                          : ww == vc.tex_width && wh == vc.tex_height     ? "is tex_size"
-                                                                          : nullptr;
-        if (why) {
-            log_warn("wide_size = %s is ignored: %s; every picture at tex_size", cfg.str("wide_size").c_str(), why);
-        } else {
-            vc.wide_width = ww;
-            vc.wide_height = wh;
-        }
-    }
     struct Range { const char *key; long lo, hi; } ranges[] = {
         {"dirty_threshold", 0, 64}, {"dirty_settle_ms", 0, 3600000}, {"tex_level_bits", 0, 3},
         {"target_fps", 0, 60},      {"picture_fps", 0, 60},          {"pan_blocks", 0, 1},
@@ -641,24 +623,20 @@ int serve(Config cfg)
         fc.hole_feather = (unsigned)cfg.num("fullscreen_hole_feather");
         fc.fullscreen_fade = (unsigned)cfg.num("fullscreen_fade");   /* a kombi4 shape's without its own (MapFeeds) */
     }
-    if (vc.wide_width) {
+    /* the fullscreen map's pictures (the whole cluster's layout, MapFeed
+     * "Wide pictures"): the map's part of them where it is not on the
+     * panel; a crop that does not fit a picture is its centre (map_part) */
+    if (!id8) {
         const char *why = parse_map_rect(cfg.str("wide_crop"), &fc.wide_crop);
         const MapRect &c = fc.wide_crop;
         if (!why && c.set() && (c.w != vc.tex_width || c.h != vc.tex_height))
             why = "its size must be tex_size";
-        else if (!why && c.set() && (!c.fits(vc.wide_width, vc.wide_height) || c.x % 2 || c.y % 2))
-            why = "must be inside wide_size, at an even X and Y";
+        else if (!why && c.set() && (c.x % 2 || c.y % 2))
+            why = "must be at an even X and Y";
         if (why) {
             log_warn("wide_crop = %s is ignored: %s; the picture's centre", cfg.str("wide_crop").c_str(), why);
             fc.wide_crop = MapRect();
         }
-        char at[32] = "centred";
-        if (fc.wide_crop.set())
-            std::snprintf(at, sizeof at, "at %u,%u", fc.wide_crop.x, fc.wide_crop.y);
-        log_info("waze: %ux%u pictures (the whole cluster's layout) at their own size: the map's %ux%u of them %s, "
-                 "fullscreen the whole picture%s",
-                 vc.wide_width, vc.wide_height, vc.tex_width, vc.tex_height, at,
-                 fc.fullscreen_full_res ? "" : " scaled to tex_size");
     }
     if (fc.always_packed)
         log_info("always_packed: every update of the cluster map as packed 4x4 blocks");

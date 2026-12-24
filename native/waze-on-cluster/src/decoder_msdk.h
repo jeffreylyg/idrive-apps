@@ -167,7 +167,8 @@ struct VideoFrame {
     bool layout;
     /* The layout's part for the HUD (LayoutCrop::hud); unset: all of it. */
     HudPart hud;
-    /* Made by the whole cluster's layout (LayoutCrop::wide): a wide picture. */
+    /* Made by the whole cluster's layout (LayoutCrop::wide, this fork's
+     * fullscreen map): a wide picture. */
     bool wide_layout;
 };
 
@@ -224,14 +225,6 @@ public:
      * part". */
     void set_part(const OutputPart &p);
 
-    /* A sequence whose pictures are exactly w x h (after the crop, when it
-     * applies) comes out at that size instead of the output size: the
-     * phone's map laid out for the whole cluster (a fork's fullscreen,
-     * CarPlay's IC_MID 1920x720), decoded 1:1 for the map feeds to crop
-     * and show. 0 x 0: none (as it always was). Even sizes; kept across
-     * init(), taken at the next sequence. */
-    void set_wide(uint32_t w, uint32_t h);
-
     /* Stream `stream`'s layout (one per projection, kLayouts of them) from
      * the access unit on_access_unit's sink is called with (called from
      * it), else from the next one the decoder takes, on (unset: none); kept
@@ -282,7 +275,6 @@ private:
     SpsSink sps_sink_;
     AuSink au_sink_;
     OutputPart part_;
-    uint32_t wide_w_ = 0, wide_h_ = 0;
     LayoutCrop layout_[kLayouts];
 };
 

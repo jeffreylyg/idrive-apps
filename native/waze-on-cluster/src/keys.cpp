@@ -50,7 +50,6 @@ void define_keys(cld::Config *cfg)
     cfg->define("fullscreen_holes", "kombi4");
     cfg->define("fullscreen_hole_feather", "12");
     cfg->define("fullscreen_fade", "52");
-    cfg->define("wide_size", "1632x720");
     cfg->define("wide_crop", "278,134,1088,480");
     /* (this fork) Where the Cockpit widgets app's camera test asks for a
      * short capture of a camera stream (camera_capture.h; "": none), and

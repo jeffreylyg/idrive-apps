@@ -59,19 +59,7 @@
  *                        phone's next connection
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
  *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe",
- *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi",
- *                        "res_wanted","safe_wanted","fullscreen_layout"}
- *                       res_wanted, safe_wanted: while the cluster map is
- *                        fullscreen without map layouts, the size and safe
- *                        area the Patch button's high panel gets (absent
- *                        otherwise, and from a daemon before them: SIZE and
- *                        the default safe area)
- *                       fullscreen_layout: 1 while the fullscreen map is a
- *                        map layout of the phone's stream, which a change
- *                        of layout switches in place; 0 (or absent, a daemon
- *                        before it) while it takes the whole cluster's
- *                        geometry, which a change to or from it restarts
- *                        CarPlay for
+ *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi"}
  *                       res "WxH" and safe "WxH+X+Y": the advertised size and
  *                       its safe area, safe null while it is the default the
  *                       daemon plans for that build (a daemon before the safe
@@ -125,10 +113,7 @@
  * whenever the CarPlay stream flows, and takes it down when the stream stops,
  * whether or not this app is open; its status says which. CarPlay's Patch button applies
  * the one patch configuration (high panel, the resolution SIZE the render
- * displays with the daemon's default safe area, the stock media-bus sink; while
- * the cluster map is fullscreen and CarPlay's plan cannot have map layouts,
- * patchd gives it the whole cluster's size and safe area, res_wanted and
- * safe_wanted, and moves an applied patch to them when fullscreen changes), and
+ * displays with the daemon's default safe area, the stock media-bus sink), and
  * Remove patch reverts it, which is what turns the map off. Installing the tool
  * writes the same patch, which takes effect at the next head-unit start. The
  * patch daemon is a new root service that may not be running until then, so
@@ -411,17 +396,6 @@ function shownOnOf(rs) {
  * 0.11.0.1 had a third, 2, the whole-cluster picture scaled into the map
  * slot, which the tool reads as 0 now.) */
 const FULLSCREEN_MODES = [0, 1];
-
-/* Whether a change between the layouts a and b restarts CarPlay: with map
- * layouts (byLayout: patchd's fullscreen_layout) the render switches the
- * phone between the map's layout and the whole cluster's in place, and
- * nothing restarts; without them the phone lays its map out for the
- * central map area in 0 and for the whole cluster in 1, takes that
- * geometry when it connects, and patchd plans CarPlay's patch again for
- * the other one (patchd.js wantedGeometry). */
-function layoutRestartsCarPlay(a, b, byLayout) {
-    return !byLayout && (a === 0) !== (b === 0);
-}
 
 /* The widths the fullscreen map's edge fades over that the page offers, in
  * pixels (the setting fullscreen_fade): Cockpit+ 0.9.22's, its Standard
@@ -921,16 +895,9 @@ class WazeClusterControl extends EventEmitter {
     canChooseFullscreen() {
         return !this.native() && this.canChooseShownOn() && this.clusterOn() === true && this.fullscreenMode() !== null;
     }
-    /* Whether the fullscreen map is a map layout of the phone's stream,
-     * switched in place (patchd's fullscreen_layout); false from a patchd
-     * before it, or without its status. */
-    fullscreenByLayout() {
-        return !!(this.patchStatus && this.patchStatus.fullscreen_layout === 1);
-    }
     /* Another layout: the render at once, patchd saves it; the choice
-     * follows the render's status. With map layouts the phone's layout
-     * follows in place; without them patchd restarts CarPlay for the
-     * phone's other geometry (layoutRestartsCarPlay). */
+     * follows the render's status. The render switches the phone to the
+     * layout's own map in place: nothing restarts. */
     setFullscreen(mode) {
         if (this.canChooseFullscreen() && FULLSCREEN_MODES.includes(mode) && mode !== this.fullscreenMode()) {
             this._write([[{ cmd: 'fullscreen', on: String(mode) }, { cmd: 'fullscreen', on: mode }]]);
@@ -1103,10 +1070,8 @@ class WazeClusterControl extends EventEmitter {
      * panel or size, a safe area other than the daemon's default (which it reports as
      * none), or the URLs the phone is asked for in a form an earlier release wrote. */
     _outdated(ps) {
-        /* while fullscreen, the size and safe area patchd asks for */
-        const size = ps.res_wanted || SIZE, safe = ps.safe_wanted || null;
         return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') ||
-            (ps.res && ps.res !== size) || (ps.safe || null) !== safe || ps.mapurl === 'outdated');
+            (ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated');
     }
 
     /* ---- the turn card over the map ---- */
@@ -1825,5 +1790,5 @@ module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
     SIZE, RESTART_FAILED, SHOWN_ON, SHOWN_ON_ID8, HUD_SIZE_STEPS, MAP_COLOURS, TURN_CARD_MODES, FULLSCREEN_MODES, FADE_STEPS,
-    layoutRestartsCarPlay, renderCommands
+    renderCommands
 };

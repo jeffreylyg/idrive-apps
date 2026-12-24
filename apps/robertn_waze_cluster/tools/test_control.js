@@ -55,7 +55,7 @@
  */
 const assert = require('assert');
 const fs = require('fs');
-const { WazeClusterControl, SIZE, HUD_SIZE_STEPS, FADE_STEPS, layoutRestartsCarPlay } = require('../src/waze_cluster_control.js');
+const { WazeClusterControl, SIZE, HUD_SIZE_STEPS, FADE_STEPS } = require('../src/waze_cluster_control.js');
 const { LogsControl } = require('../src/logs_control.js');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 
@@ -200,31 +200,20 @@ test('A unit on the older mid-panel patch is prompted to CarPlay\'s Patch button
     c.close();
 });
 
-test('fullscreen (patchd\'s res_wanted and safe_wanted): the map slot\'s patch is prompted, Patch gets the whole cluster\'s size; in the map slot again, as upstream', async (render, patch) => {
+test('an earlier fork release\'s whole-cluster patch (1632x720) or mid-panel patch reads as Update needed, and Patch writes the ' +
+    'map slot\'s, as upstream', async (render, patch) => {
     const c = control();
     c.open();
     await until('connected', () => c.connectedPatch());
-    patch.res = SIZE;
-    patch.safe = null;   /* the map slot's default, which the daemon reports as none */
-    patch.resWanted = '1632x720';
-    patch.safeWanted = '560x500+536+110';
+    patch.res = '1632x720';
+    patch.safe = '560x500+536+110';
     patch.announce('patched', 'high', null);
-    await until('update to the whole cluster', () => c.statusText() === 'Status: Update needed' && c.canEnable());
+    await until('the whole cluster\'s: outdated', () => c.statusText() === 'Status: Update needed' && c.canEnable());
     c.enableMap();
     await until('applied', () => patch.count('apply') === 1 && !patch.busy);
     assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'apply'), [{ cmd: 'apply', panel: 'high', mode: 'avb' }]);
-    assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['high', '1632x720', '560x500+536+110']);
-    await until('patched, whole cluster', () => c.statusText() === 'Status: Patched' && !c.canEnable());
-    /* fullscreen off: the whole cluster's patch is prompted, Patch writes upstream's */
-    patch.resWanted = null;
-    patch.safeWanted = null;
-    patch.announce('patched', 'high', null);
-    await until('update to the map slot', () => c.statusText() === 'Status: Update needed' && c.canEnable());
-    c.enableMap();
-    await until('applied again', () => patch.count('apply') === 2 && !patch.busy);
     assert.deepStrictEqual([patch.panel, patch.res, patch.safe], ['high', SIZE, null]);
     await until('patched, map slot', () => c.statusText() === 'Status: Patched' && !c.canEnable());
-    /* an earlier fork release's mid-panel patch is the older one, as upstream */
     patch.res = null;
     patch.safe = null;
     patch.announce('patched', 'mid', null);
@@ -598,17 +587,6 @@ async (render, patch) => {
     render.stream(true);
     await until('the render has said', () => c.renderStatus && c.clusterOn() === true);
     assert.deepStrictEqual([c.fullscreenMode(), c.canChooseFullscreen()], [0, true], 'in the map slot, offered');
-    assert.deepStrictEqual([[0, 1], [1, 0], [0, 0], [1, 1]].map(([a, b]) => layoutRestartsCarPlay(a, b)), [true, true, false, false],
-        'without map layouts CarPlay restarts between Windowed map and Fullscreen with dials');
-    assert.deepStrictEqual([[0, 1], [1, 0], [0, 0], [1, 1]].map(([a, b]) => layoutRestartsCarPlay(a, b, true)), [false, false, false, false],
-        'with them, never');
-    assert.strictEqual(c.fullscreenByLayout(), false, 'a patchd without fullscreen_layout: the whole cluster\'s geometry');
-    patch.fullscreenLayout = 1;
-    patch.announce(patch.state, patch.panel, patch.reason, patch.carplay);
-    await until('patchd: the fullscreen map is a map layout', () => c.fullscreenByLayout() === true);
-    patch.fullscreenLayout = 0;
-    patch.announce(patch.state, patch.panel, patch.reason, patch.carplay);
-    await until('patchd: not a map layout', () => c.fullscreenByLayout() === false);
     render.cluster = 0; patch.map.cluster = 0;
     render.announce(render.state, render.reason);
     await until('the map off the cluster', () => c.clusterOn() === false);

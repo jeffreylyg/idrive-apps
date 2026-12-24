@@ -520,7 +520,6 @@ void VideoProducer::on_nal(const uint8_t *data, size_t len, bool end_of_au)
 
 bool VideoProducer::start_decoder(std::string *err)
 {
-    decoder_.set_wide(cfg_.wide_width, cfg_.wide_height);
     if (!decoder_.init(cfg_.drm_device.c_str(), cfg_.tex_width, cfg_.tex_height, cfg_.tex_level_bits, cfg_.gpu_copy, err,
                        cfg_.src_crop)) {
         std::lock_guard<std::mutex> flock(frame_mutex_);
@@ -666,10 +665,9 @@ void VideoProducer::set_part(const OutputPart &p)
 
 void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
 {
-    /* a part (hosted_vpp_scale), a wide frame (the whole cluster's layout,
-     * decoded 1:1) or a layout's is the frame's picture as much as the whole */
-    const bool wide = cfg_.wide_width && f.w == cfg_.wide_width && f.h == cfg_.wide_height;
-    const bool sized = f.part.set() || wide || f.layout || (f.w == cfg_.tex_width && f.h == cfg_.tex_height);
+    /* a part (hosted_vpp_scale) or a layout's is the frame's picture as much
+     * as the whole */
+    const bool sized = f.part.set() || f.layout || (f.w == cfg_.tex_width && f.h == cfg_.tex_height);
     if (!f.atlas && !f.same) {
         std::string line;
         {
@@ -686,10 +684,10 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
         return;
     }
     /* A frame of another size than the texture's (a part, hosted_vpp_scale,
-     * a wide picture or a layout's) is sampled by its own sampler, made again
-     * for each new size. */
+     * or a layout's) is sampled by its own sampler, made again for each new
+     * size. */
     ChangeSampler *change = &change_;
-    if (f.part.set() || f.w != cfg_.tex_width || f.h != cfg_.tex_height) {   /* sampled at its own size */
+    if (f.part.set() || f.w != cfg_.tex_width || f.h != cfg_.tex_height) {
         if (!part_change_ || part_change_w_ != f.w || part_change_h_ != f.h) {
             part_change_.reset(new ChangeSampler(f.w, f.h));
             part_change_w_ = f.w;
@@ -743,17 +741,14 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
 }
 
 bool VideoProducer::take(std::vector<uint8_t> *frame, uint64_t *id, bool *same, OutputPart *part, uint32_t *w,
-                         uint32_t *h, HudPart *hud, bool *wide_out)
+                         uint32_t *h, HudPart *hud, bool *wide)
 {
     std::lock_guard<std::mutex> lock(frame_mutex_);
     char drain[8];
     while (ready_[0] >= 0 && read(ready_[0], drain, sizeof drain) > 0) {
     }
     if (back_dirty_) {
-        /* a part, the map's frame, a wide picture (the whole cluster's
-         * layout) or a layout's */
-        const bool wide = cfg_.wide_width && back_w_ == cfg_.wide_width && back_h_ == cfg_.wide_height;
-        if (!back_part_.set() && !wide && !back_layout_ && (back_w_ != cfg_.tex_width || back_h_ != cfg_.tex_height)) {
+        if (!back_part_.set() && !back_layout_ && (back_w_ != cfg_.tex_width || back_h_ != cfg_.tex_height)) {
             back_dirty_ = false;
             return false;
         }
@@ -772,9 +767,8 @@ bool VideoProducer::take(std::vector<uint8_t> *frame, uint64_t *id, bool *same, 
     }
     if (hud)
         *hud = back_hud_;
-    if (wide_out)   /* a wide sequence's (wide_size), or the whole cluster's layout's */
-        *wide_out = !back_part_.set() && (back_wide_layout_ || (!back_layout_ && cfg_.wide_width &&
-                                                                back_w_ == cfg_.wide_width && back_h_ == cfg_.wide_height));
+    if (wide)
+        *wide = !back_part_.set() && back_wide_layout_;
     *id = back_id_;
     back_dirty_ = repeat_ = false;
     return true;

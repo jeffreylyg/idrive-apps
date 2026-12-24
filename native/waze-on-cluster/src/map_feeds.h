@@ -46,10 +46,9 @@
  * (wants_fullscreen_layout, kFullscreenLayout: 1632x720, its safe area
  * Cockpit+'s, in the tool's cluster-map-layouts.json), whose pictures the
  * decoder marks as wide ones (MapFeed "Wide pictures"), so a switch
- * restarts nothing; where CarPlay's plan cannot have layouts, patchd plans
- * the phone's geometry for the whole cluster instead (patchd.js
- * wantedGeometry), whose pictures are wide by their size. Releases up to
- * 0.19.1.1 also had 2, the windowed map, read as 0 now. A switch between
+ * restarts nothing; where CarPlay's plan cannot have layouts the panel
+ * shows the map's own 1088x480 pictures, fitted to its height. Releases up
+ * to 0.19.1.1 also had 2, the windowed map, read as 0 now. A switch between
  * the slot and the panel makes the new
  * feed first, started from the newest picture, then drops the old one, so
  * the map never goes blank beyond the panel scene's one-time load. The

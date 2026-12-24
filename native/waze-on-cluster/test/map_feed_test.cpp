@@ -73,8 +73,7 @@
  *   the worker; with fullscreen_holes, their mask (half the map's quad,
  *   over it) bound to the map's own layer, drawn by the masked shaders, no
  *   effect on the panel, shown and hidden with the map's layer, none in the
- *   map slot; a 1632x720 picture (the whole cluster's layout, or the
- *   geometry patchd asks for while fullscreen without layouts) 1:1 at
+ *   map slot; a 1632x720 picture (the whole cluster's layout) 1:1 at
  *   144,0, masked by the kombi4 outline over that quad; the small map
  *   (fullscreen 0) and back: the map in its slot, the picture's wide_crop
  *   cut out 1:1, nothing on the panel, the map's own layout wanted; 1 again
@@ -2357,8 +2356,8 @@ static void wide_map()
         slot_only = slot_only && l->target() == 0 && std::string(l->kind()) == "video";
     ok("holes: none in the map slot", slot_only);
 
-    /* The fullscreen geometry patchd asks for (1632x720): its picture 1:1,
-     * centred on the panel, under the kombi4 outline. */
+    /* The whole cluster's layout (1632x720): its picture 1:1, centred on
+     * the panel, under the kombi4 outline. */
     Rig n;
     n.feed.reset();
     n.start();
