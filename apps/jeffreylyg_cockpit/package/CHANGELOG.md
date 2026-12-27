@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0.12
+
 Record vehicle data also follows the surround view cameras' services while
 it records, read only like the others: the 3D view, the park menu's choice
 of camera and view, the PDC, the camera proxy and players. At its end the
