@@ -307,6 +307,84 @@
       "statusSpecialFunctionButton": "rs",
       "statusSpecialFunctionButton2": "rs",
       "statusTelephoneButton": "rs"
+    },
+    "de.bmw.dass.XView3D": {
+      "_optional": "recorded only (Live data > Record vehicle data): the surround view's 3D view, its state and perspective",
+      "ActivationMode": "rs",
+      "BowlMolding": "rs",
+      "Brightness": "rs",
+      "Contrast": "rs",
+      "CurrentState": "rs",
+      "DegradationDriveRecorder": "rs",
+      "DegradationSideView": "rs",
+      "DegradationTopView": "rs",
+      "FeedbackSA2": "rs",
+      "Handshake": "rs",
+      "LeftPanelBirdsEyeView": "rs",
+      "ObstacleIdentification": "rs",
+      "PBAactive": "rs",
+      "PosAngleFreecamera": "rs",
+      "SBAactive": "rs",
+      "Trajectories": "rs",
+      "_broadcasts": [
+        "PerspectiveChangeTriggered"
+      ]
+    },
+    "de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu": {
+      "_optional": "recorded only (Live data > Record vehicle data): the camera and view the park menu shows",
+      "addPointOperable": "s",
+      "automaticCameraSelected": "rs",
+      "controlCameraCleaningButton": "rs",
+      "operabilitySelectionBar": "rs",
+      "pdcSoundButton": "rs",
+      "selectedCamera": "rs",
+      "selectedCameraMode": "rs"
+    },
+    "de.bmw.dass.parking.parkmenu.parkmenuandlayout.ParkmenuAndLayout": {
+      "_optional": "recorded only (Live data > Record vehicle data): the parking system asking for the park menu",
+      "requestParkmenu": "s"
+    },
+    "de.bmw.dass.parking.ParkmenuInstrumentCluster": {
+      "_optional": "recorded only (Live data > Record vehicle data): the park menu's messages and requests for the cluster",
+      "displayMessage": "rs",
+      "parkmenuRequest": "rs",
+      "popUpRequest": "rs"
+    },
+    "de.bmw.dass.parking.ParkmenuTextForDisplayCid": {
+      "_optional": "recorded only (Live data > Record vehicle data): the park menu's messages for the central display",
+      "displayMessage": "rs",
+      "displayPopUp": "rs"
+    },
+    "de.bmw.dass.parking.PDCFunctions": {
+      "_optional": "recorded only (Live data > Record vehicle data): whether the PDC is on",
+      "_instances": [
+        "1",
+        "2"
+      ],
+      "statusFunctionActivePDC": "s",
+      "statusFunctionPAL": "s"
+    },
+    "de.bmw.infotainment.video.cameraproxy.CameraProxy": {
+      "_optional": "recorded only (Live data > Record vehicle data): the camera picture's stream for other users",
+      "cameraProxyState": "rs",
+      "streamInfo": "rs",
+      "targetBitrate": "rs"
+    },
+    "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
+      "_optional": "recorded only (Live data > Record vehicle data): the camera control unit's state",
+      "currentState": "rs"
+    },
+    "de.bmw.infotainment.video.cameraplayer.CameraPlayer": {
+      "_optional": "recorded only (Live data > Record vehicle data): the camera players' state",
+      "_instances": [
+        "1",
+        "2"
+      ],
+      "cameraPlayerState": "rs"
+    },
+    "de.bmw.infotainment.video.cameraplayer.ParkCameraPlayer": {
+      "_optional": "recorded only (Live data > Record vehicle data): the parking camera player's state",
+      "watchdogState": "rs"
     }
   },
   "screens": [

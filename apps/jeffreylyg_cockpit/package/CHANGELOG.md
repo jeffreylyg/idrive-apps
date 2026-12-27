@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Record vehicle data also follows the surround view cameras' services while
+it records, read only like the others: the 3D view, the park menu's choice
+of camera and view, the PDC, the camera proxy and players. At its end the
+recording says, for each service it follows for itself alone, whether the
+car offered it and which of its fields and events sent a value. The list of
+SOME/IP services ends with those camera services' whole entries as BMW's
+catalog has them (arguments and types) and with what they name; a list an
+earlier version wrote is written again with the next recording.
+
 ## 0.1.0.11
 
 The Store's description of the app no longer says it draws the turn card,

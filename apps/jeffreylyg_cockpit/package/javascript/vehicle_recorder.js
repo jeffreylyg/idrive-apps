@@ -25,8 +25,11 @@
  *
  * With its first recording the app also writes the list of the head unit's SOME/IP services (CATALOG_FILE): their
  * fields, events and methods by name, read from BMW's catalog a slice at a time (CatalogParser), so that a later
- * version knows what else there is to follow.
+ * version knows what else there is to follow; at its end the whole entries of DEFINED_SERVICES, arguments and types,
+ * and of what those entries name elsewhere in the catalog. When a recording ends, its file says for each service
+ * followed for the recording alone whether the car offered it and which of its fields and events sent a value.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
@@ -51,6 +54,15 @@ const CATALOG_SLICE = 256 * 1024;
 /* A slice at most this often, however often the app ticks (every 50 ms while the lanes animate). */
 const CATALOG_EVERY_MS = 200;
 const CATALOG_MAX = 2 * 1024 * 1024;
+/* An entry of the catalog kept whole: at most DEF_VALUES values (a bigger one is cut there), written in at most
+ * DEF_MAX characters; all the entries in at most DEFS_MAX bytes. The first entry of each section other than
+ * "interfaces" and "instanceIDs", to show its form: at most SAMPLE_VALUES values. */
+const DEF_VALUES = 20000;
+const DEF_MAX = 200 * 1024;
+const DEFS_MAX = 1024 * 1024;
+const SAMPLE_VALUES = 300;
+/* Readings of the catalog after the first, for what the entries kept name elsewhere in it. */
+const PASSES_MAX = 2;
 /* What the data folder keeps goes back to shared memory after a restart for a week; Save logs is done by then, and an
  * older recording (with its list of services) is deleted when the app starts. */
 const RESTORE_MS = 7 * 24 * 3600 * 1000;
@@ -64,10 +76,11 @@ const HIDDEN_KEY = /^(?:lat|lon|lng|vin)$|latitude|longitude|coordinat|gps|geo(?
  * Services the hub follows only while a recording runs, for the recording alone (signals.js syncDemand): what the
  * head unit hears of the driver assistance (cruise control's displayed speed and state, the distance to keep, its
  * messages and pop-ups, its settings) and of the steering wheel's buttons, to find which of them a press of a
- * button on the left spoke changes. Picked from the head unit's list of services (someip-catalog.txt of
- * 2026-12-10). Read only: fields by notifier, with "r" where the list says they can be read too, and events; never
- * a setter or a method. app.json asks for exactly these (test/fork_tests.js holds the two together), each
- * _optional: a head unit without one installs the app without it.
+ * button on the left spoke changes (someip-catalog.txt of 2026-12-10); and the surround view cameras' (the 3D
+ * view, the park menu's choice of camera and view, the PDC, the camera proxy and players), to find how a view is
+ * picked and where its picture goes (someip-catalog.txt of 2026-12-27). Read only: fields by notifier, with "r"
+ * where the list says they can be read too, and events; never a setter or a method. app.json asks for exactly these
+ * (test/fork_tests.js holds the two together), each _optional: a head unit without one installs the app without it.
  */
 const RECORDING_SERVICES = [
     { iface: 'de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed', inst: ['1'],
@@ -92,7 +105,60 @@ const RECORDING_SERVICES = [
         fields: { operationSteerWheelFAV: 'rs', operationSteerWheelFC: 'rs', statusSteerWheelFCLED: 'rs', statusAudioVolumeButton: 'rs', statusPTTButton1: 'rs',
             statusRotaryPress: 'rs', statusRotarySteps: 'rs', statusSearchSwitch1: 'rs', statusSpecialFunctionButton: 'rs', statusSpecialFunctionButton2: 'rs',
             statusTelephoneButton: 'rs' } },
+    { iface: 'de.bmw.dass.XView3D', inst: ['1'],
+        fields: { ActivationMode: 'rs', BowlMolding: 'rs', Brightness: 'rs', Contrast: 'rs', CurrentState: 'rs', DegradationDriveRecorder: 'rs',
+            DegradationSideView: 'rs', DegradationTopView: 'rs', FeedbackSA2: 'rs', Handshake: 'rs', LeftPanelBirdsEyeView: 'rs',
+            ObstacleIdentification: 'rs', PBAactive: 'rs', PosAngleFreecamera: 'rs', SBAactive: 'rs', Trajectories: 'rs' },
+        events: ['PerspectiveChangeTriggered'] },
+    { iface: 'de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu', inst: ['1'],
+        fields: { addPointOperable: 's', automaticCameraSelected: 'rs', controlCameraCleaningButton: 'rs', operabilitySelectionBar: 'rs',
+            pdcSoundButton: 'rs', selectedCamera: 'rs', selectedCameraMode: 'rs' } },
+    { iface: 'de.bmw.dass.parking.parkmenu.parkmenuandlayout.ParkmenuAndLayout', inst: ['1'],
+        fields: { requestParkmenu: 's' } },
+    { iface: 'de.bmw.dass.parking.ParkmenuInstrumentCluster', inst: ['1'],
+        fields: { displayMessage: 'rs', parkmenuRequest: 'rs', popUpRequest: 'rs' } },
+    { iface: 'de.bmw.dass.parking.ParkmenuTextForDisplayCid', inst: ['1'],
+        fields: { displayMessage: 'rs', displayPopUp: 'rs' } },
+    { iface: 'de.bmw.dass.parking.PDCFunctions', inst: ['1', '2'],
+        fields: { statusFunctionActivePDC: 's', statusFunctionPAL: 's' } },
+    { iface: 'de.bmw.infotainment.video.cameraproxy.CameraProxy', inst: ['1'],
+        fields: { cameraProxyState: 'rs', streamInfo: 'rs', targetBitrate: 'rs' } },
+    { iface: 'de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', inst: ['1'],
+        fields: { currentState: 'rs' } },
+    { iface: 'de.bmw.infotainment.video.cameraplayer.CameraPlayer', inst: ['1', '2'],
+        fields: { cameraPlayerState: 'rs' } },
+    { iface: 'de.bmw.infotainment.video.cameraplayer.ParkCameraPlayer', inst: ['1'],
+        fields: { watchdogState: 'rs' } },
 ];
+const RECORDING_IFACES = new Set(RECORDING_SERVICES.map((r) => r.iface));
+
+/**
+ * Services whose whole entries the list of services ends with, as BMW's catalog has them (their fields', events'
+ * and methods' arguments and types), with what those entries name elsewhere in it: the surround view cameras', so
+ * that a later version knows how to ask for a view and to take its picture. Their set is named in the list's first
+ * line (DEFINED_SIG): a list made for another set is made again.
+ */
+const DEFINED_SERVICES = [
+    'de.bmw.dass.XView3D',
+    'de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu',
+    'de.bmw.dass.parking.parkmenu.parkmenuandlayout.ParkmenuAndLayout',
+    'de.bmw.dass.parking.ParkmenuInstrumentCluster',
+    'de.bmw.dass.parking.ParkmenuTextForDisplayCid',
+    'de.bmw.dass.parking.PDCFunctions',
+    'de.bmw.dass.RemoteParkingFunction',
+    'de.bmw.infotainment.video.cameraproxy.CameraProxy',
+    'de.bmw.infotainment.video.cameraproxy.ICAM2Proxy',
+    'de.bmw.infotainment.video.cameraplayer.CameraPlayer',
+    'de.bmw.infotainment.video.cameraplayer.ParkCameraPlayer',
+    'de.bmw.infotainment.video.cameraplayer.NiViCameraPlayer',
+    'de.bmw.infotainment.fasus.FASuS',
+];
+
+/* A set of names as 8 hex digits, whatever their order. */
+function setSig(names) {
+    return crypto.createHash('sha1').update(Array.from(names).sort().join('\n')).digest('hex').slice(0, 8);
+}
+const DEFINED_SIG = setSig(DEFINED_SERVICES);
 
 /* Catalog member kinds, as BMW's catalog names them, and a field's accessors. */
 const KINDS = { fields: 'f', attributes: 'f', events: 'e', broadcasts: 'e', methods: 'm' };
@@ -238,6 +304,8 @@ class VehicleRecorder {
         this.error = '';
         this.catalog = null;           // the list of services being read (CatalogReader)
         this._catalogAt = -Infinity;
+        this._got = new Map();         // key -> how many values came while this recording runs
+        this._watches = new Map();     // "iface/instance" of RECORDING_SERVICES -> what kit/signals.js watch() gave
         this._fields = new Map();
         this._slots = null;
         this._answers = 0;
@@ -391,6 +459,10 @@ class VehicleRecorder {
                 const r = signals.watch(iface, inst, wrapped, log, opts);
                 Promise.resolve(r).then((res) => {
                     if (res && res.proxy && typeof res.proxy === 'object') names.set(res.proxy, [iface, inst]);
+                    // its availability, kept up to date by watch(), for the end of the recording
+                    if (res && typeof res === 'object' && RECORDING_IFACES.has(String(iface))) {
+                        rec._watches.set(String(iface) + '/' + String(inst), res);
+                    }
                 }).catch(() => {});
                 return r;
             };
@@ -419,7 +491,10 @@ class VehicleRecorder {
     feed(key, value) {
         try {
             this.latest.set(key, value);
-            if (this.active) this._value(key, value, this.now());
+            if (this.active) {
+                this._got.set(key, (this._got.get(key) || 0) + 1);
+                this._value(key, value, this.now());
+            }
         } catch (e) { /* the recording never stops a handler */ }
     }
 
@@ -505,6 +580,8 @@ class VehicleRecorder {
         this.bytes = 0;
         this.marks = 0;
         this.held = 0;
+        this._got = new Map();
+        this._watches = new Map();
         this._fields = new Map();
         this._slots = null;
         this._answers = 0;
@@ -551,9 +628,9 @@ class VehicleRecorder {
         const seconds = Math.round((now - this.startedAt) / 1000);
         try {
             this._flush(now, true);
-            this._write(['# Ended after ' + seconds + ' s: ' + reason + '. ' + this.lines + ' lines, ' + this.marks + ' marks; ' +
-                this.held + ' values of fields that change often were not written; cluster-render sent its slot table ' +
-                this._answers + ' times.']);
+            this._write(this._followedAlone().concat(['# Ended after ' + seconds + ' s: ' + reason + '. ' + this.lines + ' lines, ' +
+                this.marks + ' marks; ' + this.held + ' values of fields that change often were not written; cluster-render sent its ' +
+                'slot table ' + this._answers + ' times.']));
         } catch (e) {
             this.error = e.code || e.message || String(e);
         }
@@ -566,6 +643,25 @@ class VehicleRecorder {
         }
         this._say('info', 'recording ended (' + reason + '): ' + this.lines + ' lines');
         return true;
+    }
+
+    /* For each service followed for the recording alone: whether the car offered it, and which of its fields and
+     * events sent a value while it ran. */
+    _followedAlone() {
+        const lines = ['# The services followed for this recording alone (RECORDING_SERVICES):'];
+        RECORDING_SERVICES.forEach((r) => r.inst.forEach((inst) => {
+            const names = Object.keys(r.fields || {}).concat(r.events || []);
+            const sent = names.filter((n) => this._got.has(keyOf(r.iface, inst, n)));
+            const w = this._watches.get(r.iface + '/' + inst);
+            let state;
+            if (!w) state = 'not followed (its set-up had not ended)';
+            else if (w.error) state = 'not followed (' + String(w.error).slice(0, 160) + ')';
+            else if (w.available) state = 'offered';
+            else state = sent.length ? 'offered, then no longer' : 'not offered: the car never answered';
+            lines.push('#   ' + r.iface + (inst === '1' ? '' : '/' + inst) + ': ' + state + '; ' + sent.length + ' of its ' + names.length +
+                ' fields and events sent a value' + (sent.length ? ' (' + sent.join(', ') + ')' : '') + '.');
+        }));
+        return lines;
     }
 
     /** A mark from the menu; its number (0 while nothing records). */
@@ -665,7 +761,8 @@ class VehicleRecorder {
         };
     }
 
-    /* The list of services, once for each catalog (its size and time in the list's first line). */
+    /* The list of services, once for each catalog and set of DEFINED_SERVICES (the catalog's size and time and the
+     * set's DEFINED_SIG in the list's first line). */
     _startCatalog() {
         if (this.catalog) return;
         let st;
@@ -675,9 +772,10 @@ class VehicleRecorder {
             const head = Buffer.alloc(512);
             const fd = fs.openSync(this._file(CATALOG_FILE), 'r');
             try { fs.readSync(fd, head, 0, head.length, 0); } finally { fs.closeSync(fd); }
-            if (head.toString('utf8').indexOf('(' + stamp + ')') >= 0) return;
+            const first = head.toString('utf8').split('\n')[0];
+            if (first.indexOf('(' + stamp + ')') >= 0 && first.indexOf('(set ' + DEFINED_SIG + ')') >= 0) return;
         } catch (e) { /* none yet */ }
-        this.catalog = new CatalogReader(this.catalogSource, stamp);
+        this.catalog = new CatalogReader(this.catalogSource, stamp, DEFINED_SERVICES);
     }
 
     _catalogStep() {
@@ -698,7 +796,8 @@ class VehicleRecorder {
             fs.writeFileSync(target, job.text(), { flag: 'wx', mode: 0o644 });
             fs.chmodSync(target, 0o644);
             this._keep(CATALOG_FILE);
-            this._say('info', 'listed ' + job.parser.count + ' SOME/IP services' + (job.error ? ' (' + job.error + ')' : ''));
+            this._say('info', 'listed ' + job.first.count + ' SOME/IP services and kept ' + job.kept.length + ' entries in ' + job.passes +
+                ' readings' + (job.error ? ' (' + job.error + ')' : ''));
         } catch (e) {
             this._say('warn', 'cannot write the list of services: ' + (e.code || e.message));
         }
@@ -709,10 +808,23 @@ class VehicleRecorder {
  * A JSON reader fed text a piece at a time, which keeps of BMW's SOME/IP catalog only what the list needs: under
  * "interfaces", each interface's fields (with a getter, notifier or setter of a non-zero id: r, s, w), events and
  * methods, whether those are objects by name or arrays of objects with a "name"; under "instanceIDs", each
- * interface's instance names. Text before the first "{" is skipped.
+ * interface's instance names; how many entries each section of the catalog has, and the names of its entries.
+ * Text before the first "{" is skipped.
+ *
+ * opts.keep (a Set of names): the entries of these names, in any section but "instanceIDs", are kept whole (kept);
+ * so is the first entry of each section other than "interfaces" and "instanceIDs", to show its form. opts.only:
+ * the entries of opts.keep and nothing else (a later reading, for what the entries kept name).
  */
 class CatalogParser {
-    constructor() {
+    constructor(opts) {
+        const o = opts || {};
+        this.keepNames = o.keep && o.keep.size ? o.keep : null;
+        this.only = !!o.only;
+        this.kept = [];           // { kind: 'def' or 'sample', section, name, value, cut: why it was cut, or '' }
+        this.sections = Object.create(null);   // section -> { arr, entries }
+        this.names = new Set();   // the names of the entries of every section but "instanceIDs"
+        this.sampled = Object.create(null);    // section -> its first entry is kept
+        this.cap = null;          // the entry being kept: { kind, section, name, root, stack, base, values, limit, cut }
         this.stack = [];          // { arr, key, idx, wantKey }
         this.mode = 0;            // 0 between tokens, 1 in a string, 2 in a number or literal
         this.sbuf = '';
@@ -829,10 +941,11 @@ class CatalogParser {
             this._atom(this.abuf);
         }
         if (!this.done && !this.error) this.error = this.started ? 'the text ended before its last "}"' : 'no JSON object in it';
+        if (this.cap) this._capEnd('the catalog stopped in it');
     }
 
     _open(arr) {
-        this._valueStart(true);
+        this._valueStart(true, undefined, arr);
         this.stack.push({ arr, key: null, idx: -1, wantKey: !arr });
     }
 
@@ -846,8 +959,55 @@ class CatalogParser {
             this._member(this.cur);
             this.cur = null;
         }
+        if (this.cap && s.length - 1 >= this.cap.base) {
+            this.cap.stack.pop();
+            if (!this.cap.stack.length) this._capEnd(this.cap.cut ? 'cut at ' + this.cap.limit + ' values' : '');
+        }
         s.pop();
         if (!s.length) this.done = true;
+    }
+
+    /* An entry of a section begins (frame: the section's): counted, named, and kept whole when it is wanted. */
+    _entry(section, frame, container, v, arr) {
+        if (typeof section !== 'string') return;
+        const sec = this.sections[section] || (this.sections[section] = { arr: frame.arr, entries: 0 });
+        sec.entries++;
+        if (section === 'instanceIDs') return;
+        const name = frame.arr ? null : frame.key;
+        if (name !== null && !this.only) this.names.add(name);
+        let kind = '';
+        if (name !== null && this.keepNames && this.keepNames.has(name)) kind = 'def';
+        else if (!this.only && this.keepNames && section !== 'interfaces' && !this.sampled[section]) kind = 'sample';
+        if (!kind) return;
+        if (kind === 'sample') this.sampled[section] = true;
+        const label = name !== null ? name : '[' + frame.idx + ']';
+        if (!container) {
+            this.kept.push({ kind, section, name: label, value: v, cut: '' });
+            return;
+        }
+        const root = arr ? [] : Object.create(null);
+        this.cap = { kind, section, name: label, root, stack: [root], base: this.stack.length, values: 0,
+            limit: kind === 'def' ? DEF_VALUES : SAMPLE_VALUES, cut: false };
+    }
+
+    /* A value inside the entry being kept: put in its place, unless the entry has been cut. */
+    _capValue(container, v, arr) {
+        const cap = this.cap;
+        const frame = this.stack[this.stack.length - 1];
+        const parent = cap.stack[cap.stack.length - 1];
+        const value = container ? (arr ? [] : Object.create(null)) : v;
+        if (!cap.cut && ++cap.values > cap.limit) cap.cut = true;
+        if (!cap.cut && parent) {
+            if (Array.isArray(parent)) parent.push(value);
+            else parent[frame.key] = value;
+        }
+        if (container) cap.stack.push(cap.cut ? null : value);
+    }
+
+    _capEnd(cut) {
+        const c = this.cap;
+        this.cap = null;
+        this.kept.push({ kind: c.kind, section: c.section, name: c.name, value: c.root, cut: cut || '' });
     }
 
     _string(str) {
@@ -875,15 +1035,19 @@ class CatalogParser {
         this._valueStart(false, v);
     }
 
-    /* A value begins (a container, or the primitive v) at the depth the stack has: the stack's frames are the root
-     * object, "interfaces" or "instanceIDs", an interface, its kind of member, a member, an accessor. */
-    _valueStart(container, v) {
+    /* A value begins (a container, an array when arr, or the primitive v) at the depth the stack has: the stack's
+     * frames are the root object, "interfaces" or "instanceIDs" (a section), an interface (an entry), its kind of
+     * member, a member, an accessor. */
+    _valueStart(container, v, arr) {
         const s = this.stack;
         const d = s.length;
         const top = s[d - 1];
         if (top && top.arr) top.idx++;
+        if (this.cap && d > this.cap.base) this._capValue(container, v, arr);
         if (d < 2) return;
         const section = s[0].key;
+        if (d === 2) this._entry(section, s[1], container, v, arr);
+        if (this.only) return;
         if (section === 'interfaces') {
             if (d === 2) {
                 if (container) this._iface(s[1].key);
@@ -922,12 +1086,18 @@ class CatalogParser {
         else if (it[rec.kind].indexOf(rec.name) < 0) it[rec.kind].push(rec.name);
     }
 
-    /** The list: a header, then a line a service (sorted), at most CATALOG_MAX bytes. */
-    text(source, stamp, error) {
+    /**
+     * The list: a header, then a line a service (sorted), at most CATALOG_MAX bytes; with opts.keep, then the
+     * catalog's sections and the entries kept (kept: those of every reading, by default this one's; passes: how many
+     * readings there were), at most DEFS_MAX bytes.
+     */
+    text(source, stamp, error, kept, passes) {
         const flags = (f) => ['r', 's', 'w'].filter((c) => f.indexOf(c) >= 0).join('') || '-';
         const names = Object.keys(this.ifaces).concat(Object.keys(this.insts).filter((n) => !this.ifaces[n])).sort();
+        const keep = this.keepNames ? Array.from(this.keepNames) : [];
         const lines = [
-            '# The head unit\'s SOME/IP services, from ' + source + ' (' + stamp + '): ' + this.count + ' services.',
+            '# The head unit\'s SOME/IP services, from ' + source + ' (' + stamp + '): ' + this.count + ' services' +
+                (keep.length ? '; at its end the whole entries of ' + keep.length + ' of them (set ' + setSig(keep) + ')' : '') + '.',
             '# A line: a service, [its instances], then its fields (r: can be read, s: sends each change, w: can be ' +
                 'written), events and methods.',
         ];
@@ -948,19 +1118,84 @@ class CatalogParser {
             }
             lines.push(line);
         }
+        if (keep.length) Array.prototype.push.apply(lines, this._keptText(keep, kept || this.kept, passes || 1));
         return lines.join('\n') + '\n';
+    }
+
+    /* The catalog's sections, then a line each entry kept whole: its section, its name and the entry as JSON. */
+    _keptText(keep, kept, passes) {
+        const out = [
+            '# The catalog\'s sections: ' + Object.keys(this.sections).map((s) => s + ' (' + this.sections[s].entries +
+                (this.sections[s].arr ? ', a list' : '') + ')').join(', ') + '.',
+            '# The whole entries, as the catalog has them, of ' + keep.length + ' services (DEFINED_SERVICES in vehicle_recorder.js) ' +
+                'and of the names they hold that are entries of the catalog too (' + passes + (passes === 1 ? ' reading' : ' readings') +
+                '): a line each, its section, its name and the entry as JSON.',
+        ];
+        const defs = kept.filter((k) => k.kind === 'def');
+        const samples = kept.filter((k) => k.kind === 'sample' && !defs.some((d) => d.section === k.section && d.name === k.name));
+        const found = new Set(defs.map((k) => k.name));
+        const missing = keep.filter((n) => !found.has(n)).sort();
+        if (missing.length) out.push('# Not in the catalog: ' + missing.join(', ') + '.');
+        let bytes = 0;
+        let full = false;
+        const add = (line) => {
+            bytes += Buffer.byteLength(line) + 1;
+            if (bytes > DEFS_MAX) full = true;
+            else out.push(line);
+            return !full;
+        };
+        const entry = (k) => {
+            let json = JSON.stringify(k.value);
+            if (json === undefined) json = 'null';
+            if (json.length > DEF_MAX) json = json.slice(0, DEF_MAX) + '...(' + json.length + ' characters)';
+            return k.section + ' ' + k.name + ' ' + json + (k.cut ? ' (' + k.cut + ')' : '');
+        };
+        for (let i = 0; i < defs.length && add(entry(defs[i])); i++) { /* each in turn */ }
+        if (samples.length && !full) {
+            out.push('# The first entry of each other section, to show its form (at most ' + SAMPLE_VALUES + ' values):');
+            for (let i = 0; i < samples.length && add('sample ' + entry(samples[i])); i++) { /* each in turn */ }
+        }
+        if (full) out.push('# ... the rest left out: the entries are at most ' + DEFS_MAX + ' bytes');
+        return out;
     }
 }
 
-/* The catalog read a slice at a time (step), so the app's other work goes on meanwhile. */
+/* The strings a value holds, its keys aside. */
+function stringsIn(v, out) {
+    if (typeof v === 'string') out.add(v);
+    else if (v && typeof v === 'object') Object.keys(v).forEach((k) => stringsIn(v[k], out));
+    return out;
+}
+
+/* What the next reading keeps: the names that the entries the last reading kept (latest) hold as strings, or as
+ * the dotted beginning of one (a type's collection), which are entries of the catalog (first.names) not kept yet. */
+function laterKeys(first, kept, latest) {
+    const have = new Set(kept.filter((k) => k.kind === 'def').map((k) => k.name));
+    const found = new Set();
+    latest.forEach((k) => { if (k.kind === 'def') stringsIn(k.value, found); });
+    const out = new Set();
+    const check = (n) => { if (first.names.has(n) && !have.has(n)) out.add(n); };
+    found.forEach((s) => {
+        if (s.length > 300) return;
+        for (let i = s.indexOf('.'); i > 0; i = s.indexOf('.', i + 1)) check(s.slice(0, i));
+        check(s);
+    });
+    return out;
+}
+
+/* The catalog read a slice at a time (step), so the app's other work goes on meanwhile; read again (at most
+ * PASSES_MAX times) while the entries kept name others (laterKeys). keep: the names whose entries are kept whole. */
 class CatalogReader {
-    constructor(source, stamp) {
+    constructor(source, stamp, keep) {
         this.source = source;
         this.stamp = stamp;
         this.fd = null;
         this.pos = 0;
         this.decoder = new StringDecoder('utf8');
-        this.parser = new CatalogParser();
+        this.parser = new CatalogParser({ keep: new Set(keep || []) });
+        this.first = this.parser;
+        this.kept = [];                // the entries kept by the readings that ended
+        this.passes = 1;
         this.error = '';
     }
 
@@ -972,22 +1207,37 @@ class CatalogReader {
         if (n <= 0) {
             this.parser.write(this.decoder.end());
             this.parser.end();
-            this.error = this.parser.error;
-            this._close();
-            return true;
+            return this._read(this.parser.error);
         }
         this.pos += n;
         this.parser.write(this.decoder.write(buf.slice(0, n)));
-        if (this.parser.done || this.parser.error) {
-            this.error = this.parser.error ? this.parser.error + ' at byte ' + this.pos : '';
-            this._close();
-            return true;
-        }
+        if (this.parser.done || this.parser.error) return this._read(this.parser.error ? this.parser.error + ' at byte ' + this.pos : '');
         return false;
+    }
+
+    /* A reading has ended (error: why it stopped early): true when the list is complete, false when the next reading
+     * begins, for what the entries kept name. */
+    _read(error) {
+        const p = this.parser;
+        if (p === this.first) this.error = error;
+        this.kept = this.kept.concat(p.kept);
+        if (!this.first.error && this.passes <= PASSES_MAX) {
+            const next = laterKeys(this.first, this.kept, p.kept);
+            if (next.size) {
+                this.passes++;
+                this.parser = new CatalogParser({ keep: next, only: true });
+                this.pos = 0;
+                this.decoder = new StringDecoder('utf8');
+                return false;
+            }
+        }
+        this._close();
+        return true;
     }
 
     fail(e) {
         this.error = e.code || e.message || String(e);
+        this.kept = this.kept.concat(this.parser.kept);
         this._close();
     }
 
@@ -998,19 +1248,37 @@ class CatalogReader {
     }
 
     text() {
-        return this.parser.text(this.source, this.stamp, this.error);
+        return this.first.text(this.source, this.stamp, this.error, this.kept, this.passes);
     }
 }
 
-/** The list of services of a whole catalog text (tests, and a catalog copied off the car). */
-function catalogText(text, source, stamp) {
-    const p = new CatalogParser();
-    p.write(String(text));
-    p.end();
-    return p.text(source || CATALOG_SOURCE, stamp || String(Buffer.byteLength(String(text))) + ' bytes', p.error);
+/**
+ * The list of services of a whole catalog text, as the recorder writes it (tests, and a catalog copied off the
+ * car); keep: the names whose entries it ends with (DEFINED_SERVICES by default; [] for none).
+ */
+function catalogText(text, source, stamp, keep) {
+    const t = String(text);
+    const first = new CatalogParser({ keep: new Set(keep || DEFINED_SERVICES) });
+    first.write(t);
+    first.end();
+    let kept = first.kept.slice();
+    let latest = first.kept;
+    let passes = 1;
+    while (!first.error && passes <= PASSES_MAX) {
+        const next = laterKeys(first, kept, latest);
+        if (!next.size) break;
+        const p = new CatalogParser({ keep: next, only: true });
+        p.write(t);
+        p.end();
+        passes++;
+        latest = p.kept;
+        kept = kept.concat(latest);
+    }
+    return first.text(source || CATALOG_SOURCE, stamp || String(Buffer.byteLength(t)) + ' bytes', first.error, kept, passes);
 }
 
 module.exports = {
     VehicleRecorder, CatalogParser, CatalogReader, catalogText, keyOf, localTime, toJson, flatten, RECORDING_SERVICES,
-    SHARE_DIR, FILE, PREV_FILE, CATALOG_FILE, CATALOG_SOURCE, DURATION_MS, MAX_BYTES, FAST_MS, STILL_MS, POLL_MS, HOLD_MS, LEFT_OUT,
+    DEFINED_SERVICES, DEFINED_SIG, SHARE_DIR, FILE, PREV_FILE, CATALOG_FILE, CATALOG_SOURCE, DURATION_MS, MAX_BYTES, FAST_MS, STILL_MS,
+    POLL_MS, HOLD_MS, LEFT_OUT,
 };

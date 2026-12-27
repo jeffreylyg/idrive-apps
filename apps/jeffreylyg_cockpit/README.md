@@ -210,11 +210,16 @@ Each line has the car's time and the seconds since the start:
 While it records, the app also follows services it reads at no other time:
 what the head unit hears of the driver assistance (cruise control's
 displayed speed and state, the distance it keeps, its messages and
-pop-ups, its settings) and of the steering wheel's buttons
-(`RECORDING_SERVICES` in `vehicle_recorder.js`; app.json asks for them read
-only). A first recording showed that the buttons of the left spoke change
-neither the cluster's slot table nor a value the app followed before; these
-services are where the head unit learns of them.
+pop-ups, its settings), of the steering wheel's buttons, and the surround
+view cameras' services (the 3D view, the park menu's choice of camera and
+view, the PDC, the camera proxy and players) (`RECORDING_SERVICES` in
+`vehicle_recorder.js`; app.json asks for them read only). A first recording
+showed that the buttons of the left spoke change neither the cluster's slot
+table nor a value the app followed before; these services are where the
+head unit learns of them. The cameras' are there to find how a view is
+picked and where its picture goes. At the end of a recording the file says,
+for each of these services, whether the car offered it and which of its
+fields and events sent a value.
 
 Navigation, media, phone, account and diagnostic services are left out,
 and so are values named as a place or the VIN. The recording is in
@@ -223,8 +228,10 @@ it, `.1.log`), at most 4 MB, and a copy in the app's data folder, which
 goes back to shared memory after a restart. With its first recording the
 app writes `someip-catalog.txt` beside it: the head unit's SOME/IP services
 from BMW's catalog (`/etc/oap/someip/someip-interfaces.json`), with their
-fields, events and methods by name, read a slice at a time. Nothing is sent
-to the car.
+fields, events and methods by name, read a slice at a time. It ends with
+the whole entries of the camera services (`DEFINED_SERVICES`) as the
+catalog has them, arguments and types, and of what those name elsewhere in
+it; it is made again when that set changes. Nothing is sent to the car.
 
 The copy in the data folder goes back to shared memory for a week after the
 recording; a week after, the app's start deletes the recording and its list,

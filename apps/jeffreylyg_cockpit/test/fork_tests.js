@@ -1131,7 +1131,7 @@ function appFixed() {
             types: { deep: { deeper: { interfaces: { 'not.an.interface': { fields: { x: {} } } } } } },
         };
         const text = 'a dump\'s first line\n' + JSON.stringify(catalog, null, 1);
-        const list = R.catalogText(text, '/etc/oap/someip/someip-interfaces.json', '123 bytes');
+        const list = R.catalogText(text, '/etc/oap/someip/someip-interfaces.json', '123 bytes', []);
         assert.strictEqual(list, [
             '# The head unit\'s SOME/IP services, from /etc/oap/someip/someip-interfaces.json (123 bytes): 2 services.',
             '# A line: a service, [its instances], then its fields (r: can be read, s: sends each change, w: can be written), events and methods.',
@@ -1164,12 +1164,120 @@ function appFixed() {
         assert(ticks > 10, 'a slice a tick: ' + ticks);
         const written = fs.readFileSync(path.join(tmp, 'shm', R.CATALOG_FILE), 'utf8');
         const st = fs.statSync(source);
-        assert.strictEqual(written, list.replace('/etc/oap/someip/someip-interfaces.json (123 bytes)', source + ' (' + st.size + ' bytes, ' + st.mtime.toISOString() + ')'));
+        const stamp = st.size + ' bytes, ' + st.mtime.toISOString();
+        assert.strictEqual(written, R.catalogText(text, source, stamp), 'the list, with the entries of DEFINED_SERVICES at its end');
+        assert.strictEqual(written.split('\n').slice(2, 5).join('\n'), list.split('\n').slice(2, 5).join('\n'), 'the services as before');
+        assert(written.startsWith('# The head unit\'s SOME/IP services, from ' + source + ' (' + stamp + '): 2 services; at its end the whole entries of ' +
+            R.DEFINED_SERVICES.length + ' of them (set ' + R.DEFINED_SIG + ').\n'), written.split('\n')[0]);
         assert.strictEqual(fs.readFileSync(path.join(tmp, R.CATALOG_FILE), 'utf8'), written, 'kept in the data folder');
         rec.stop('done', 2000);
         rec.start(3000);
         assert.strictEqual(rec.catalog, null, 'the same catalog is not read again');
         rec.stop('done', 4000);
+        // a list an earlier version wrote, without the entries (or for another set of them): made again
+        fs.writeFileSync(path.join(tmp, 'shm', R.CATALOG_FILE), list.replace('/etc/oap/someip/someip-interfaces.json (123 bytes)', source + ' (' + stamp + ')'));
+        rec.start(5000);
+        assert(rec.catalog, 'an earlier version\'s list is made again');
+        rec.stop('done', 6000);
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    await test('Vehicle data recording: the list ends with the whole entries of DEFINED_SERVICES and of what they name, ' +
+        'read again for those; the first entry of each other section', () => {
+        const R = require(path.join(APP_DIR, 'vehicle_recorder'));
+        assert(R.DEFINED_SERVICES.indexOf('de.bmw.dass.XView3D') >= 0 && R.DEFINED_SERVICES.indexOf('de.bmw.infotainment.video.cameraproxy.CameraProxy') >= 0);
+        const catalog = {
+            interfaces: {
+                'de.bmw.dass.XView3D': {
+                    fields: { CurrentState: { getter: { id: 1 }, notifier: { id: 32769 }, type: 'de.bmw.dass.XView3DTypes.State' } },
+                    methods: { changePerspective: { id: 2, in: [{ name: 'p', type: 'de.bmw.dass.XView3DTypes.Perspective' }], note: 'a \u00e4 "q"' } },
+                    events: { PerspectiveChangeTriggered: { id: 32770 } },
+                },
+                'de.bmw.other.Iface': { fields: { x: { getter: { id: 1 } } }, about: 'de.bmw.dass.XView3D' },
+            },
+            instanceIDs: { 'de.bmw.dass.XView3D': { 1: 1 } },
+            types: {
+                Unrelated: { big: [1, 2, 3] },
+                'de.bmw.dass.XView3DTypes': { Perspective: { enum: ['TOP', 'LEFT', 'RIGHT'] }, State: { struct: [{ name: 's', type: 'Sub' }] } },
+                Sub: { struct: [{ name: 'k', type: 'Deeper' }] },
+                Deeper: { struct: [{ name: 'z', type: 'Deepest' }] },
+                Deepest: { struct: [] },
+            },
+            list: [{ name: 'first', items: [true, null, -1.5] }, { name: 'second' }],
+        };
+        const text = JSON.stringify(catalog, null, 2);
+        const keep = ['de.bmw.dass.XView3D', 'de.bmw.missing.One'];
+        const out = R.catalogText(text, 'src', 'stamp', keep);
+        const lines = out.split('\n');
+        assert.strictEqual(lines[0], '# The head unit\'s SOME/IP services, from src (stamp): 2 services; at its end the whole entries of 2 of them (set ' +
+            out.split('(set ')[1].slice(0, 8) + ').');
+        assert.notStrictEqual(out.split('(set ')[1].slice(0, 8), R.DEFINED_SIG, 'another set, another name');
+        const tail = lines.slice(lines.indexOf('de.bmw.other.Iface [] | fields: x(r)') + 1);
+        assert.deepStrictEqual(tail, [
+            '# The catalog\'s sections: interfaces (2), instanceIDs (1), types (5), list (2, a list).',
+            '# The whole entries, as the catalog has them, of 2 services (DEFINED_SERVICES in vehicle_recorder.js) and of the names they hold ' +
+                'that are entries of the catalog too (3 readings): a line each, its section, its name and the entry as JSON.',
+            '# Not in the catalog: de.bmw.missing.One.',
+            'interfaces de.bmw.dass.XView3D ' + JSON.stringify(catalog.interfaces['de.bmw.dass.XView3D']),
+            'types de.bmw.dass.XView3DTypes ' + JSON.stringify(catalog.types['de.bmw.dass.XView3DTypes']),
+            'types Sub ' + JSON.stringify(catalog.types.Sub),
+            '# The first entry of each other section, to show its form (at most 300 values):',
+            'sample types Unrelated {"big":[1,2,3]}',
+            'sample list [0] {"name":"first","items":[true,null,-1.5]}',
+            '',
+        ], 'three readings at most: Deeper, named by Sub, is left; an interface that names a kept one is not kept');
+
+        // read a slice at a time from the file, read again for what the entries name: the same text
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-defs-'));
+        const source = path.join(tmp, 'someip-interfaces.json');
+        fs.writeFileSync(source, text);
+        const reader = new R.CatalogReader(source, 'stamp', keep);
+        let steps = 0;
+        while (!reader.step(37) && steps < 10000) steps++;
+        assert.strictEqual(reader.passes, 3);
+        assert.strictEqual(reader.text(), R.catalogText(text, source, 'stamp', keep));
+        // a big entry is cut, and says so
+        const big = { interfaces: { 'de.bmw.dass.XView3D': { values: Array.from({ length: 30000 }, (v, i) => i) } } };
+        const cut = R.catalogText(JSON.stringify(big), 'src', 'stamp', ['de.bmw.dass.XView3D']);
+        assert(/^interfaces de\.bmw\.dass\.XView3D \{"values":\[0,1,2,.*,19998\]\} \(cut at 20000 values\)$/m.test(cut), cut.slice(-200));
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    await test('Vehicle data recording: at its end it says for each service followed for it alone whether the car offered it and which ' +
+        'of its fields and events sent a value', async () => {
+        const R = require(path.join(APP_DIR, 'vehicle_recorder'));
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-alone-'));
+        const rec = new R.VehicleRecorder({ dir: path.join(tmp, 'shm'), catalogSource: path.join(tmp, 'none.json'), now: () => 5000 });
+        const handlers = {};
+        const answers = {
+            'de.bmw.dass.XView3D/1': { available: true },
+            'de.bmw.infotainment.video.cameraplayer.CameraPlayer/2': { available: false },
+            'de.bmw.infotainment.video.cameraproxy.CameraProxy/1': { available: false, error: 'Error: no SOME/IP config' },
+            'de.bmw.dass.parking.PDCFunctions/2': { available: false },
+        };
+        const tapped = rec.tapSignals({ watch: (iface, inst, h) => {
+            handlers[iface + '/' + inst] = h;
+            return Promise.resolve(answers[iface + '/' + inst] || null);
+        } });
+        rec.start(5000);
+        await Promise.all(Object.keys(answers).map((k) => tapped.watch(k.split('/')[0], k.split('/')[1], { CurrentState: () => {} })));
+        await wait(5);
+        handlers['de.bmw.dass.XView3D/1'].CurrentState({ state: 2 });
+        handlers['de.bmw.dass.parking.PDCFunctions/2'].CurrentState(1);   // not one of its fields: not counted for it
+        rec.stop('done', 6000);
+        const file = fs.readFileSync(path.join(tmp, 'shm', R.FILE), 'utf8');
+        assert(/\n# The services followed for this recording alone \(RECORDING_SERVICES\):\n/.test(file), file);
+        assert(file.indexOf('\n#   de.bmw.dass.XView3D: offered; 1 of its 17 fields and events sent a value (CurrentState).\n') >= 0, file);
+        assert(file.indexOf('\n#   de.bmw.infotainment.video.cameraplayer.CameraPlayer/2: not offered: the car never answered; 0 of its 1 fields and events sent a value.\n') >= 0);
+        assert(file.indexOf('\n#   de.bmw.infotainment.video.cameraproxy.CameraProxy: not followed (Error: no SOME/IP config); 0 of its 3 fields and events sent a value.\n') >= 0);
+        assert(file.indexOf('\n#   de.bmw.infotainment.video.cameraplayer.CameraPlayer: not followed (its set-up had not ended); 0 of its 1 fields and events sent a value.\n') >= 0);
+        assert(file.indexOf('\n#   de.bmw.dass.parking.PDCFunctions/2: not offered: the car never answered; 0 of its 2 fields and events sent a value.\n') >= 0);
+        assert(/\n# Ended after 1 s: done\. /.test(file), 'the end line last');
+        // the next recording starts afresh
+        rec.start(7000);
+        rec.stop('done', 8000);
+        const next = fs.readFileSync(path.join(tmp, 'shm', R.FILE), 'utf8');
+        assert(next.indexOf('\n#   de.bmw.dass.XView3D: not followed (its set-up had not ended); 0 of its 17 fields and events sent a value.\n') >= 0, next);
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -1190,7 +1298,7 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    await test('Vehicle data recording: the driver assistance and steering wheel services are followed while it records and only then; ' +
+    await test('Vehicle data recording: the services RECORDING_SERVICES lists (driver assistance, steering wheel, cameras) are followed while it records and only then; ' +
         'app.json asks for them read only, as RECORDING_SERVICES lists them', async () => {
         const R = require(path.join(APP_DIR, 'vehicle_recorder'));
         const { SignalHub } = require(path.join(APP_DIR, 'signals'));

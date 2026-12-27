@@ -450,6 +450,102 @@
         "statusSpecialFunctionButton2": "rs",
         "statusTelephoneButton": "rs"
       }
+    },
+    "de.bmw.dass.XView3D": {
+      "instances": "1",
+      "attributes": {
+        "ActivationMode": "rs",
+        "BowlMolding": "rs",
+        "Brightness": "rs",
+        "Contrast": "rs",
+        "CurrentState": "rs",
+        "DegradationDriveRecorder": "rs",
+        "DegradationSideView": "rs",
+        "DegradationTopView": "rs",
+        "FeedbackSA2": "rs",
+        "Handshake": "rs",
+        "LeftPanelBirdsEyeView": "rs",
+        "ObstacleIdentification": "rs",
+        "PBAactive": "rs",
+        "PosAngleFreecamera": "rs",
+        "SBAactive": "rs",
+        "Trajectories": "rs"
+      },
+      "broadcasts": [
+        "PerspectiveChangeTriggered"
+      ]
+    },
+    "de.bmw.dass.parking.parkmenu.userinteraction.UserInteractionParkmenu": {
+      "instances": "1",
+      "attributes": {
+        "addPointOperable": "s",
+        "automaticCameraSelected": "rs",
+        "controlCameraCleaningButton": "rs",
+        "operabilitySelectionBar": "rs",
+        "pdcSoundButton": "rs",
+        "selectedCamera": "rs",
+        "selectedCameraMode": "rs"
+      }
+    },
+    "de.bmw.dass.parking.parkmenu.parkmenuandlayout.ParkmenuAndLayout": {
+      "instances": "1",
+      "attributes": {
+        "requestParkmenu": "s"
+      }
+    },
+    "de.bmw.dass.parking.ParkmenuInstrumentCluster": {
+      "instances": "1",
+      "attributes": {
+        "displayMessage": "rs",
+        "parkmenuRequest": "rs",
+        "popUpRequest": "rs"
+      }
+    },
+    "de.bmw.dass.parking.ParkmenuTextForDisplayCid": {
+      "instances": "1",
+      "attributes": {
+        "displayMessage": "rs",
+        "displayPopUp": "rs"
+      }
+    },
+    "de.bmw.dass.parking.PDCFunctions": {
+      "instances": [
+        "1",
+        "2"
+      ],
+      "attributes": {
+        "statusFunctionActivePDC": "s",
+        "statusFunctionPAL": "s"
+      }
+    },
+    "de.bmw.infotainment.video.cameraproxy.CameraProxy": {
+      "instances": "1",
+      "attributes": {
+        "cameraProxyState": "rs",
+        "streamInfo": "rs",
+        "targetBitrate": "rs"
+      }
+    },
+    "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
+      "instances": "1",
+      "attributes": {
+        "currentState": "rs"
+      }
+    },
+    "de.bmw.infotainment.video.cameraplayer.CameraPlayer": {
+      "instances": [
+        "1",
+        "2"
+      ],
+      "attributes": {
+        "cameraPlayerState": "rs"
+      }
+    },
+    "de.bmw.infotainment.video.cameraplayer.ParkCameraPlayer": {
+      "instances": "1",
+      "attributes": {
+        "watchdogState": "rs"
+      }
     }
   },
   "services": {
