@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Live data has a camera test: **Try the left camera** and **Try the right
+camera** ask the surround view for that camera (XView3D's
+changePerspective, as the park menu shows it), only while the car stands;
+the row under them says how it went. Record vehicle data also reads the
+video stream fields of the camera unit's proxy (ICAM2Proxy's streamInfo,
+cameraProxyState and targetBitrate) and, on the car, notes the head unit's
+side of the camera picture (processes, video devices, shared memory, Unix
+sockets, network bytes) at the start, when a camera view first shows and at
+the end.
+
 ## 0.1.0.12
 
 Record vehicle data also follows the surround view cameras' services while

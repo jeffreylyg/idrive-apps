@@ -231,7 +231,16 @@ from BMW's catalog (`/etc/oap/someip/someip-interfaces.json`), with their
 fields, events and methods by name, read a slice at a time. It ends with
 the whole entries of the camera services (`DEFINED_SERVICES`) as the
 catalog has them, arguments and types, and of what those name elsewhere in
-it; it is made again when that set changes. Nothing is sent to the car.
+it; it is made again when that set changes. Recording sends nothing to the
+car.
+
+On the car a recording also notes the head unit's side of the camera
+picture (`camera_probe.js`): at its start, 2 s after the surround view first
+shows a camera's picture, and at its end, the processes whose name or
+command line speaks of cameras or video (with what they have open, where
+that can be read), the video and media devices with their names, the shared
+memory and Unix sockets, and each network interface's bytes since the first
+probe. Names, sizes and counters only.
 
 The copy in the data folder goes back to shared memory for a week after the
 recording; a week after, the app's start deletes the recording and its list,
@@ -239,6 +248,15 @@ there and in shared memory. **Delete recorded data** deletes them at once,
 in both places (a first press asks, a second within 5 s deletes; not while
 recording). Save logs' archives keep their copies until they make way for
 newer ones (at most 5).
+
+**Try the left camera** and **Try the right camera** (the camera test, under
+the recording's rows) ask the surround view's 3D view service
+(`XView3D.changePerspective`) for that camera as the park menu shows it
+(fixed camera, perspective 2 or 3), to learn whether an app can choose the
+view a turn signal would want. They ask only while the car stands, one
+request at a time; the row under them says what was asked and how it ended,
+and a running recording gets a line of each. This is the one thing on the
+page that asks the car to do something.
 
 ## What is changed from Cockpit+
 

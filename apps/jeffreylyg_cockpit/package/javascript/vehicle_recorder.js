@@ -13,7 +13,10 @@
  *  - the cluster's slot table as cluster-render reports it (which of the HMI's contents each slot holds), at the
  *    start and at each change, and cluster-render's give_way and target events;
  *  - the map tool's status: where the map is, its layout, whether it gave way;
- *  - each mark added from the menu.
+ *  - each mark added from the menu;
+ *  - on the car (probeRoot), the head unit's side of the camera picture (camera_probe.js): at the start, PROBE_DELAY_MS
+ *    after the surround view first shows a camera's picture, and at the end;
+ *  - Live data's camera test (camera_test.js): what it asked and how the call ended.
  * Navigation, media, phone, account and diagnostic services are left out: none of them is the car's state, and
  * some hold places, songs and names. So are values named as a place (latitude, GPS) or the VIN.
  *
@@ -33,6 +36,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
+const { CameraProbe } = require('./camera_probe');
 
 const SHARE_DIR = '/dev/shm/jeffreylyg_cockpit';
 const FILE = 'vehicle-data.log';
@@ -123,8 +127,9 @@ const RECORDING_SERVICES = [
         fields: { statusFunctionActivePDC: 's', statusFunctionPAL: 's' } },
     { iface: 'de.bmw.infotainment.video.cameraproxy.CameraProxy', inst: ['1'],
         fields: { cameraProxyState: 'rs', streamInfo: 'rs', targetBitrate: 'rs' } },
+    // its own field and those of the CameraProxy it extends: the video stream it gives clients
     { iface: 'de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', inst: ['1'],
-        fields: { currentState: 'rs' } },
+        fields: { currentState: 'rs', streamInfo: 'rs', cameraProxyState: 'rs', targetBitrate: 'rs' } },
     { iface: 'de.bmw.infotainment.video.cameraplayer.CameraPlayer', inst: ['1', '2'],
         fields: { cameraPlayerState: 'rs' } },
     { iface: 'de.bmw.infotainment.video.cameraplayer.ParkCameraPlayer', inst: ['1'],
@@ -153,6 +158,12 @@ const DEFINED_SERVICES = [
     'de.bmw.infotainment.video.cameraplayer.NiViCameraPlayer',
     'de.bmw.infotainment.fasus.FASuS',
 ];
+
+/* The surround view's state (XView3D), and the applications in which it shows a camera's picture: a recording with a
+ * probe (camera_probe.js) probes again PROBE_DELAY_MS after the first of them. */
+const CAMERA_STATE = 'de.bmw.dass.XView3D CurrentState';
+const CAMERA_SHOWING = /^(?:TOPREARVIEW|SIDEVIEW|RFK|OFFROAD)$/;
+const PROBE_DELAY_MS = 2000;
 
 /* A set of names as 8 hex digits, whatever their order. */
 function setSig(names) {
@@ -276,10 +287,14 @@ function short(s) {
 class VehicleRecorder {
     /**
      * opts: dir (default SHARE_DIR, or COCKPIT_RECORD_DIR), keepDir (the app's data folder), catalogSource (default
-     * CATALOG_SOURCE, or COCKPIT_SOMEIP_CATALOG), log, version (the app's), durationMs, maxBytes, catalogSlice, now.
+     * CATALOG_SOURCE, or COCKPIT_SOMEIP_CATALOG), log, version (the app's), durationMs, maxBytes, catalogSlice, now;
+     * probeRoot: where camera_probe.js looks ("/" on the car; none: no probe).
      */
     constructor(opts) {
         const o = opts || {};
+        this.probeRoot = typeof o.probeRoot === 'string' && o.probeRoot ? o.probeRoot : '';
+        this._probe = null;            // this recording's CameraProbe
+        this._probeAt = 0;             // when to probe with the camera view on: 0 not yet asked for, -1 done
         this.dir = o.dir || process.env.COCKPIT_RECORD_DIR || SHARE_DIR;
         this.keepDir = o.keepDir || '';
         this.catalogSource = o.catalogSource || process.env.COCKPIT_SOMEIP_CATALOG || CATALOG_SOURCE;
@@ -492,8 +507,12 @@ class VehicleRecorder {
         try {
             this.latest.set(key, value);
             if (this.active) {
+                const now = this.now();
                 this._got.set(key, (this._got.get(key) || 0) + 1);
-                this._value(key, value, this.now());
+                this._value(key, value, now);
+                if (key === CAMERA_STATE && this._probe && this._probeAt === 0 && value && CAMERA_SHOWING.test(String(value.application))) {
+                    this._probeAt = now + PROBE_DELAY_MS;
+                }
             }
         } catch (e) { /* the recording never stops a handler */ }
     }
@@ -596,7 +615,8 @@ class VehicleRecorder {
                     ' from ' + clockText(now, off) + ', for ' + Math.round(this.durationMs / 1000) + ' s; times are ' + zoneText(off) + '.',
                 '# A line: the time, the seconds since the start, then a service (with its instance when not 1), one of its fields or ' +
                     'events and its value; or "cluster slot" (the slot table cluster-render reports), "cluster" (its events), "map" (the ' +
-                    'map tool\'s status), "mark" (added from the menu).',
+                    'map tool\'s status), "mark" (added from the menu), "probe" (the head unit\'s side of the camera picture) or ' +
+                    '"camera test" (Live data\'s camera test).',
                 '# A value that changes often is written at most every ' + FAST_MS / 1000 + ' s; "changed after keeping still" names the ' +
                     'parts of a value that changed after ' + STILL_MS / 1000 + ' s or more unchanged.',
             ]);
@@ -606,6 +626,9 @@ class VehicleRecorder {
             return false;
         }
         this.latest.forEach((v, key) => this._value(key, v, now, 'before the start'));
+        this._probe = this.probeRoot ? new CameraProbe({ root: this.probeRoot }) : null;
+        this._probeAt = 0;
+        this._probeLines('at the start', now);
         if (typeof this.onChange === 'function') {
             try { this.onChange(true); } catch (e) { /* the hub's */ }
         }
@@ -624,6 +647,8 @@ class VehicleRecorder {
                 st.pending = null;
             }
         });
+        this._probeLines('at the end', now);
+        this._probe = null;
         this.active = false;
         const seconds = Math.round((now - this.startedAt) / 1000);
         try {
@@ -643,6 +668,16 @@ class VehicleRecorder {
         }
         this._say('info', 'recording ended (' + reason + '): ' + this.lines + ' lines');
         return true;
+    }
+
+    /* The probe's lines (camera_probe.js) into the recording, when it has a probe; never throws. */
+    _probeLines(what, now) {
+        if (!this._probe) return;
+        try {
+            this._probe.lines(what).forEach((l) => this._line(now, l));
+        } catch (e) {
+            this._line(now, 'probe ' + what + ': ' + (e.message || e));
+        }
     }
 
     /* For each service followed for the recording alone: whether the car offered it, and which of its fields and
@@ -718,6 +753,10 @@ class VehicleRecorder {
         if (now >= this.until) {
             this.stop('its ' + Math.round(this.durationMs / 60000) + ' minutes are up', now);
             return;
+        }
+        if (this._probeAt > 0 && now >= this._probeAt) {
+            this._probeAt = -1;
+            this._probeLines('with the camera view on', now);
         }
         this._fields.forEach((st, key) => {
             if (st.pending && now - st.wroteAt >= FAST_MS) {

@@ -259,7 +259,7 @@
     </container>
     <container id="104" type="state" widget="LT_State_Wide">
         <property id="9" value="1"/>
-        <layoutGroup id="122" name="List">
+        <layoutGroup id="125" name="List">
             <property id="3" value="1"/>
             <component id="105" type="button" widget="LT_Button_1Row">
                 <property id="2" value="1"/>
@@ -289,11 +289,11 @@
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
-            <component id="112" type="button" widget="LT_Button_2Row_2Text">
+            <component id="112" type="button" widget="LT_Button_1Row">
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
-            <component id="113" type="button" widget="LT_Button_2Row_2Text">
+            <component id="113" type="button" widget="LT_Button_1Row">
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
@@ -325,9 +325,21 @@
                 <property id="2" value="1"/>
                 <property id="3" value="2"/>
             </component>
+            <component id="121" type="button" widget="LT_Button_2Row_2Text">
+                <property id="2" value="1"/>
+                <property id="3" value="2"/>
+            </component>
+            <component id="122" type="button" widget="LT_Button_2Row_2Text">
+                <property id="2" value="1"/>
+                <property id="3" value="2"/>
+            </component>
+            <component id="123" type="button" widget="LT_Button_2Row_2Text">
+                <property id="2" value="1"/>
+                <property id="3" value="2"/>
+            </component>
         </layoutGroup>
-        <layoutGroup id="123" name="Titlebar">
-            <component id="121" type="title"/>
+        <layoutGroup id="126" name="Titlebar">
+            <component id="124" type="title"/>
         </layoutGroup>
     </container>
 </application>

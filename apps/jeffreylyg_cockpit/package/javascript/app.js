@@ -38,6 +38,7 @@ const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { formatTemp, formatSpeed } = require('./units');
 const { VehicleRecorder, localTime } = require('./vehicle_recorder');
+const { CameraTest } = require('./camera_test');
 
 /* Settings of Cockpit+ that this build fixes: its HUD widgets are not drawn (the HUD is the map
  * tool's). They have no row in the menus; the renderer and the signal hub read them as any
@@ -239,10 +240,18 @@ function createBackgroundRuntime(bg) {
     }
 
     // (this fork) Live data > Record vehicle data: every value the car's services give the app goes past the
-    // recorder on its way (vehicle_recorder.js); the hub is the same hub, on the same services
-    const recorder = new VehicleRecorder({ log, keepDir: dataDir, version: appVersion(bg.spec) });
+    // recorder on its way (vehicle_recorder.js); the hub is the same hub, on the same services. Its probe looks at the
+    // head unit's side of the camera picture (camera_probe.js).
+    const recorder = new VehicleRecorder({ log, keepDir: dataDir, version: appVersion(bg.spec), probeRoot: '/' });
     bg = Object.assign({}, bg, { signals: recorder.tapSignals(bg.signals) });
     const hub = new SignalHub(bg);
+    // (this fork) Live data's camera test (camera_test.js): the left or right camera asked for, the car standing
+    const cameraTest = new CameraTest({
+        signals: bg.signals,
+        speedKmh: () => (hub.live ? hub.live.speedKmh : undefined),
+        note: (text, at) => recorder.note(text, at),
+        log,
+    });
     const effTracker = new EfficiencyTracker();
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
@@ -254,6 +263,7 @@ function createBackgroundRuntime(bg) {
         profileEval,
         renderer,
         recorder,
+        cameraTest,
         diagVisible: false,
         alertPreviewKey: null,
         alertPreviewSeq: 0,
@@ -449,7 +459,7 @@ mgu.run({
         const { ui, settings, log } = ctx;
         setLanguage(settings.get('uiLanguage') || 'auto');
         const runtime = ctx.background || createBackgroundRuntime(ctx);
-        const { hub, renderer, computeModel, tick, recorder } = runtime;
+        const { hub, renderer, computeModel, tick, recorder, cameraTest } = runtime;
 
         let mainVisible = true;
         let clusterVisible = false;
@@ -507,6 +517,31 @@ mgu.run({
             ui.text('BTN_RECORD_DELETE', deleteText);
             ui.enabled('BTN_RECORD_DELETE', !st.active);
             setTwoRow('DIAG_RECORDING', tr('Vehicle data recording'), row);
+        }
+
+        /* Live data's camera test (camera_test.js): its two buttons, greyed while a request runs, and the row under them. */
+        let lastCameraKey = '';
+        function syncCamera(now, force) {
+            if (!cameraTest) return;
+            const r = cameraTest.result;
+            const at = r ? localTime(r.at, recorder.status(now).offsetMin) : '';
+            let row;
+            if (!r) row = tr('Not tried yet: with the car standing, asks the surround view for the left or right camera');
+            else if (r.state === 'moving') row = tr('Not asked: only while the car stands');
+            else if (r.state === 'asking') row = r.side === 'left' ? tr('Asking for the left camera...') : tr('Asking for the right camera...');
+            else if (r.state === 'asked') {
+                row = fill(r.side === 'left' ? tr('{0}: left camera asked; see whether the central display shows it') :
+                    tr('{0}: right camera asked; see whether the central display shows it'), [at]);
+            } else {
+                row = fill(r.side === 'left' ? tr('{0}: asking for the left camera failed: {1}') : tr('{0}: asking for the right camera failed: {1}'),
+                    [at, r.error || '?']);
+            }
+            const key = row + '\n' + cameraTest.busy;
+            if (!force && key === lastCameraKey) return;
+            lastCameraKey = key;
+            ui.enabled('BTN_CAMERA_LEFT', !cameraTest.busy);
+            ui.enabled('BTN_CAMERA_RIGHT', !cameraTest.busy);
+            setTwoRow('DIAG_CAMERA', tr('Camera test'), row);
         }
 
         function syncChargingWidgetCheckbox(model, force) {
@@ -854,6 +889,7 @@ mgu.run({
                 lastDiagUpdate = now;
                 try { updateDiagRows(model); } catch (e) { log.warn('diag update: ' + (e.message || e)); }
                 try { syncRecording(now, forceUi); } catch (e) { log.warn('recording row: ' + (e.message || e)); }
+                try { syncCamera(now, forceUi); } catch (e) { log.warn('camera row: ' + (e.message || e)); }
             }
         };
 
@@ -978,6 +1014,16 @@ mgu.run({
             recorder.mark(now);
             syncRecording(now, true);
         });
+
+        // (this fork) the camera test: the surround view asked for the left or right camera, the car standing
+        function askCamera(side) {
+            if (!cameraTest) return;
+            const p = cameraTest.ask(side, Date.now());
+            syncCamera(Date.now(), true);
+            p.then(() => syncCamera(Date.now(), true)).catch(() => {});
+        }
+        ui.onClick('BTN_CAMERA_LEFT', () => askCamera('left'));
+        ui.onClick('BTN_CAMERA_RIGHT', () => askCamera('right'));
 
         // the recordings and the list of services deleted, in memory and in the data folder: a second press within 5 s
         ui.onClick('BTN_RECORD_DELETE', () => {

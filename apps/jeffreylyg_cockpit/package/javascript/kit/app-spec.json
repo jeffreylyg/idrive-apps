@@ -265,6 +265,21 @@
     ],
     [
      "button",
+     "BTN_CAMERA_LEFT",
+     "试切左摄像头"
+    ],
+    [
+     "button",
+     "BTN_CAMERA_RIGHT",
+     "试切右摄像头"
+    ],
+    [
+     "tworow",
+     "DIAG_CAMERA",
+     "摄像头测试"
+    ],
+    [
+     "button",
      "BTN_READ_NOW",
      "立即读取 UDS 传感器"
     ],

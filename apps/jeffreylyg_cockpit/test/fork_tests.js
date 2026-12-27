@@ -1281,6 +1281,133 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
+    await test('Vehicle data recording: on the car it notes the head unit\'s side of the camera picture (the processes, devices, ' +
+        'shared memory and sockets so named, the network bytes) at the start, 2 s after the camera view first shows, and at the end', async () => {
+        const R = require(path.join(APP_DIR, 'vehicle_recorder'));
+        const { CameraProbe } = require(path.join(APP_DIR, 'camera_probe'));
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-probe-'));
+        const root = path.join(tmp, 'root');
+        const put = (p, text) => {
+            fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true });
+            fs.writeFileSync(path.join(root, p), text);
+        };
+        put('proc/1/comm', 'systemd\n');
+        put('proc/1/cmdline', '/sbin/init\0');
+        put('proc/412/comm', 'ICAM2ProxyApp\n');
+        put('proc/412/cmdline', '/usr/bin/ICAM2ProxyApp\0--config\0/etc/cam.json\0');
+        put('proc/500/comm', 'navigation\n');
+        put('proc/500/cmdline', '/usr/bin/navigation\0');
+        fs.mkdirSync(path.join(root, 'proc/412/fd'), { recursive: true });
+        fs.symlinkSync('/dev/video3', path.join(root, 'proc/412/fd/7'));
+        fs.symlinkSync('socket:[1234]', path.join(root, 'proc/412/fd/8'));
+        fs.symlinkSync('/dev/null', path.join(root, 'proc/412/fd/0'));
+        put('proc/net/unix', 'Num       RefCount Protocol Flags    Type St Inode Path\n' +
+            '0000: 00000002 00000000 00010000 0001 01 1234 /run/camera/stream.sock\n' +
+            '0000: 00000002 00000000 00010000 0001 01 1235 /run/someip.sock\n' +
+            '0000: 00000002 00000000 00010000 0001 01 1236\n');
+        const dev = (rx, tx) => 'Inter-|   Receive                                                |  Transmit\n' +
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n' +
+            '  eth0: ' + rx + ' 10 0 0 0 0 0 0 ' + tx + ' 10 0 0 0 0 0 0\n' +
+            '    lo: 100 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0\n';
+        put('proc/net/dev', dev(1048576, 2097152));
+        put('dev/video3', '');
+        put('dev/media0', '');
+        put('dev/tty0', '');
+        put('sys/class/video4linux/video3/name', 'ipu4 csi2 capture\n');
+        put('dev/shm/cam_frames', 'x'.repeat(4096));
+
+        const probe = new CameraProbe({ root });
+        assert.deepStrictEqual(probe.lines('at the start'), [
+            'probe at the start: 3 processes, 3 names: ICAM2ProxyApp navigation systemd',
+            'probe at the start: process 412 ICAM2ProxyApp [/usr/bin/ICAM2ProxyApp --config /etc/cam.json] open: /dev/video3, socket',
+            'probe at the start: devices: media0 video3',
+            'probe at the start: video4linux: video3 "ipu4 csi2 capture"',
+            'probe at the start: shared memory (1): cam_frames 4096',
+            'probe at the start: unix sockets: 2 paths; so named: /run/camera/stream.sock',
+            'probe at the start: unix socket paths: /run/camera/stream.sock, /run/someip.sock',
+            'probe at the start: network bytes (received/sent): eth0 1.00 MB/2.00 MB, lo 0.00 MB/0.00 MB',
+        ]);
+        put('proc/net/dev', dev(6 * 1048576, 2097152));
+        const later = probe.lines('at the end');
+        assert.strictEqual(later[later.length - 1], 'probe at the end: network bytes since the first probe (received/sent): eth0 5.00 MB/0.00 MB, lo 0.00 MB/0.00 MB');
+        // what cannot be read says so
+        const none = new CameraProbe({ root: path.join(tmp, 'nothing') }).lines('x');
+        assert(none.indexOf('probe x: processes not readable (ENOENT)') >= 0 && none.indexOf('probe x: devices not readable (ENOENT)') >= 0, none.join('\n'));
+
+        // in a recording: at the start, 2 s after XView3D first shows a camera's picture (once), and at the end
+        put('proc/net/dev', dev(1048576, 2097152));
+        let clock = 10000;
+        const rec = new R.VehicleRecorder({ dir: path.join(tmp, 'shm'), catalogSource: path.join(tmp, 'none.json'), probeRoot: root, now: () => clock });
+        const tapped = rec.tapSignals({ watch: (iface, inst, h) => { tapped.h = h; return Promise.resolve({}); } });
+        rec.start(10000);
+        await tapped.watch('de.bmw.dass.XView3D', '1', { CurrentState: () => {} });
+        clock = 11000;
+        tapped.h.CurrentState({ application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 });
+        rec.tick(11500);
+        clock = 12000;
+        tapped.h.CurrentState({ application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 0 });
+        rec.tick(13000);
+        put('proc/net/dev', dev(3 * 1048576, 2097152));
+        rec.tick(14000);
+        clock = 15000;
+        tapped.h.CurrentState({ application: 'SIDEVIEW', mode: 'SIDEVIEW_REAR', perspective: 0 });
+        rec.tick(18000);
+        rec.stop('done', 20000);
+        const file = fs.readFileSync(path.join(tmp, 'shm', R.FILE), 'utf8');
+        const probes = file.split('\n').map((l) => /^\S+ (\+\d+\.\d+) probe ([a-z ]+):/.exec(l)).filter(Boolean).map((m) => m[1] + ' ' + m[2]);
+        assert.deepStrictEqual(Array.from(new Set(probes)), ['+0.000 at the start', '+4.000 with the camera view on', '+10.000 at the end'], probes.join('\n'));
+        assert(file.indexOf(' probe with the camera view on: network bytes since the first probe (received/sent): eth0 2.00 MB/0.00 MB, lo 0.00 MB/0.00 MB\n') >= 0);
+        // without probeRoot (off the car, the other tests): no probe
+        const plain = new R.VehicleRecorder({ dir: path.join(tmp, 'shm2'), catalogSource: path.join(tmp, 'none.json') });
+        plain.start(1000);
+        plain.stop('done', 2000);
+        assert(!/ probe /.test(fs.readFileSync(path.join(tmp, 'shm2', R.FILE), 'utf8')));
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    await test('Camera test: the left or right camera asked of XView3D as the park menu shows it, only while the car stands, ' +
+        'one request at a time; what it asked and how it ended go into a running recording', async () => {
+        const { CameraTest, PERSPECTIVE } = require(path.join(APP_DIR, 'camera_test'));
+        assert.deepStrictEqual(PERSPECTIVE, { left: 2, right: 3 });
+        const notes = [];
+        let speed;
+        let release;
+        const calls = [];
+        const t = new CameraTest({
+            signals: {
+                proxy: async (iface, inst) => ({ iface, inst }),
+                call: (p, m, args, ms) => new Promise((resolve) => { calls.push([p.iface, m, args, ms]); release = resolve; }),
+            },
+            speedKmh: () => speed,
+            note: (text) => notes.push(text),
+            now: () => 1000,
+        });
+        assert.strictEqual(await t.ask('left'), false, 'the speed not known');
+        assert.strictEqual(t.result.state, 'moving');
+        speed = 0.6;
+        assert.strictEqual(await t.ask('left'), false, 'moving');
+        speed = 0;
+        assert.strictEqual(await t.ask('up'), false, 'no such side');
+        const p = t.ask('left');
+        assert.strictEqual(t.busy, true);
+        assert.strictEqual(await t.ask('right'), false, 'one at a time');
+        await wait(5);
+        assert.deepStrictEqual(calls, [['de.bmw.dass.XView3D', 'changePerspective', { xView3DState: { application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 2 } }, 3000]]);
+        release({});
+        assert.strictEqual(await p, true);
+        assert.deepStrictEqual([t.busy, t.result.state, t.result.side], [false, 'asked', 'left']);
+        assert.deepStrictEqual(notes, [
+            'camera test: the left camera not asked: the speed is not known',
+            'camera test: the left camera not asked: the car moves (0.6 km/h)',
+            'camera test: asking de.bmw.dass.XView3D changePerspective {"xView3DState":{"application":"TOPREARVIEW","mode":"FIXED_CAMERA","perspective":2}}',
+            'camera test: changePerspective answered {}',
+        ]);
+        // no SOME/IP module: a failed request that says why
+        const off = new CameraTest({ speedKmh: () => 0, now: () => 1000 });
+        assert.strictEqual(await off.ask('right'), false);
+        assert.deepStrictEqual([off.result.state, off.result.error], ['failed', 'no SOME/IP module']);
+    });
+
     await test('Vehicle data recording: while it runs the hub asks for every service, as on the Live data page', () => {
         const { SignalHub } = require(path.join(APP_DIR, 'signals'));
         const values = defaultSettings({ enabled: false });
@@ -1314,7 +1441,8 @@ function appFixed() {
             assert.deepStrictEqual(fields, r.fields || {}, r.iface + ': the same fields');
             assert.deepStrictEqual(e._broadcasts || [], r.events || [], r.iface + ': the same events');
             assert.deepStrictEqual([].concat(e._instances || '1'), r.inst, r.iface + ': the same instances');
-            assert.strictEqual(e._methods, undefined, r.iface + ': no method');
+            // no method, but the one Live data's camera test calls (camera_test.js)
+            assert.deepStrictEqual(e._methods, r.iface === 'de.bmw.dass.XView3D' ? ['changePerspective'] : undefined, r.iface + ': no method');
             Object.keys(fields).forEach((k) => assert(/^r?s$/.test(fields[k]), r.iface + '.' + k + ' is read only: ' + fields[k]));
             assert(manifest.proxies[r.iface], 'the manifest has ' + r.iface);
         });
@@ -1836,7 +1964,8 @@ function appFixed() {
             await press('BTN_DIAG');
             assert(hu.stack.includes('DIAG'));
             await wait(300);
-            ['DIAG_RENDER', 'DIAG_NAV', 'DIAG_MEDIA', 'DIAG_CHARGING', 'DIAG_BRAKE_ECU', 'DIAG_POWERTRAIN', 'DIAG_BATTERY', 'DIAG_TEMPS', 'DIAG_CHASSIS', 'DIAG_UDS']
+            ['DIAG_RENDER', 'DIAG_NAV', 'DIAG_MEDIA', 'DIAG_CHARGING', 'DIAG_BRAKE_ECU', 'DIAG_POWERTRAIN', 'DIAG_BATTERY', 'DIAG_TEMPS', 'DIAG_CHASSIS', 'DIAG_UDS',
+                'DIAG_CAMERA']
                 .forEach((n) => assert(cells[n] && cells[n].Text2ndRow, n + ' fills on the telemetry page'));
             assert(/woc=showing@panel layout=1/.test(cells.DIAG_RENDER.Text2ndRow), 'it says what the map tool reports: ' + cells.DIAG_RENDER.Text2ndRow);
             await press('BTN_READ_NOW');
@@ -1873,6 +2002,39 @@ function appFixed() {
             assert(!fs.existsSync(path.join(tmp, 'rec', 'vehicle-data.log')) && !fs.existsSync(path.join(dataDir, 'vehicle-data.log')), 'deleted');
             assert.strictEqual(cells.DIAG_RECORDING.Text2ndRow, zh['Recorded data deleted']);
             assert.strictEqual(texts.BTN_RECORD_DELETE, zh['Delete recorded data']);
+
+            // the camera test: nothing asked while the speed is not known (or not 0); standing, the left or right camera
+            // asked of XView3D as the park menu shows it; a failed call says why
+            assert.strictEqual(cells.DIAG_CAMERA.Text2ndRow, zh['Not tried yet: with the car standing, asks the surround view for the left or right camera']);
+            const camCalls = [];
+            rt.cameraTest.signals = {
+                proxy: async (iface, inst) => ({ iface, inst }),
+                call: async (p, m, args) => {
+                    camCalls.push([p.iface, p.inst, m, args]);
+                    if (camCalls.length > 1) throw new Error('boom');
+                    return {};
+                },
+            };
+            await press('BTN_CAMERA_LEFT');
+            await wait(10);
+            assert.strictEqual(cells.DIAG_CAMERA.Text2ndRow, zh['Not asked: only while the car stands']);
+            assert.deepStrictEqual(camCalls, [], 'not asked without a known speed');
+            rt.hub.live.speedKmh = 0;
+            await press('BTN_CAMERA_RIGHT');
+            await wait(10);
+            assert.deepStrictEqual(camCalls, [['de.bmw.dass.XView3D', '1', 'changePerspective',
+                { xView3DState: { application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 3 } }]]);
+            assert(/^\d\d:\d\d 已请求右摄像头；请看中控屏是否切换$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
+            await press('BTN_CAMERA_LEFT');
+            await wait(10);
+            assert.strictEqual(camCalls[1][3].xView3DState.perspective, 2, 'the left camera: perspective 2');
+            assert(/^\d\d:\d\d 请求左摄像头失败：boom$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
+            rt.hub.live.speedKmh = 12;
+            await press('BTN_CAMERA_LEFT');
+            await wait(10);
+            assert.strictEqual(camCalls.length, 2, 'not asked while the car moves');
+            assert.strictEqual(cells.DIAG_CAMERA.Text2ndRow, zh['Not asked: only while the car stands']);
+            delete rt.hub.live.speedKmh;
 
             // every row and button the code touches is in the generated menus, and the other way round
             const inMenus = new Set();

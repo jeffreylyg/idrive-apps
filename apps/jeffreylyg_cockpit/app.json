@@ -309,7 +309,10 @@
       "statusTelephoneButton": "rs"
     },
     "de.bmw.dass.XView3D": {
-      "_optional": "recorded only (Live data > Record vehicle data): the surround view's 3D view, its state and perspective",
+      "_optional": "recorded only (Live data > Record vehicle data): the surround view's 3D view, its state and perspective; Live data's camera test asks it for the left or right camera",
+      "_methods": [
+        "changePerspective"
+      ],
       "ActivationMode": "rs",
       "BowlMolding": "rs",
       "Brightness": "rs",
@@ -371,8 +374,11 @@
       "targetBitrate": "rs"
     },
     "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
-      "_optional": "recorded only (Live data > Record vehicle data): the camera control unit's state",
-      "currentState": "rs"
+      "_optional": "recorded only (Live data > Record vehicle data): the camera control unit's state and the video stream it gives clients",
+      "currentState": "rs",
+      "streamInfo": "rs",
+      "cameraProxyState": "rs",
+      "targetBitrate": "rs"
     },
     "de.bmw.infotainment.video.cameraplayer.CameraPlayer": {
       "_optional": "recorded only (Live data > Record vehicle data): the camera players' state",
@@ -648,6 +654,21 @@
           "button",
           "BTN_RECORD_DELETE",
           "Delete recorded data"
+        ],
+        [
+          "button",
+          "BTN_CAMERA_LEFT",
+          "Try the left camera"
+        ],
+        [
+          "button",
+          "BTN_CAMERA_RIGHT",
+          "Try the right camera"
+        ],
+        [
+          "tworow",
+          "DIAG_CAMERA",
+          "Camera test"
         ],
         [
           "button",

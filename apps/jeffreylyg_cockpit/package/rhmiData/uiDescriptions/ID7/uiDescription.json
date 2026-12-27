@@ -2679,7 +2679,7 @@
     },
     "109": {
      "type": "button",
-     "name": "BTN_READ_NOW",
+     "name": "BTN_CAMERA_LEFT",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2693,7 +2693,7 @@
      "rows": [
       {
        "Text": {
-        "value": "SID_JEFFREYLYG_COCKPIT_BTN_READ_NOW",
+        "value": "SID_JEFFREYLYG_COCKPIT_BTN_CAMERA_LEFT",
         "type": "StringId"
        }
       }
@@ -2701,7 +2701,7 @@
     },
     "110": {
      "type": "button",
-     "name": "BTN_PROBE_BRAKE",
+     "name": "BTN_CAMERA_RIGHT",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2715,7 +2715,7 @@
      "rows": [
       {
        "Text": {
-        "value": "SID_JEFFREYLYG_COCKPIT_BTN_PROBE_BRAKE",
+        "value": "SID_JEFFREYLYG_COCKPIT_BTN_CAMERA_RIGHT",
         "type": "StringId"
        }
       }
@@ -2723,7 +2723,7 @@
     },
     "111": {
      "type": "button",
-     "name": "DIAG_RENDER",
+     "name": "DIAG_CAMERA",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2749,7 +2749,51 @@
     },
     "112": {
      "type": "button",
-     "name": "DIAG_NAV",
+     "name": "BTN_READ_NOW",
+     "properties": {
+      "Visible": {
+       "value": 1,
+       "type": "UInt"
+      },
+      "Focusable": {
+       "value": 2,
+       "type": "UInt"
+      }
+     },
+     "rows": [
+      {
+       "Text": {
+        "value": "SID_JEFFREYLYG_COCKPIT_BTN_READ_NOW",
+        "type": "StringId"
+       }
+      }
+     ]
+    },
+    "113": {
+     "type": "button",
+     "name": "BTN_PROBE_BRAKE",
+     "properties": {
+      "Visible": {
+       "value": 1,
+       "type": "UInt"
+      },
+      "Focusable": {
+       "value": 2,
+       "type": "UInt"
+      }
+     },
+     "rows": [
+      {
+       "Text": {
+        "value": "SID_JEFFREYLYG_COCKPIT_BTN_PROBE_BRAKE",
+        "type": "StringId"
+       }
+      }
+     ]
+    },
+    "114": {
+     "type": "button",
+     "name": "DIAG_RENDER",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2773,9 +2817,9 @@
       }
      ]
     },
-    "113": {
+    "115": {
      "type": "button",
-     "name": "DIAG_MEDIA",
+     "name": "DIAG_NAV",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2799,9 +2843,9 @@
       }
      ]
     },
-    "114": {
+    "116": {
      "type": "button",
-     "name": "DIAG_CHARGING",
+     "name": "DIAG_MEDIA",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2825,9 +2869,9 @@
       }
      ]
     },
-    "115": {
+    "117": {
      "type": "button",
-     "name": "DIAG_BRAKE_ECU",
+     "name": "DIAG_CHARGING",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2851,9 +2895,9 @@
       }
      ]
     },
-    "116": {
+    "118": {
      "type": "button",
-     "name": "DIAG_POWERTRAIN",
+     "name": "DIAG_BRAKE_ECU",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2877,9 +2921,9 @@
       }
      ]
     },
-    "117": {
+    "119": {
      "type": "button",
-     "name": "DIAG_BATTERY",
+     "name": "DIAG_POWERTRAIN",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2903,9 +2947,9 @@
       }
      ]
     },
-    "118": {
+    "120": {
      "type": "button",
-     "name": "DIAG_TEMPS",
+     "name": "DIAG_BATTERY",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2929,9 +2973,9 @@
       }
      ]
     },
-    "119": {
+    "121": {
      "type": "button",
-     "name": "DIAG_CHASSIS",
+     "name": "DIAG_TEMPS",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2955,9 +2999,9 @@
       }
      ]
     },
-    "120": {
+    "122": {
      "type": "button",
-     "name": "DIAG_UDS",
+     "name": "DIAG_CHASSIS",
      "properties": {
       "Visible": {
        "value": 1,
@@ -2981,7 +3025,33 @@
       }
      ]
     },
-    "121": {
+    "123": {
+     "type": "button",
+     "name": "DIAG_UDS",
+     "properties": {
+      "Visible": {
+       "value": 1,
+       "type": "UInt"
+      },
+      "Focusable": {
+       "value": 2,
+       "type": "UInt"
+      }
+     },
+     "rows": [
+      {
+       "Text1stRow": {
+        "value": "SID_CN_STATIC_0210",
+        "type": "StringId"
+       },
+       "Text2ndRow": {
+        "value": "",
+        "type": "Text"
+       }
+      }
+     ]
+    },
+    "124": {
      "type": "title",
      "name": "DIAG_TITLE",
      "rows": [
