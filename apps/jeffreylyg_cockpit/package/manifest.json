@@ -471,9 +471,6 @@
         "SBAactive": "rs",
         "Trajectories": "rs"
       },
-      "methods": [
-        "changePerspective"
-      ],
       "broadcasts": [
         "PerspectiveChangeTriggered"
       ]
@@ -536,7 +533,12 @@
         "streamInfo": "rs",
         "cameraProxyState": "rs",
         "targetBitrate": "rs"
-      }
+      },
+      "methods": [
+        "changeState",
+        "clientAttach",
+        "clientDetach"
+      ]
     },
     "de.bmw.infotainment.video.cameraplayer.CameraPlayer": {
       "instances": [

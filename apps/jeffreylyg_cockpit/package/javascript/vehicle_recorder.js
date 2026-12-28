@@ -670,6 +670,13 @@ class VehicleRecorder {
         return true;
     }
 
+    /** A probe now (Live data's camera test), while a recording with a probe runs; whether it probed. */
+    probeNow(what, nowMs) {
+        if (!this.active || !this._probe) return false;
+        this._probeLines(String(what), typeof nowMs === 'number' ? nowMs : this.now());
+        return true;
+    }
+
     /* The probe's lines (camera_probe.js) into the recording, when it has a probe; never throws. */
     _probeLines(what, now) {
         if (!this._probe) return;

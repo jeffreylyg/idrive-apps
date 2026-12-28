@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Live data's camera test now asks the camera unit's drive-recorder stream for
+the left or right camera for 20 s (ICAM2Proxy: attached as an indirect
+client, changeState to view 7 or 8, then given back), as IterioDev's Turn
+View asks for its front camera, instead of switching the park menu's view,
+which the central display did not show; never over a view in use. While it
+holds, a running recording probes the head unit twice.
+
 ## 0.1.0.13
 
 Live data has a camera test: **Try the left camera** and **Try the right

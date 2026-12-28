@@ -309,10 +309,7 @@
       "statusTelephoneButton": "rs"
     },
     "de.bmw.dass.XView3D": {
-      "_optional": "recorded only (Live data > Record vehicle data): the surround view's 3D view, its state and perspective; Live data's camera test asks it for the left or right camera",
-      "_methods": [
-        "changePerspective"
-      ],
+      "_optional": "recorded only (Live data > Record vehicle data): the surround view's 3D view, its state and perspective",
       "ActivationMode": "rs",
       "BowlMolding": "rs",
       "Brightness": "rs",
@@ -374,7 +371,12 @@
       "targetBitrate": "rs"
     },
     "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
-      "_optional": "recorded only (Live data > Record vehicle data): the camera control unit's state and the video stream it gives clients",
+      "_optional": "recorded only (Live data > Record vehicle data): the camera control unit's state and the video stream it gives clients; Live data's camera test asks its drive-recorder stream for the left or right camera",
+      "_methods": [
+        "changeState",
+        "clientAttach",
+        "clientDetach"
+      ],
       "currentState": "rs",
       "streamInfo": "rs",
       "cameraProxyState": "rs",

@@ -1365,43 +1365,91 @@ function appFixed() {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    await test('Camera test: the left or right camera asked of XView3D as the park menu shows it, only while the car stands, ' +
-        'one request at a time; what it asked and how it ended go into a running recording', async () => {
-        const { CameraTest, PERSPECTIVE } = require(path.join(APP_DIR, 'camera_test'));
-        assert.deepStrictEqual(PERSPECTIVE, { left: 2, right: 3 });
-        const notes = [];
-        let speed;
-        let release;
-        const calls = [];
-        const t = new CameraTest({
-            signals: {
-                proxy: async (iface, inst) => ({ iface, inst }),
-                call: (p, m, args, ms) => new Promise((resolve) => { calls.push([p.iface, m, args, ms]); release = resolve; }),
-            },
-            speedKmh: () => speed,
-            note: (text) => notes.push(text),
-            now: () => 1000,
-        });
-        assert.strictEqual(await t.ask('left'), false, 'the speed not known');
+    await test('Camera test: the left or right camera asked of the camera unit\'s drive-recorder stream for 20 s (attached as ' +
+        'ICAM2Proxy\'s indirect client, changeState, clientDetach), only while the car stands, never over another view; ' +
+        'each step and two probes go into a running recording', async () => {
+        const { CameraTest, PERSPECTIVE, HOLD_MS } = require(path.join(APP_DIR, 'camera_test'));
+        assert.deepStrictEqual([PERSPECTIVE, HOLD_MS], [{ left: 7, right: 8 }, 20000]);
+        const make = (o) => {
+            const run = { notes: [], calls: [], probes: [], timers: [], speed: 0, state: { application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 } };
+            const t = new CameraTest(Object.assign({
+                signals: {
+                    proxy: async (iface, inst) => ({ iface, inst, getValue: async (f) => (f === 'currentState' ? run.state : undefined) }),
+                    call: async (px, m, args, ms) => {
+                        run.calls.push([px.iface, m, args, ms]);
+                        if (run.fail && run.fail(m, args)) throw new Error('no ' + m);
+                        return m === 'clientAttach' ? { cookie: 42 } : null;
+                    },
+                },
+                speedKmh: () => run.speed,
+                note: (text) => run.notes.push(text),
+                probe: (what) => run.probes.push(what),
+                now: () => 1000,
+                setTimer: (fn, ms) => run.timers.push([ms, fn]),
+            }, o || {}));
+            return { t, run };
+        };
+        // the speed: not known, or moving
+        let { t, run } = make({ speedKmh: () => undefined });
+        assert.strictEqual(await t.ask('left'), false);
+        assert.deepStrictEqual([t.result.state, run.calls], ['moving', []]);
+        ({ t, run } = make());
+        run.speed = 0.6;
+        assert.strictEqual(await t.ask('left'), false);
         assert.strictEqual(t.result.state, 'moving');
-        speed = 0.6;
-        assert.strictEqual(await t.ask('left'), false, 'moving');
-        speed = 0;
+        run.speed = 0;
         assert.strictEqual(await t.ask('up'), false, 'no such side');
+        // standing: attach, changeState to DR_ACTIVE / MODE_MOSAIK / 7 with the cookie; held, one request at a time
         const p = t.ask('left');
-        assert.strictEqual(t.busy, true);
         assert.strictEqual(await t.ask('right'), false, 'one at a time');
-        await wait(5);
-        assert.deepStrictEqual(calls, [['de.bmw.dass.XView3D', 'changePerspective', { xView3DState: { application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 2 } }, 3000]]);
-        release({});
         assert.strictEqual(await p, true);
-        assert.deepStrictEqual([t.busy, t.result.state, t.result.side], [false, 'asked', 'left']);
-        assert.deepStrictEqual(notes, [
-            'camera test: the left camera not asked: the speed is not known',
-            'camera test: the left camera not asked: the car moves (0.6 km/h)',
-            'camera test: asking de.bmw.dass.XView3D changePerspective {"xView3DState":{"application":"TOPREARVIEW","mode":"FIXED_CAMERA","perspective":2}}',
-            'camera test: changePerspective answered {}',
+        assert.deepStrictEqual(run.calls, [
+            ['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', 'clientAttach', { type: 'CLIENT_INDIRECT' }, 10000],
+            ['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', 'changeState',
+                { cookie: 42, desiredState: { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 7 } }, 10000],
         ]);
+        assert.deepStrictEqual([t.busy, t.result.state, t.result.until], [true, 'holding', 21000]);
+        assert.deepStrictEqual(run.timers.map((x) => x[0]), [5000, 20000], 'a probe after 5 s, the release after 20 s');
+        run.timers[0][1]();
+        assert.deepStrictEqual(run.probes, ['during the camera test (left)']);
+        run.state = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 7 };
+        await run.timers[1][1]();
+        await t.release();
+        assert.deepStrictEqual(run.calls[2], ['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', 'clientDetach', { cookie: 42 }, 10000]);
+        assert.deepStrictEqual([t.busy, t.result.state, t.result.shown, t.cookie], [false, 'released', 'DR_ACTIVE/MODE_MOSAIK/7', null]);
+        assert.deepStrictEqual(run.probes, ['during the camera test (left)', 'before the camera test releases (left)']);
+        assert.deepStrictEqual(run.notes, [
+            'camera test: the left camera not asked: the car moves (0.6 km/h)',
+            'camera test: asking de.bmw.infotainment.video.cameraproxy.ICAM2Proxy for the left camera (drive recorder view 7)',
+            'camera test: the camera unit shows DR_STANDBY/MODE_MOSAIK/7',
+            'camera test: clientAttach answered {"cookie":42}, cookie 42',
+            'camera test: changeState answered null; released in 20 s',
+            'camera test: before the release the camera unit shows DR_ACTIVE/MODE_MOSAIK/7',
+            'camera test: clientDetach answered null (cookie 42)',
+        ]);
+        // ours left over (DR_ACTIVE with 7 or 8): asked again; the right camera is 8
+        assert.strictEqual(await t.ask('right'), true);
+        assert.strictEqual(run.calls[4][2].desiredState.perspective, 8);
+        await t.release();
+        // never over the park menu's views, a crash recording or another client's view; nor without a state read
+        for (const st of [{ application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 2 }, { application: 'DR_CRASH', mode: 'MODE_MOSAIK', perspective: 1 },
+            { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 1 }, null]) {
+            ({ t, run } = make());
+            run.state = st;
+            assert.strictEqual(await t.ask('left'), false, JSON.stringify(st));
+            assert.deepStrictEqual([t.result.state, t.busy, run.calls], ['refused', false, []]);
+        }
+        // names refused: the wire numbers; a failed changeState gives the cookie back
+        ({ t, run } = make());
+        run.fail = (m, args) => args.type === 'CLIENT_INDIRECT' || (m === 'changeState');
+        assert.strictEqual(await t.ask('right'), false);
+        assert.deepStrictEqual(run.calls.map((c) => c[1] + ' ' + JSON.stringify(c[2])), [
+            'clientAttach {"type":"CLIENT_INDIRECT"}', 'clientAttach {"type":1}',
+            'changeState {"cookie":42,"desiredState":{"application":"DR_ACTIVE","mode":"MODE_MOSAIK","perspective":8}}',
+            'changeState {"cookie":42,"desiredState":{"application":51,"mode":50,"perspective":8}}',
+            'clientDetach {"cookie":42}',
+        ]);
+        assert.deepStrictEqual([t.result.state, t.result.error, t.busy, t.cookie], ['failed', 'no changeState', false, null]);
         // no SOME/IP module: a failed request that says why
         const off = new CameraTest({ speedKmh: () => 0, now: () => 1000 });
         assert.strictEqual(await off.ask('right'), false);
@@ -1441,8 +1489,9 @@ function appFixed() {
             assert.deepStrictEqual(fields, r.fields || {}, r.iface + ': the same fields');
             assert.deepStrictEqual(e._broadcasts || [], r.events || [], r.iface + ': the same events');
             assert.deepStrictEqual([].concat(e._instances || '1'), r.inst, r.iface + ': the same instances');
-            // no method, but the one Live data's camera test calls (camera_test.js)
-            assert.deepStrictEqual(e._methods, r.iface === 'de.bmw.dass.XView3D' ? ['changePerspective'] : undefined, r.iface + ': no method');
+            // no method, but those Live data's camera test calls (camera_test.js)
+            assert.deepStrictEqual(e._methods, r.iface === 'de.bmw.infotainment.video.cameraproxy.ICAM2Proxy' ?
+                ['changeState', 'clientAttach', 'clientDetach'] : undefined, r.iface + ': no method');
             Object.keys(fields).forEach((k) => assert(/^r?s$/.test(fields[k]), r.iface + '.' + k + ' is read only: ' + fields[k]));
             assert(manifest.proxies[r.iface], 'the manifest has ' + r.iface);
         });
@@ -2004,15 +2053,18 @@ function appFixed() {
             assert.strictEqual(texts.BTN_RECORD_DELETE, zh['Delete recorded data']);
 
             // the camera test: nothing asked while the speed is not known (or not 0); standing, the left or right camera
-            // asked of XView3D as the park menu shows it; a failed call says why
-            assert.strictEqual(cells.DIAG_CAMERA.Text2ndRow, zh['Not tried yet: with the car standing, asks the surround view for the left or right camera']);
+            // of the drive-recorder stream asked for a while, the row counting down, then given back; a failure says why
+            assert.strictEqual(cells.DIAG_CAMERA.Text2ndRow,
+                zh['Not tried yet: with the car standing, asks the camera unit for its recorder stream of the left or right camera for 20 s']);
             const camCalls = [];
+            let camFail = false;
+            rt.cameraTest.holdMs = 600;
             rt.cameraTest.signals = {
-                proxy: async (iface, inst) => ({ iface, inst }),
+                proxy: async (iface, inst) => ({ iface, inst, getValue: async () => ({ application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 }) }),
                 call: async (p, m, args) => {
-                    camCalls.push([p.iface, p.inst, m, args]);
-                    if (camCalls.length > 1) throw new Error('boom');
-                    return {};
+                    camCalls.push([p.iface, m, args]);
+                    if (camFail && m === 'changeState') throw new Error('boom');
+                    return m === 'clientAttach' ? { cookie: 7 } : null;
                 },
             };
             await press('BTN_CAMERA_LEFT');
@@ -2021,18 +2073,23 @@ function appFixed() {
             assert.deepStrictEqual(camCalls, [], 'not asked without a known speed');
             rt.hub.live.speedKmh = 0;
             await press('BTN_CAMERA_RIGHT');
-            await wait(10);
-            assert.deepStrictEqual(camCalls, [['de.bmw.dass.XView3D', '1', 'changePerspective',
-                { xView3DState: { application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 3 } }]]);
-            assert(/^\d\d:\d\d 已请求右摄像头；请看中控屏是否切换$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
+            await wait(30);
+            assert.deepStrictEqual(camCalls.map((c) => c[1]), ['clientAttach', 'changeState']);
+            assert.strictEqual(camCalls[1][2].desiredState.perspective, 8, 'the right camera: view 8');
+            assert(/^\d\d:\d\d 已请求右摄像头画面流；1 秒后归还$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
+            await wait(900);
+            assert.deepStrictEqual(camCalls.map((c) => c[1]), ['clientAttach', 'changeState', 'clientDetach']);
+            assert(/^\d\d:\d\d 已归还右摄像头画面流；当时摄像头模块为 DR_STANDBY\/MODE_MOSAIK\/7$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
+            camFail = true;
             await press('BTN_CAMERA_LEFT');
-            await wait(10);
-            assert.strictEqual(camCalls[1][3].xView3DState.perspective, 2, 'the left camera: perspective 2');
+            await wait(30);
             assert(/^\d\d:\d\d 请求左摄像头失败：boom$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
+            assert.strictEqual(camCalls[camCalls.length - 1][1], 'clientDetach', 'the cookie given back after the failure');
             rt.hub.live.speedKmh = 12;
+            const before = camCalls.length;
             await press('BTN_CAMERA_LEFT');
             await wait(10);
-            assert.strictEqual(camCalls.length, 2, 'not asked while the car moves');
+            assert.strictEqual(camCalls.length, before, 'not asked while the car moves');
             assert.strictEqual(cells.DIAG_CAMERA.Text2ndRow, zh['Not asked: only while the car stands']);
             delete rt.hub.live.speedKmh;
 

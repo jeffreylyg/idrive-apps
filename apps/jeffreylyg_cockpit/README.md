@@ -250,13 +250,17 @@ recording). Save logs' archives keep their copies until they make way for
 newer ones (at most 5).
 
 **Try the left camera** and **Try the right camera** (the camera test, under
-the recording's rows) ask the surround view's 3D view service
-(`XView3D.changePerspective`) for that camera as the park menu shows it
-(fixed camera, perspective 2 or 3), to learn whether an app can choose the
-view a turn signal would want. They ask only while the car stands, one
-request at a time; the row under them says what was asked and how it ended,
-and a running recording gets a line of each. This is the one thing on the
-page that asks the car to do something.
+the recording's rows) ask the camera unit's drive-recorder stream for that
+camera for 20 s, the way IterioDev's Turn View asks for its front camera:
+attached as `ICAM2Proxy`'s indirect client, `changeState` to DR_ACTIVE /
+MODE_MOSAIK with view 7 (left) or 8 (right), then `clientDetach`. That
+stream does not touch the central display. They ask only while the car
+stands, one request at a time, never over a view the park menu or another
+app has; the row under them says how it went, and a running recording gets
+a line of each step, the camera unit's state before and after, and two
+probes of the head unit during the 20 s (its network bytes show whether a
+stream came). This is the one thing on the page that asks the car to do
+something.
 
 ## What is changed from Cockpit+
 

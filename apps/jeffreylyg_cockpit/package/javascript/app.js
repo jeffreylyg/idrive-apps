@@ -245,11 +245,13 @@ function createBackgroundRuntime(bg) {
     const recorder = new VehicleRecorder({ log, keepDir: dataDir, version: appVersion(bg.spec), probeRoot: '/' });
     bg = Object.assign({}, bg, { signals: recorder.tapSignals(bg.signals) });
     const hub = new SignalHub(bg);
-    // (this fork) Live data's camera test (camera_test.js): the left or right camera asked for, the car standing
+    // (this fork) Live data's camera test (camera_test.js): the left or right camera of the camera unit's
+    // drive-recorder stream asked for 20 s, the car standing; probes of the head unit in the recording meanwhile
     const cameraTest = new CameraTest({
         signals: bg.signals,
         speedKmh: () => (hub.live ? hub.live.speedKmh : undefined),
         note: (text, at) => recorder.note(text, at),
+        probe: (what) => recorder.probeNow(what),
         log,
     });
     const effTracker = new EfficiencyTracker();
@@ -331,6 +333,7 @@ function createBackgroundRuntime(bg) {
                 mediaFastTimer = null;
             }
             syncLaneAnimTimer(false);
+            cameraTest.release();
             recorder.stop('the app stopped');
             hub.stop();
             renderer.close();
@@ -525,15 +528,22 @@ mgu.run({
             if (!cameraTest) return;
             const r = cameraTest.result;
             const at = r ? localTime(r.at, recorder.status(now).offsetMin) : '';
+            const left = r && r.side === 'left';
             let row;
-            if (!r) row = tr('Not tried yet: with the car standing, asks the surround view for the left or right camera');
+            if (!r) row = tr('Not tried yet: with the car standing, asks the camera unit for its recorder stream of the left or right camera for 20 s');
             else if (r.state === 'moving') row = tr('Not asked: only while the car stands');
-            else if (r.state === 'asking') row = r.side === 'left' ? tr('Asking for the left camera...') : tr('Asking for the right camera...');
-            else if (r.state === 'asked') {
-                row = fill(r.side === 'left' ? tr('{0}: left camera asked; see whether the central display shows it') :
-                    tr('{0}: right camera asked; see whether the central display shows it'), [at]);
+            else if (r.state === 'asking') row = left ? tr('Asking for the left camera...') : tr('Asking for the right camera...');
+            else if (r.state === 'holding') {
+                const sec = Math.max(0, Math.ceil((r.until - now) / 1000));
+                row = fill(left ? tr('{0}: left camera stream asked; given back in {1} s') : tr('{0}: right camera stream asked; given back in {1} s'),
+                    [at, sec]);
+            } else if (r.state === 'released') {
+                row = fill(left ? tr('{0}: left camera stream given back; the camera unit showed {1}') :
+                    tr('{0}: right camera stream given back; the camera unit showed {1}'), [at, r.shown]);
+            } else if (r.state === 'refused') {
+                row = fill(tr('Not asked: the cameras are in use ({0})'), [r.shown]);
             } else {
-                row = fill(r.side === 'left' ? tr('{0}: asking for the left camera failed: {1}') : tr('{0}: asking for the right camera failed: {1}'),
+                row = fill(left ? tr('{0}: asking for the left camera failed: {1}') : tr('{0}: asking for the right camera failed: {1}'),
                     [at, r.error || '?']);
             }
             const key = row + '\n' + cameraTest.busy;
