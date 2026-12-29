@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.1.3
+
 When the Cockpit widgets app's camera test asks for it, the render captures
 a few seconds of a camera stream on the media bus (the camera unit's
 drive-recorder stream, `media_transport.avb_streaming.1`), at most 8 MB,
