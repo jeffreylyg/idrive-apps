@@ -46,8 +46,11 @@
 # boots and this export, oldest first (logs_extra.js); and, in this fork,
 # the Cockpit widgets app's recording of the car's data and its list of
 # SOME/IP services (cockpit-vehicle-data.log, cockpit-someip-catalog.txt),
-# from /dev/shm/jeffreylyg_cockpit, where that app has made them.
-# Everything is gathered in a folder of its own, then scrubbed into the
+# from /dev/shm/jeffreylyg_cockpit, where that app has made them, and the
+# render's captures for that app's camera test (camera-<n>-<label>.pkts and
+# .txt, from /var/opt/waze-on-cluster/log/camera), added after the scrub as
+# they are.
+# Everything else is gathered in a folder of its own, then scrubbed into the
 # archive's (logs_extra.js scrub: VINs, MAC and IP addresses, network and
 # device names, keys and tokens); a file that cannot be scrubbed is left out.
 # Anything missing is left out, and a step that fails leaves out only its
@@ -233,6 +236,16 @@ if [ -f "$HERE/logs_extra.js" ]; then
 else
     echo "no scrubber; everything is left out" > "$STAGE/$NAME/left-out.txt"
 fi
+
+# (this fork) The camera test's captures (camera_capture.h), at most the two
+# newest: binary bus packets, which the scrubber leaves out, so added after it,
+# as they are. They hold no text, only a few seconds of the camera's picture,
+# and are there only after the Cockpit widgets app's camera test asked.
+for f in "$ROOT"/var/opt/waze-on-cluster/log/camera/camera-*.pkts "$ROOT"/var/opt/waze-on-cluster/log/camera/camera-*.txt; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+        cat "$f" > "$STAGE/$NAME/${f##*/}" 2>/dev/null || rm -f "$STAGE/$NAME/${f##*/}"
+    fi
+done
 
 if ! tar -cf "$STAGE/$NAME.tar" -C "$STAGE" "$NAME" 2>/dev/null || ! gzip -c "$STAGE/$NAME.tar" > "$PART" ||
         ! mv "$PART" "$OUT"; then

@@ -283,6 +283,16 @@ var SERVICES = '# The head unit\'s SOME/IP services, from /etc/oap/someip/someip
 mk('dev/shm/jeffreylyg_cockpit/vehicle-data.log', RECORDING);
 mk('dev/shm/jeffreylyg_cockpit/someip-catalog.txt', SERVICES);
 fs.symlinkSync(path.join(U, 'var/opt/mgu-updater/sources.json'), path.join(U, 'dev/shm/jeffreylyg_cockpit/vehicle-data.1.log'));
+/* (this fork) the render's captures for that app's camera test
+ * (camera_capture.h): binary bus packets with their summary; a link among
+ * them to the file only root reads, and a file that is no capture */
+var CAMERA = 'var/opt/waze-on-cluster/log/camera/';
+var CAPTURE = Buffer.from('0000000c80e0000100000bb812345678658884ff', 'hex');
+var CAPTURE_TXT = 'camera capture left-3 (media_transport.avb_streaming.1): 1 packets, 12 bytes in 8.0 s (0 KB/s); ended: its time is up\n';
+mk(CAMERA + 'camera-7-left-3.pkts', CAPTURE);
+mk(CAMERA + 'camera-7-left-3.txt', CAPTURE_TXT);
+fs.symlinkSync(path.join(U, 'var/opt/mgu-updater/sources.json'), path.join(U, CAMERA + 'camera-6-right-4.pkts'));
+mk(CAMERA + 'notes.log', 'not a capture\n');
 /* sqlite3: records its arguments; rows as the firmware's would print them */
 var SQL_ARGS = path.join(dir, 'sqlite-args');
 fs.writeFileSync(path.join(bin, 'sqlite3'), '#!/bin/sh\nprintf "%s\\n" "$@" > ' + SQL_ARGS + '\n' +
@@ -312,6 +322,10 @@ assert.strictEqual(get('aa-boot-recovery.json'), fs.readFileSync(path.join(U, 'v
 assert.strictEqual(get('cockpit-vehicle-data.log'), RECORDING.replace('WBA8E9C50GK123456', '<VIN>'), 'the recording, scrubbed');
 assert.strictEqual(get('cockpit-someip-catalog.txt'), SERVICES);
 assert(!fs.existsSync(path.join(A, 'cockpit-vehicle-data.1.log')), 'a link in the app\'s folder is not followed');
+assert(fs.readFileSync(path.join(A, 'camera-7-left-3.pkts')).equals(CAPTURE), 'the camera capture, binary, as it is');
+assert.strictEqual(get('camera-7-left-3.txt'), CAPTURE_TXT);
+assert(!fs.existsSync(path.join(A, 'camera-6-right-4.pkts')), 'a link among the captures is not followed');
+assert(!fs.existsSync(path.join(A, 'notes.log')), 'only the captures');
 assert.strictEqual(get('coding.txt'), 'kombi high_4_1\n');
 assert(get('aapd-status.txt').indexOf('target:          ' + AAPD + '\n') === 0 && /^coding: +kombi high_4_1$/m.test(get('aapd-status.txt')), get('aapd-status.txt'));
 assert(/^file: +.*\/usr\/bin\/aapd$|^error: /m.test(get('aapd-probe.txt')), get('aapd-probe.txt'));

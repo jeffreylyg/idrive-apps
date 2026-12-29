@@ -1368,8 +1368,10 @@ function appFixed() {
     await test('Camera test: the left or right camera asked of the camera unit\'s drive-recorder stream for 20 s (attached as ' +
         'ICAM2Proxy\'s indirect client, changeState, clientDetach), only while the car stands, never over another view; ' +
         'each step and two probes go into a running recording', async () => {
-        const { CameraTest, PERSPECTIVE, HOLD_MS } = require(path.join(APP_DIR, 'camera_test'));
-        assert.deepStrictEqual([PERSPECTIVE, HOLD_MS], [{ left: 7, right: 8 }, 20000]);
+        const { CameraTest, PERSPECTIVE, HOLD_MS, REQUEST_FILE } = require(path.join(APP_DIR, 'camera_test'));
+        assert.deepStrictEqual([PERSPECTIVE, HOLD_MS, REQUEST_FILE], [{ left: 3, right: 4 }, 20000, '/dev/shm/jeffreylyg_cockpit/camera-capture.req']);
+        const camTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-camreq-'));
+        const reqFile = path.join(camTmp, 'shm', 'camera-capture.req');
         const make = (o) => {
             const run = { notes: [], calls: [], probes: [], timers: [], speed: 0, state: { application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 } };
             const t = new CameraTest(Object.assign({
@@ -1385,6 +1387,8 @@ function appFixed() {
                 note: (text) => run.notes.push(text),
                 probe: (what) => run.probes.push(what),
                 now: () => 1000,
+                wallNow: () => 1767000000000,
+                requestFile: reqFile,
                 setTimer: (fn, ms) => run.timers.push([ms, fn]),
             }, o || {}));
             return { t, run };
@@ -1399,41 +1403,48 @@ function appFixed() {
         assert.strictEqual(t.result.state, 'moving');
         run.speed = 0;
         assert.strictEqual(await t.ask('up'), false, 'no such side');
-        // standing: attach, changeState to DR_ACTIVE / MODE_MOSAIK / 7 with the cookie; held, one request at a time
+        // standing: attach, changeState to DR_ACTIVE / MODE_MOSAIK / 3 with the cookie, waze-on-cluster asked for a
+        // capture; held, one request at a time
         const p = t.ask('left');
         assert.strictEqual(await t.ask('right'), false, 'one at a time');
         assert.strictEqual(await p, true);
         assert.deepStrictEqual(run.calls, [
             ['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', 'clientAttach', { type: 'CLIENT_INDIRECT' }, 10000],
             ['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', 'changeState',
-                { cookie: 42, desiredState: { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 7 } }, 10000],
+                { cookie: 42, desiredState: { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 3 } }, 10000],
         ]);
+        assert.deepStrictEqual(JSON.parse(fs.readFileSync(reqFile, 'utf8')), { seq: '1767000000000', stream: 'media_transport.avb_streaming.1',
+            label: 'left-3', seconds: '8', at: '1767000000000' }, 'the capture asked of waze-on-cluster');
+        assert.strictEqual(fs.statSync(reqFile).mode & 0o777, 0o644);
         assert.deepStrictEqual([t.busy, t.result.state, t.result.until], [true, 'holding', 21000]);
         assert.deepStrictEqual(run.timers.map((x) => x[0]), [5000, 20000], 'a probe after 5 s, the release after 20 s');
         run.timers[0][1]();
         assert.deepStrictEqual(run.probes, ['during the camera test (left)']);
-        run.state = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 7 };
+        run.state = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 3 };
         await run.timers[1][1]();
         await t.release();
         assert.deepStrictEqual(run.calls[2], ['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy', 'clientDetach', { cookie: 42 }, 10000]);
-        assert.deepStrictEqual([t.busy, t.result.state, t.result.shown, t.cookie], [false, 'released', 'DR_ACTIVE/MODE_MOSAIK/7', null]);
+        assert.deepStrictEqual([t.busy, t.result.state, t.result.shown, t.cookie], [false, 'released', 'DR_ACTIVE/MODE_MOSAIK/3', null]);
         assert.deepStrictEqual(run.probes, ['during the camera test (left)', 'before the camera test releases (left)']);
         assert.deepStrictEqual(run.notes, [
             'camera test: the left camera not asked: the car moves (0.6 km/h)',
-            'camera test: asking de.bmw.infotainment.video.cameraproxy.ICAM2Proxy for the left camera (drive recorder view 7)',
+            'camera test: asking de.bmw.infotainment.video.cameraproxy.ICAM2Proxy for the left camera (drive recorder view 3)',
             'camera test: the camera unit shows DR_STANDBY/MODE_MOSAIK/7',
             'camera test: clientAttach answered {"cookie":42}, cookie 42',
             'camera test: changeState answered null; released in 20 s',
-            'camera test: before the release the camera unit shows DR_ACTIVE/MODE_MOSAIK/7',
+            'camera test: asked waze-on-cluster for a 8 s capture of media_transport.avb_streaming.1 (left-3)',
+            'camera test: before the release the camera unit shows DR_ACTIVE/MODE_MOSAIK/3',
             'camera test: clientDetach answered null (cookie 42)',
         ]);
-        // ours left over (DR_ACTIVE with 7 or 8): asked again; the right camera is 8
+        // ours left over (DR_ACTIVE with 3 or 4): asked again; the right camera is 4, its capture a new seq
         assert.strictEqual(await t.ask('right'), true);
-        assert.strictEqual(run.calls[4][2].desiredState.perspective, 8);
+        assert.strictEqual(run.calls[4][2].desiredState.perspective, 4);
+        assert.deepStrictEqual([JSON.parse(fs.readFileSync(reqFile, 'utf8')).seq, JSON.parse(fs.readFileSync(reqFile, 'utf8')).label],
+            ['1767000000001', 'right-4']);
         await t.release();
         // never over the park menu's views, a crash recording or another client's view; nor without a state read
         for (const st of [{ application: 'TOPREARVIEW', mode: 'FIXED_CAMERA', perspective: 2 }, { application: 'DR_CRASH', mode: 'MODE_MOSAIK', perspective: 1 },
-            { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 1 }, null]) {
+            { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 7 }, null]) {
             ({ t, run } = make());
             run.state = st;
             assert.strictEqual(await t.ask('left'), false, JSON.stringify(st));
@@ -1445,8 +1456,8 @@ function appFixed() {
         assert.strictEqual(await t.ask('right'), false);
         assert.deepStrictEqual(run.calls.map((c) => c[1] + ' ' + JSON.stringify(c[2])), [
             'clientAttach {"type":"CLIENT_INDIRECT"}', 'clientAttach {"type":1}',
-            'changeState {"cookie":42,"desiredState":{"application":"DR_ACTIVE","mode":"MODE_MOSAIK","perspective":8}}',
-            'changeState {"cookie":42,"desiredState":{"application":51,"mode":50,"perspective":8}}',
+            'changeState {"cookie":42,"desiredState":{"application":"DR_ACTIVE","mode":"MODE_MOSAIK","perspective":4}}',
+            'changeState {"cookie":42,"desiredState":{"application":51,"mode":50,"perspective":4}}',
             'clientDetach {"cookie":42}',
         ]);
         assert.deepStrictEqual([t.result.state, t.result.error, t.busy, t.cookie], ['failed', 'no changeState', false, null]);
@@ -1454,6 +1465,13 @@ function appFixed() {
         const off = new CameraTest({ speedKmh: () => 0, now: () => 1000 });
         assert.strictEqual(await off.ask('right'), false);
         assert.deepStrictEqual([off.result.state, off.result.error], ['failed', 'no SOME/IP module']);
+        // a request file that cannot be written: said, the test goes on
+        ({ t, run } = make({ requestFile: path.join(camTmp, 'file', 'x', 'camera-capture.req') }));
+        fs.writeFileSync(path.join(camTmp, 'file'), 'not a folder');
+        assert.strictEqual(await t.ask('left'), true);
+        assert(run.notes.some((n) => /^camera test: the capture request could not be written: /.test(n)), run.notes.join('\n'));
+        await t.release();
+        fs.rmSync(camTmp, { recursive: true, force: true });
     });
 
     await test('Vehicle data recording: while it runs the hub asks for every service, as on the Live data page', () => {
@@ -2059,6 +2077,7 @@ function appFixed() {
             const camCalls = [];
             let camFail = false;
             rt.cameraTest.holdMs = 600;
+            rt.cameraTest.requestFile = path.join(tmp, 'camera-capture.req');
             rt.cameraTest.signals = {
                 proxy: async (iface, inst) => ({ iface, inst, getValue: async () => ({ application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 }) }),
                 call: async (p, m, args) => {
@@ -2075,7 +2094,8 @@ function appFixed() {
             await press('BTN_CAMERA_RIGHT');
             await wait(30);
             assert.deepStrictEqual(camCalls.map((c) => c[1]), ['clientAttach', 'changeState']);
-            assert.strictEqual(camCalls[1][2].desiredState.perspective, 8, 'the right camera: view 8');
+            assert.strictEqual(camCalls[1][2].desiredState.perspective, 4, 'the right camera: view 4');
+            assert.strictEqual(JSON.parse(fs.readFileSync(path.join(tmp, 'camera-capture.req'), 'utf8')).label, 'right-4');
             assert(/^\d\d:\d\d 已请求右摄像头画面流；1 秒后归还$/.test(cells.DIAG_CAMERA.Text2ndRow), cells.DIAG_CAMERA.Text2ndRow);
             await wait(900);
             assert.deepStrictEqual(camCalls.map((c) => c[1]), ['clientAttach', 'changeState', 'clientDetach']);

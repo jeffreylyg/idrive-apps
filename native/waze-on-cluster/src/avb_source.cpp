@@ -38,14 +38,14 @@ void AvbSource::on_packet(void *handle, const void *pkt, void *user)
     self->sink_(static_cast<const uint8_t *>(p->data), p->size);
 }
 
-bool AvbSource::start(const std::string &stream, const Sink &sink, std::string *err)
+bool AvbSource::start(const std::string &stream, const Sink &sink, std::string *err, const char *tag)
 {
     sink_ = sink;
     bytes_ = 0;
     packets_ = 0;
 
     char name[64];
-    std::snprintf(name, sizeof name, "woc.avb.%d", (int)getpid());
+    std::snprintf(name, sizeof name, "woc.%.16s.%d", tag ? tag : "avb", (int)getpid());
     handle_ = ias_avbbridge_create_receiver(name, stream.c_str());
     if (!handle_) {
         *err = "create_receiver(" + stream + ") failed";

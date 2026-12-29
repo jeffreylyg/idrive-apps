@@ -804,7 +804,16 @@ scrubbed before it goes in: VINs, MAC addresses, IP addresses outside the
 car's own networks, Wi-Fi network names, phone and device names, keys and
 tokens are replaced by tags (one address keeps one tag within an archive).
 The coding image, core dumps and the deploy tool's tokens, credentials and
-sources are left out.
+sources are left out. Also in this fork, after that app's camera test
+(Live data, Try the left / right camera) asked the camera unit for a view
+of its drive-recorder stream, the render captures that stream for a few
+seconds (`camera_capture_request`, `src/camera_capture.h`):
+`camera-<n>-<label>.pkts` holds the media bus's packets as they came (each
+after its length, 4 bytes big-endian), and `camera-<n>-<label>.txt` what
+they were (RTP or not, the H.264 units, the picture's size). The two newest
+are kept in `/var/opt/waze-on-cluster/log/camera`; they go into the archive
+as they are, not scrubbed: they hold no text, but a few seconds of the
+camera's picture.
 
 - The render's log: `/var/opt/waze-on-cluster/log/waze-on-cluster.log`
   (and `.log.1`), in UTC.

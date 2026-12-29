@@ -52,6 +52,11 @@ void define_keys(cld::Config *cfg)
     cfg->define("fullscreen_fade", "52");
     cfg->define("wide_size", "1632x720");
     cfg->define("wide_crop", "278,134,1088,480");
+    /* (this fork) Where the Cockpit widgets app's camera test asks for a
+     * short capture of a camera stream (camera_capture.h; "": none), and
+     * the folder the captures go to, for Save logs. */
+    cfg->define("camera_capture_request", "/dev/shm/jeffreylyg_cockpit/camera-capture.req");
+    cfg->define("camera_capture_dir", "/var/opt/waze-on-cluster/log/camera");
     cfg->define("hud", "0");
     cfg->define("hud_fps", "10");
     cfg->define("hud_width_pct", "0");

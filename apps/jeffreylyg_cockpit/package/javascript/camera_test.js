@@ -6,15 +6,26 @@
  * and rate, and where it comes in. The way IterioDev's Turn View and Drive Recorder ask for their camera
  * (github.com/IterioDev/car-apps, apps/iteriodev_turnview src/camreq.js): attached as ICAM2Proxy's indirect client
  * (clientAttach and clientDetach are CameraProxy's, which ICAM2Proxy extends), then changeState with the cookie to
- * DR_ACTIVE / MODE_MOSAIK and the view (their views: 1 front, 2 rear, 5/6 front and rear, 7 left, 8 right), released
- * after HOLD_MS. The stream does not touch the central display and, by their notes, runs at any speed; the test still
- * asks only while the car stands, one request at a time, and never over a view another app or the park menu has.
- * Each step goes into the vehicle data recording when one runs (note), with probes of the head unit during the hold
- * (probe): the recording's ICAM2Proxy streamInfo and the network bytes show whether a stream came.
+ * DR_ACTIVE / MODE_MOSAIK and the view, released after HOLD_MS. The views, as their Drive Recorder's car probe has them
+ * (oap-driverecorder-next src/recorder.js, an M4): 7 all cameras, 5 front and rear, 1 / 2 front / rear alone, 3 / 4
+ * left / right alone, 6 left and right; 8 to 12 and 0 none (0: the unit's black filler; on this car 7 kept the unit's
+ * all-cameras view and 8 gave 0, 2026-12-29). The stream does not touch the central display and, by their notes, runs
+ * at any speed; the test still asks only while the car stands, one request at a time, and never over a view another
+ * app or the park menu has. Once the unit took the request, waze-on-cluster is asked for a capture of the stream
+ * (REQUEST_FILE, its camera_capture.h): a few seconds of its media-bus packets for Save logs. Each step goes into the
+ * vehicle data recording when one runs (note), with probes of the head unit during the hold (probe).
  */
+const fs = require('fs');
+const path = require('path');
+
 const IFACE = 'de.bmw.infotainment.video.cameraproxy.ICAM2Proxy';
-/* The drive recorder's views of the side cameras (IterioDev's recorder.js VIEWS). */
-const PERSPECTIVE = { left: 7, right: 8 };
+/* The drive recorder's views of the side cameras alone. */
+const PERSPECTIVE = { left: 3, right: 4 };
+/* The capture asked of waze-on-cluster: its request file (camera_capture_request in waze-on-cluster.conf), the
+ * media-bus stream of the camera unit's drive-recorder picture (IterioDev's mgu-camcluster joins it), seconds. */
+const REQUEST_FILE = '/dev/shm/jeffreylyg_cockpit/camera-capture.req';
+const STREAM = 'media_transport.avb_streaming.1';
+const CAPTURE_S = 8;
 const HOLD_MS = 20000;
 const PROBE_AFTER_MS = 5000;
 const CALL_MS = 10000;
@@ -48,7 +59,8 @@ function errText(e) {
 class CameraTest {
     /**
      * opts: signals (kit/signals.js: proxy, call), speedKmh (): the car's speed or undefined, note (text, at): a line
-     * in the recording, probe (what): a probe of the head unit in the recording, log, now, setTimer (fn, ms) (tests).
+     * in the recording, probe (what): a probe of the head unit in the recording, log, now, setTimer (fn, ms),
+     * requestFile (REQUEST_FILE) and wallNow (the real time, for the capture request) (tests).
      */
     constructor(opts) {
         const o = opts || {};
@@ -59,6 +71,9 @@ class CameraTest {
         this.log = o.log || null;
         this.now = typeof o.now === 'function' ? o.now : Date.now;
         this.setTimer = typeof o.setTimer === 'function' ? o.setTimer : (fn, ms) => setTimeout(fn, ms);
+        this.requestFile = o.requestFile || REQUEST_FILE;
+        this.wallNow = typeof o.wallNow === 'function' ? o.wallNow : Date.now;
+        this._seq = 0;
         this.holdMs = HOLD_MS;
         this.proxy = null;
         this.cookie = null;
@@ -125,7 +140,8 @@ class CameraTest {
             .then((st) => {
                 // fail closed: no state read, or someone else's view
                 this.note('camera test: the camera unit shows ' + stateText(st), this.now());
-                const mine = st && ACTIVE.test(String(st.application)) && (Number(st.perspective) === 7 || Number(st.perspective) === 8);
+                const mine = st && ACTIVE.test(String(st.application)) &&
+                    Object.keys(PERSPECTIVE).some((k) => PERSPECTIVE[k] === Number(st.perspective));
                 if (!st || PARKING.test(String(st.application)) || CRASH.test(String(st.application)) ||
                     (ACTIVE.test(String(st.application)) && !mine)) {
                     const e = new Error(stateText(st));
@@ -144,6 +160,7 @@ class CameraTest {
             .then((r) => {
                 const t = this.now();
                 this.note('camera test: changeState answered ' + text(r) + '; released in ' + Math.round(this.holdMs / 1000) + ' s', t);
+                this._askCapture(side + '-' + view, t);
                 this.result = { side, at: t, state: 'holding', until: t + this.holdMs };
                 this.setTimer(() => { this.probe('during the camera test (' + side + ')'); }, Math.min(PROBE_AFTER_MS, this.holdMs));
                 this.setTimer(() => { this.release(); }, this.holdMs);
@@ -166,6 +183,24 @@ class CameraTest {
                     return false;
                 });
             });
+    }
+
+    /* waze-on-cluster asked for a capture of the stream (its camera_capture.h): the request file written whole (a
+     * file beside it renamed over it), its seq new each time. Never throws. */
+    _askCapture(label, now) {
+        const wall = this.wallNow();
+        this._seq = Math.max(this._seq + 1, wall);
+        const body = JSON.stringify({ seq: String(this._seq), stream: STREAM, label, seconds: String(CAPTURE_S), at: String(wall) });
+        try {
+            try { fs.mkdirSync(path.dirname(this.requestFile), 0o755); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+            const tmp = this.requestFile + '.tmp';
+            fs.writeFileSync(tmp, body + '\n', { mode: 0o644 });
+            fs.chmodSync(tmp, 0o644);
+            fs.renameSync(tmp, this.requestFile);
+            this.note('camera test: asked waze-on-cluster for a ' + CAPTURE_S + ' s capture of ' + STREAM + ' (' + label + ')', now);
+        } catch (e) {
+            this.note('camera test: the capture request could not be written: ' + errText(e), now);
+        }
     }
 
     /* clientDetach of the cookie, when there is one. */
@@ -200,4 +235,4 @@ class CameraTest {
     }
 }
 
-module.exports = { CameraTest, IFACE, PERSPECTIVE, HOLD_MS, STANDING_KMH };
+module.exports = { CameraTest, IFACE, PERSPECTIVE, HOLD_MS, STANDING_KMH, REQUEST_FILE, STREAM, CAPTURE_S };

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The camera test asks for views 3 (left) and 4 (right) of the camera unit's
+drive-recorder stream, the side cameras alone (7 is all cameras, as
+IterioDev's Drive Recorder found; the last recording showed the unit takes
+8 as 0, no camera), and once the unit took the request it asks
+waze-on-cluster for an 8 s capture of that stream for Save logs.
+
 ## 0.1.0.14
 
 Live data's camera test now asks the camera unit's drive-recorder stream for

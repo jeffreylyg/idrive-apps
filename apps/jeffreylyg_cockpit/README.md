@@ -253,13 +253,17 @@ newer ones (at most 5).
 the recording's rows) ask the camera unit's drive-recorder stream for that
 camera for 20 s, the way IterioDev's Turn View asks for its front camera:
 attached as `ICAM2Proxy`'s indirect client, `changeState` to DR_ACTIVE /
-MODE_MOSAIK with view 7 (left) or 8 (right), then `clientDetach`. That
-stream does not touch the central display. They ask only while the car
-stands, one request at a time, never over a view the park menu or another
-app has; the row under them says how it went, and a running recording gets
-a line of each step, the camera unit's state before and after, and two
-probes of the head unit during the 20 s (its network bytes show whether a
-stream came). This is the one thing on the page that asks the car to do
+MODE_MOSAIK with view 3 (left) or 4 (right), then `clientDetach` (the views
+as IterioDev's Drive Recorder found them in a car: 7 all cameras, 5 front
+and rear, 1 / 2 front / rear, 3 / 4 left / right, 6 left and right). That
+stream does not touch the central display. Once the camera unit took the
+request, the test asks waze-on-cluster for an 8 s capture of the stream on
+the media bus (`/dev/shm/jeffreylyg_cockpit/camera-capture.req`), which Save
+logs then carries. They ask only while the car stands, one request at a
+time, never over a view the park menu or another app has; the row under
+them says how it went, and a running recording gets a line of each step,
+the camera unit's state before and after, and two probes of the head unit
+during the 20 s. This is the one thing on the page that asks the car to do
 something.
 
 ## What is changed from Cockpit+

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+When the Cockpit widgets app's camera test asks for it, the render captures
+a few seconds of a camera stream on the media bus (the camera unit's
+drive-recorder stream, `media_transport.avb_streaming.1`), at most 8 MB,
+with a summary of what it carried, and Save logs adds the two newest
+captures to its archive as they are (they hold a few seconds of the
+camera's picture). Nothing changes until that test asks.
+
 ## 0.19.1.2
 
 Fullscreen with dials is one of upstream's map layouts now (this tool's own,

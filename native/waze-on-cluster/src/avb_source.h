@@ -30,8 +30,10 @@ public:
 
     ~AvbSource();
 
-    /* Join stream (e.g. media_transport.avb_streaming.15) as a receiver. */
-    bool start(const std::string &stream, const Sink &sink, std::string *err);
+    /* Join stream (e.g. media_transport.avb_streaming.15) as a receiver,
+     * named woc.<tag>.<pid> (this fork: a second receiver in the process, the
+     * camera capture's, takes another tag). */
+    bool start(const std::string &stream, const Sink &sink, std::string *err, const char *tag = "avb");
     void stop();
 
     uint64_t bytes() const { return bytes_.load(); }

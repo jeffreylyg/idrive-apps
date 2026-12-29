@@ -55,6 +55,7 @@
 #include "layout_state.h"
 #include "log.h"
 #include "block_pack.h"
+#include "camera_capture.h"
 #include "map_feed.h"
 #include "map_feeds.h"
 #include "map_geometry.h"
@@ -77,6 +78,27 @@ using crk::texture_size_error;
 #endif
 
 namespace {
+
+/* (this fork) The camera capture's packets (camera_capture.h): the AVB
+ * bridge, as a receiver of its own beside the map's. */
+class AvbPacketSource : public PacketSource {
+public:
+    bool start(const std::string &stream, const Sink &sink, std::string *err) override
+    {
+        return avb_.start(stream, sink, err, "cam");
+    }
+    void stop() override { avb_.stop(); }
+
+private:
+    AvbSource avb_;
+};
+
+int64_t wall_ms()
+{
+    timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
 
 /* The local conf earlier versions read, kept on the unit for a downgrade.
  * This version does not read it. */
@@ -670,6 +692,10 @@ int serve(Config cfg)
 
     std::string err;
     VideoProducer producer(vc);
+    /* (this fork) a short capture of a camera stream when the Cockpit widgets
+     * app's camera test asks for one (camera_capture.h) */
+    AvbPacketSource camera_source;
+    CameraCapture camera({cfg.str("camera_capture_request"), cfg.str("camera_capture_dir")}, &camera_source);
     if (id8) {
         LayoutServe mid;
         mid.id = "ic_box_mid";
@@ -779,6 +805,7 @@ int serve(Config cfg)
         if (guided && guidance.take(&next))   /* each pass: it also subscribes once due */
             server.set_guided(next);
         const int64_t now = now_ms();
+        camera.poll(now, wall_ms());
         server.tick(now, guided && guidance.guiding() == 1);
         feed.set_bmw_route(guided && guidance.bmw_route());
         /* Hosts choose their own layout. A HUD on its own keeps the map alone.
