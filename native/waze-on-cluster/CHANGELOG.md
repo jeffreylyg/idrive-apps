@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.1.4
+
 Fullscreen with dials always uses its map layout: the old way, giving the
 phone the whole cluster's size and restarting CarPlay at each switch where
 the layouts are not available, is gone. CarPlay's patch is the central map

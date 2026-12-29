@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0.3
+
 **Cluster map layout** no longer marks a choice with `(restarts CarPlay)`:
 switching never restarts CarPlay now. Needs the waze-on-cluster released
 with it.
